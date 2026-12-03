@@ -30,6 +30,17 @@ as
 
 grant select on public.public_employers to anon, authenticated;
 
+-- Employers may submit a profile only in the initial unverified state.
+-- Verification status transitions must be performed by trusted backend/admin.
+drop policy if exists "employers submit own verification profile" on public.employer_profiles;
+create policy "employers submit own verification profile"
+  on public.employer_profiles for insert to authenticated
+  with check (
+    user_id = auth.uid()
+    and verification_status = 'not_submitted'
+    and verified_at is null
+  );
+
 -- Prevent employers from setting their own verification status to pending/verified.
 -- Submission and approval status changes must be performed by trusted backend/admin.
 drop policy if exists "employers update own unverified profile" on public.employer_profiles;
