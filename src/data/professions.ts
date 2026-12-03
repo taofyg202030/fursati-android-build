@@ -1,7 +1,7 @@
 export type ProfessionField = { key: string; label: string };
 export type ProfessionCategory = { slug: string; nameAr: string; groupAr: string; fields: ProfessionField[] };
 
-const fieldSets: Record<string, ProfessionField[]> = {
+const fieldSets: Record<string, [string, string][]> = {
   "health": [
     [
       "specialty",
@@ -906,7 +906,7 @@ export const professionCategories: ProfessionCategory[] = [
   }
 ].map((item, index) => {
   const fieldSetKeys = ["health","health","health","health","health","health","health","health","health","health","health","health","health","health","engineering","engineering","engineering","engineering","engineering","engineering","engineering","engineering","engineering","engineering","education","education","education","education","education","education","education","education","education","education","trade","trade","trade","trade","trade","trade","trade","trade","trade","trade","trade","trade","trade","trade","trade","digital","digital","digital","digital","digital","digital","digital","digital","digital","digital","digital","digital","driver","driver","driver","driver","driver","driver","driver","driver","driver","driver","hospitality","hospitality","hospitality","hospitality","hospitality","hospitality","hospitality","hospitality","hospitality","hospitality","office","office","office","office","office","office","office","office","office","office","retail","retail","retail","retail","retail","retail","retail","retail","retail","retail","retail","retail","agri","agri","agri","agri","agri","agri","agri","agri","agri","agri"];
-  return { ...item, fields: fieldSets[fieldSetKeys[index]] };
+  return { ...item, fields: fieldSets[fieldSetKeys[index]].map(([key, label]) => ({ key, label })) };
 });
 
 export const professionGroups = [...new Set(professionCategories.map(item => item.groupAr))];
