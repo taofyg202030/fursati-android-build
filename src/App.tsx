@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { supabase } from "./lib/supabase";
 import { Bell, BriefcaseBusiness, ChevronLeft, CircleUserRound, ClipboardList, Heart, Home, MapPin, Search, SlidersHorizontal, Sparkles, WalletCards } from "lucide-react";
 import "./style.css";
 
@@ -35,6 +37,98 @@ export default function App() {
   const [category, setCategory] = useState("الكل");
   const [saved, setSaved] = useState<number[]>([]);
   const [role, setRole] = useState<"باحث عن عمل" | "صاحب عمل">("باحث عن عمل");
+  const [session, setSession] = useState<Session | null>(null);
+  const [authMode, setAuthMode] = useState<"signup" | "login">("signup");
+  const [authIdentifier, setAuthIdentifier] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authMessage, setAuthMessage] = useState("");
+  const [authError, setAuthError] = useState("");
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const sendOtp = async () => {
+    setAuthError("");
+    setAuthMessage("");
+    if (!supabase) {
+      setAuthError("إعداد الاتصال غير مكتمل. يلزم إضافة رابط Supabase ومفتاح النشر إلى إعدادات بناء التطبيق.");
+      return;
+    }
+    const identifier = authIdentifier.trim();
+    const isEmail = identifier.includes("@");
+    if (!identifier || (isEmail && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(identifier)) || (!isEmail && !/^\\+[1-9]\\d{7,14}$/.test(identifier))) {
+      setAuthError("أدخل بريداً إلكترونياً صحيحاً أو رقم هاتف بالصيغة الدولية، مثال: +9677XXXXXXXX.");
+      return;
+    }
+    if (authMode === "signup" && displayName.trim().length < 2) {
+      setAuthError("أدخل الاسم الذي سيظهر في ملفك.");
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const options = {
+        shouldCreateUser: authMode === "signup",
+        data: {
+          display_name: displayName.trim(),
+          account_type: role === "صاحب عمل" ? "employer" : "job_seeker"
+        }
+      };
+      const result = isEmail
+        ? await supabase.auth.signInWithOtp({ email: identifier, options })
+        : await supabase.auth.signInWithOtp({ phone: identifier, options });
+      if (result.error) throw result.error;
+      setOtpSent(true);
+      setAuthMessage(isEmail ? "أرسلنا رمز التحقق إلى بريدك. افحص الوارد والرسائل غير المرغوب فيها." : "أرسلنا رمز SMS إلى هاتفك.");
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "تعذر إرسال رمز التحقق. تحقق من الإعدادات وحاول مجدداً.");
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const verifyOtp = async () => {
+    setAuthError("");
+    setAuthMessage("");
+    if (!supabase) return;
+    const identifier = authIdentifier.trim();
+    const isEmail = identifier.includes("@");
+    if (!/^\\d{6}$/.test(otp.trim())) {
+      setAuthError("أدخل رمز التحقق المكوّن من 6 أرقام.");
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const result = isEmail
+        ? await supabase.auth.verifyOtp({ email: identifier, token: otp.trim(), type: "email" })
+        : await supabase.auth.verifyOtp({ phone: identifier, token: otp.trim(), type: "sms" });
+      if (result.error) throw result.error;
+      setOtpSent(false);
+      setOtp("");
+      setAuthMessage("تم التحقق وتسجيل الدخول بنجاح.");
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "رمز التحقق غير صحيح أو انتهت صلاحيته.");
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const signOut = async () => {
+    if (!supabase) return;
+    const { error } = await supabase.auth.signOut();
+    if (error) setAuthError(error.message);
+    else {
+      setAuthError("");
+      setAuthMessage("تم تسجيل الخروج.");
+      setOtpSent(false);
+    }
+  };
   const filtered = useMemo(() => demoJobs.filter(j => (category === "الكل" || j.category === category) && (j.title + j.company + j.city).includes(query.trim())), [category, query]);
 
   return <div className="app-shell">
@@ -49,7 +143,21 @@ export default function App() {
       {tab === "search" && <><div className="page-heading"><span className="section-kicker">اكتشف الفرصة المناسبة</span><h2>ابحث عن عمل</h2><p>ابحث بالمسمى الوظيفي أو جهة العمل أو المدينة.</p></div><label className="search-box"><Search size={19}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="مثلاً: معلم، سائق، كهربائي..."/></label><div className="filter-title"><SlidersHorizontal size={17}/> التخصص <div className="chips">{["الكل","تعليم","حرف ومهن","سائقون"].map(c => <button key={c} className={category === c ? "chip active" : "chip"} onClick={() => setCategory(c)}>{c}</button>)}</div></div><div className="job-list">{filtered.map(j => <JobCard key={j.id} job={j} saved={saved.includes(j.id)} onSave={() => setSaved(s => s.includes(j.id) ? s.filter(x => x !== j.id) : [...s, j.id])}/>) }{filtered.length === 0 && <div className="empty-state">لا توجد نتائج مطابقة. جرّب كلمة بحث أخرى.</div>}</div></>}
       {tab === "requests" && <div className="empty-panel"><ClipboardList size={34}/><h2>طلباتك</h2><p>ستظهر هنا طلبات التقديم وحالة كل طلب بعد ربط حسابك.</p><button className="primary-button" onClick={() => setTab("search")}>تصفح الوظائف</button></div>}
       {tab === "alerts" && <div className="empty-panel"><Bell size={34}/><h2>الإشعارات</h2><p>لا توجد إشعارات حالياً في النسخة الأولية.</p></div>}
-      {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>اختر نوع الحساب لاستعراض مسار الاستخدام.</p></div><div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div><div className="account-card"><CircleUserRound size={34}/><h3>{role}</h3><p>إنشاء الحساب وتسجيل الدخول والتحقق من رقم الهاتف أو البريد الإلكتروني ستُفعّل بعد إعداد خدمة المصادقة.</p><button className="primary-button" onClick={() => alert("تسجيل الدخول غير مفعّل بعد؛ لا توجد خدمة مصادقة متصلة في هذه النسخة.")}>تسجيل الدخول / إنشاء حساب</button></div><div className="settings-list"><div><WalletCards size={18}/> المدفوعات والرسوم <span>قريباً</span></div><div><Bell size={18}/> إعدادات الإشعارات <span>قريباً</span></div></div></>}
+      {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>تسجيل آمن برمز تحقق لمرة واحدة.</p></div>
+      {session ? <div className="account-card"><CircleUserRound size={38}/><h3>{session.user.user_metadata?.display_name || "مرحباً بك"}</h3><p>{session.user.email || session.user.phone || "تم تسجيل الدخول"}</p><p className="auth-success">حسابك متصل. يمكنك متابعة استكمال ملفك الشخصي.</p><button className="primary-button" onClick={signOut}>تسجيل الخروج</button></div> : <>
+        <div className="auth-card">
+          <div className="auth-mode"><button className={authMode === "signup" ? "selected" : ""} onClick={() => {setAuthMode("signup");setOtpSent(false);setAuthError("");}}>إنشاء حساب</button><button className={authMode === "login" ? "selected" : ""} onClick={() => {setAuthMode("login");setOtpSent(false);setAuthError("");}}>تسجيل الدخول</button></div>
+          <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>
+          {authMode === "signup" && <label className="auth-field"><span>الاسم الظاهر</span><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="اكتب اسمك" autoComplete="name"/></label>}
+          <label className="auth-field"><span>البريد الإلكتروني أو الهاتف</span><input value={authIdentifier} onChange={e => {setAuthIdentifier(e.target.value);setOtpSent(false);}} placeholder="name@example.com أو +9677XXXXXXXX" autoComplete="username" dir="ltr"/></label>
+          {otpSent && <label className="auth-field"><span>رمز التحقق</span><input value={otp} onChange={e => setOtp(e.target.value.replace(/\\D/g, "").slice(0,6))} placeholder="000000" inputMode="numeric" autoComplete="one-time-code" dir="ltr"/></label>}
+          {authError && <p className="auth-error" role="alert">{authError}</p>}
+          {authMessage && <p className="auth-success" role="status">{authMessage}</p>}
+          {!otpSent ? <button className="primary-button auth-submit" disabled={authBusy} onClick={sendOtp}>{authBusy ? "جارٍ الإرسال..." : authMode === "signup" ? "إنشاء الحساب وإرسال الرمز" : "إرسال رمز تسجيل الدخول"}</button> : <div className="auth-actions"><button className="primary-button" disabled={authBusy} onClick={verifyOtp}>{authBusy ? "جارٍ التحقق..." : "تأكيد الرمز"}</button><button className="text-button" disabled={authBusy} onClick={sendOtp}>إعادة إرسال الرمز</button></div>}
+          <p className="auth-footnote">لا تُطلب رسوم التسجيل أثناء التحقق. أي رسوم تُعالج لاحقاً عبر مسار دفع مستقل وآمن.</p>
+        </div>
+      </>}
+      <div className="settings-list"><div><WalletCards size={18}/> المدفوعات والرسوم <span>قريباً</span></div><div><Bell size={18}/> إعدادات الإشعارات <span>قريباً</span></div></div></>}
     </main>
     <nav className="bottom-nav">{tabs.map(t => { const Icon = t.icon; return <button key={t.id} className={tab === t.id ? "nav-item active" : "nav-item"} onClick={() => setTab(t.id)}><Icon size={20}/><span>{t.label}</span></button>; })}</nav>
     <footer className="prototype-note">نسخة تأسيسية قيد التطوير — بيانات الوظائف المعروضة تجريبية وليست إعلانات حقيقية.</footer>
