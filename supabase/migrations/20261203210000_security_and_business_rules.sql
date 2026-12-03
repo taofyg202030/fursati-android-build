@@ -153,20 +153,32 @@ set search_path = public
 as $$
 declare
   job_owner uuid;
+  actor_id uuid;
 begin
+  -- Application ownership and job association are immutable after submission.
+  if new.job_id is distinct from old.job_id
+     or new.applicant_id is distinct from old.applicant_id then
+    raise exception 'Application owner and job cannot be changed';
+  end if;
+
   -- Trusted Edge Functions using the service-role key may perform validated server-side transitions.
   if auth.role() = 'service_role' then
     return new;
   end if;
 
   if new.status is distinct from old.status then
-    select employer_id into job_owner from public.jobs where id = new.job_id;
-    if auth.uid() = old.applicant_id and auth.uid() <> job_owner
-       and new.status <> 'withdrawn' then
-      raise exception 'Applicants may only withdraw their own applications';
-    end if;
-    if auth.uid() <> job_owner and not public.is_admin()
-       and auth.uid() <> old.applicant_id then
+    actor_id := auth.uid();
+    select employer_id into job_owner from public.jobs where id = old.job_id;
+
+    if actor_id = old.applicant_id then
+      if new.status <> 'withdrawn' then
+        raise exception 'Applicants may only withdraw their own applications';
+      end if;
+    elsif actor_id = job_owner then
+      if new.status not in ('reviewing', 'shortlisted', 'accepted', 'rejected') then
+        raise exception 'Employers may only review applications';
+      end if;
+    elsif not public.is_admin() then
       raise exception 'Not authorized to change application status';
     end if;
   end if;
