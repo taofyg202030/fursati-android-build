@@ -36,7 +36,6 @@ export default function App() {
   const [saved, setSaved] = useState<number[]>([]);
   const [role, setRole] = useState<"باحث عن عمل" | "صاحب عمل">("باحث عن عمل");
   const filtered = useMemo(() => demoJobs.filter(j => (category === "الكل" || j.category === category) && (j.title + j.company + j.city).includes(query.trim())), [category, query]);
-  const title = tabs.find(t => t.id === tab)?.label ?? "الرئيسية";
 
   return <div className="app-shell">
     <header className="topbar"><div><div className="brand-kicker">منصة الفرص الموثوقة</div><h1>فرصتي <span>للعمل</span></h1></div><button className="profile-chip" onClick={() => setTab("account")}><CircleUserRound size={21}/></button></header>
