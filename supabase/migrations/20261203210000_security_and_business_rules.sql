@@ -30,6 +30,20 @@ as
 
 grant select on public.public_employers to anon, authenticated;
 
+-- Prevent employers from setting their own verification status to pending/verified.
+-- Submission and approval status changes must be performed by trusted backend/admin.
+drop policy if exists "employers update own unverified profile" on public.employer_profiles;
+create policy "employers update own unverified profile"
+  on public.employer_profiles for update
+  using (
+    (user_id = auth.uid() and verification_status in ('not_submitted', 'rejected'))
+    or public.is_admin()
+  )
+  with check (
+    (user_id = auth.uid() and verification_status in ('not_submitted', 'rejected'))
+    or public.is_admin()
+  );
+
 -- Users may edit their own profile but cannot promote themselves to admin or change role.
 create or replace function public.protect_profile_role()
 returns trigger
@@ -129,6 +143,11 @@ as $$
 declare
   job_owner uuid;
 begin
+  -- Trusted Edge Functions using the service-role key may perform validated server-side transitions.
+  if auth.role() = 'service_role' then
+    return new;
+  end if;
+
   if new.status is distinct from old.status then
     select employer_id into job_owner from public.jobs where id = new.job_id;
     if auth.uid() = old.applicant_id and auth.uid() <> job_owner
