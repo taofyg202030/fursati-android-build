@@ -68,7 +68,7 @@ begin
   end if;
 
   -- Only trusted service-role code or an administrator may update payment records.
-  if auth.role() <> 'service_role' and not public.is_admin() then
+  if coalesce(auth.role(), '') <> 'service_role' and not public.is_admin() then
     raise exception 'Only trusted payment reviewers may update payment transactions';
   end if;
 
@@ -89,7 +89,7 @@ begin
       raise exception 'Verified payments require verified_by and verified_at';
     end if;
 
-    if auth.role() <> 'service_role' and new.verified_by <> auth.uid() then
+    if coalesce(auth.role(), '') <> 'service_role' and new.verified_by <> auth.uid() then
       raise exception 'verified_by must be the current administrator';
     end if;
 
