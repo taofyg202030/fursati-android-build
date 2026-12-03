@@ -224,7 +224,7 @@ const fieldSets: Record<string, ProfessionField[]> = {
   ]
 };
 
-// 102 initial occupation categories. Extend this catalog without changing existing slugs.
+// 113 initial occupation categories. Extend this catalog without changing existing slugs.
 export const professionCategories: ProfessionCategory[] = [
   {
     "slug": "health-01",
