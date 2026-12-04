@@ -5,6 +5,7 @@ import ProfileEditor from "./components/ProfileEditor";
 import AdminDashboard from "./components/AdminDashboard";
 import JobsBoard from "./components/JobsBoard";
 import ApplicationsPanel from "./components/ApplicationsPanel";
+import NotificationsPanel from "./components/NotificationsPanel";
 import { Bell, BriefcaseBusiness, ChevronLeft, CircleUserRound, ClipboardList, Home, Search, Sparkles, WalletCards } from "lucide-react";
 import "./style.css";
 
@@ -124,7 +125,7 @@ export default function App() {
       </>}
       {tab === "search" && <JobsBoard session={session} view="search"/>}
       {tab === "requests" && <ApplicationsPanel session={session}/>}
-      {tab === "alerts" && <div className="empty-panel"><Bell size={34}/><h2>الإشعارات</h2><p>لا توجد إشعارات حالياً في النسخة الأولية.</p></div>}
+      {tab === "alerts" && <NotificationsPanel session={session}/>}
       {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>تسجيل آمن برمز تحقق لمرة واحدة.</p></div>
       {session ? <><AdminDashboard/><ProfileEditor session={session} onSignOut={signOut}/></> : <>
         <div className="auth-card">
