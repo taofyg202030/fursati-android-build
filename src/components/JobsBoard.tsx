@@ -17,6 +17,19 @@ type Job = {
   requirements: string[] | null;
   published_at: string | null;
   organization_name?: string;
+  category_id?: string | null;
+  category_name?: string | null;
+  category_group?: string | null;
+  profession_fields?: Record<string, string> | null;
+};
+
+type Category = {
+  id: string;
+  slug: string;
+  name_ar: string;
+  parent_id: string | null;
+  profession_fields: [string, string][];
+  sort_order: number;
 };
 
 type Props = { session: Session | null; view: "home" | "search" };
@@ -24,7 +37,8 @@ type Props = { session: Session | null; view: "home" | "search" };
 const emptyForm = {
   title: "", description: "", city: "", district: "",
   employment_type: "دوام كامل", work_shift: "صباحي",
-  salary_min: "", salary_max: "", requirements: ""
+  salary_min: "", salary_max: "", requirements: "",
+  category_id: "", profession_fields: {} as Record<string, string>
 };
 
 function salaryText(job: Job) {
@@ -36,6 +50,7 @@ function salaryText(job: Job) {
 
 export default function JobsBoard({ session, view }: Props) {
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [applied, setApplied] = useState<string[]>([]);
   const [role, setRole] = useState("");
   const [verification, setVerification] = useState("not_submitted");
@@ -53,10 +68,15 @@ export default function JobsBoard({ session, view }: Props) {
     setBusy(true); setError("");
     try {
       const { data: jobRows, error: jobsError } = await supabase.from("public_job_listings")
-        .select("id,employer_id,title,description,city,district,employment_type,work_shift,salary_min,salary_max,requirements,published_at,organization_name")
+        .select("id,employer_id,title,description,city,district,employment_type,work_shift,salary_min,salary_max,requirements,published_at,organization_name,category_id,category_name,category_group,profession_fields")
         .order("published_at", { ascending: false }).limit(100);
       if (jobsError) throw jobsError;
       setJobs((jobRows ?? []) as Job[]);
+      const { data: categoryRows, error: categoryError } = await supabase.from("job_categories")
+        .select("id,slug,name_ar,parent_id,profession_fields,sort_order")
+        .eq("is_active", true).order("sort_order");
+      if (categoryError) throw categoryError;
+      setCategories((categoryRows ?? []) as Category[]);
       if (session) {
         const [{ data: profile, error: profileError }, { data: employer, error: employerError }, { data: apps, error: appsError }] = await Promise.all([
           supabase.from("profiles").select("role").eq("id", session.user.id).maybeSingle(),
@@ -78,7 +98,7 @@ export default function JobsBoard({ session, view }: Props) {
   useEffect(() => { void load(); }, [load]);
 
   const filtered = useMemo(() => jobs.filter(job => {
-    const haystack = [job.title, job.organization_name, job.city, job.description, job.employment_type].join(" ").toLowerCase();
+    const haystack = [job.title, job.organization_name, job.city, job.description, job.employment_type, job.category_name, job.category_group].join(" ").toLowerCase();
     return haystack.includes(query.trim().toLowerCase()) && job.city.toLowerCase().includes(cityFilter.trim().toLowerCase());
   }), [jobs, query, cityFilter]);
 
@@ -97,6 +117,8 @@ export default function JobsBoard({ session, view }: Props) {
       }
       const { error: insertError } = await supabase.from("jobs").insert({
         employer_id: session.user.id,
+        category_id: form.category_id || null,
+        profession_fields: form.profession_fields,
         title: form.title.trim(),
         description: form.description.trim(),
         city: form.city.trim(),
@@ -135,6 +157,10 @@ export default function JobsBoard({ session, view }: Props) {
     setBusy(false);
   };
 
+  const selectedCategory = categories.find(category => category.id === form.category_id);
+  const professionFields = selectedCategory?.profession_fields ?? [];
+  const categoryParents = categories.filter(category => category.parent_id === null);
+
   return <section className="jobs-board">
     <div className="jobs-board-heading">
       <div><span className="section-kicker">{view === "home" ? "فرص حقيقية من قاعدة البيانات" : "ابحث في الوظائف المنشورة"}</span>
@@ -148,6 +174,8 @@ export default function JobsBoard({ session, view }: Props) {
 
     {showForm && <div className="job-publish-form">
       <div className="job-form-heading"><h3>إعلان وظيفة جديدة</h3><button className="icon-button" onClick={() => setShowForm(false)} aria-label="إغلاق"><X size={18}/></button></div>
+      <label className="auth-field"><span>المهنة / التصنيف</span><select value={form.category_id} onChange={e => setForm(current => ({ ...current, category_id: e.target.value, profession_fields: {} }))}><option value="">اختر المهنة (اختياري حالياً)</option>{categories.filter(category => category.parent_id !== null).map(category => { const parent = categoryParents.find(item => item.id === category.parent_id); return <option key={category.id} value={category.id}>{parent ? parent.name_ar + " — " : ""}{category.name_ar}</option>; })}</select></label>
+      {professionFields.length > 0 && <div className="profile-form-section"><h4>بيانات خاصة بالمهنة</h4>{professionFields.map(([key, label]) => <label className="auth-field" key={key}><span>{label}</span><input value={form.profession_fields[key] ?? ""} onChange={e => setForm(current => ({ ...current, profession_fields: { ...current.profession_fields, [key]: e.target.value } }))} /></label>)}</div>}
       <label className="auth-field"><span>المسمى الوظيفي</span><input value={form.title} maxLength={160} onChange={e => setForm(s => ({...s, title:e.target.value}))} placeholder="مثلاً: محاسب، معلم رياضيات"/></label>
       <label className="auth-field"><span>وصف الوظيفة والمهام</span><textarea rows={5} value={form.description} onChange={e => setForm(s => ({...s, description:e.target.value}))}/></label>
       <div className="profile-two-columns">
@@ -177,6 +205,7 @@ export default function JobsBoard({ session, view }: Props) {
       filtered.slice(0, view === "home" ? 4 : 100).map(job => <article className="job-card" key={job.id}>
         <div className="job-top"><div className="company-mark">{(job.organization_name || "م").slice(0,1)}</div><span className="job-status-label">منشورة</span></div>
         <h3>{job.title}</h3><p className="company">{job.organization_name}</p>
+        {job.category_name && <div className="job-meta"><span>{job.category_group ? job.category_group + " · " : ""}{job.category_name}</span></div>}
         <div className="job-meta"><span><MapPin size={14}/>{job.city}{job.district ? "، " + job.district : ""}</span><span><BriefcaseBusiness size={14}/>{job.employment_type}</span></div>
         <div className="job-meta"><span><Clock3 size={14}/>{job.work_shift || "الفترة غير محددة"}</span></div>
         <div className="job-bottom"><span className="salary">{salaryText(job)}</span><button className="text-button" onClick={() => setSelected(job)}>التفاصيل</button></div>
@@ -186,6 +215,8 @@ export default function JobsBoard({ session, view }: Props) {
     {selected && <div className="job-detail-overlay"><section className="job-detail-panel">
       <div className="job-form-heading"><h3>{selected.title}</h3><button className="icon-button" onClick={() => setSelected(null)} aria-label="إغلاق"><X size={18}/></button></div>
       <p className="company">{selected.organization_name}</p>
+      {selected.category_name && <p><strong>المهنة:</strong> {selected.category_group ? selected.category_group + " · " : ""}{selected.category_name}</p>}
+      {selected.profession_fields && Object.keys(selected.profession_fields).length > 0 && <><h4>تفاصيل المهنة</h4><ul>{Object.entries(selected.profession_fields).filter(([, value]) => Boolean(value)).map(([key, value]) => <li key={key}>{value}</li>)}</ul></>}
       <p><MapPin size={15}/> {selected.city}{selected.district ? "، " + selected.district : ""}</p>
       <p><BriefcaseBusiness size={15}/> {selected.employment_type} · {selected.work_shift || "الفترة غير محددة"}</p>
       <p><strong>الراتب:</strong> {salaryText(selected)}</p>
