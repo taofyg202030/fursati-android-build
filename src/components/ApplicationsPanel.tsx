@@ -12,7 +12,7 @@ type Unlock = {
   requester_paid: boolean; target_paid: boolean; requester_approved: boolean; target_approved: boolean; status: string;
   job_title: string;
 };
-type Checkout = { id: string; amount_yer: number; payment_code?: string | null; pay_url?: string | null; expires_at?: string | null };
+type Checkout = { id: string; amount_yer: number; payment_code?: string | null; pay_url?: string | null; expires_at?: string | null; receipt_status?: string };
 
 const statusLabels: Record<string,string> = {
   submitted: "تم استلام الطلب", reviewing: "قيد المراجعة", shortlisted: "ضمن القائمة المختصرة",
@@ -76,6 +76,24 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
 
   useEffect(()=>{void load();},[load]);
 
+  useEffect(()=>{
+    if(!checkout||checkout.receipt_status==="verified"||checkout.receipt_status==="failed"||!supabase||!session)return;
+    let active=true;
+    const timer=window.setInterval(async()=>{
+      const {data,error}=await supabase.from("payment_transactions").select("status,receipt_number").eq("id",checkout.id).eq("payer_id",session.user.id).maybeSingle();
+      if(!active||error||!data)return;
+      if(data.status==="verified"){
+        setCheckout(current=>current?{...current,receipt_status:"verified"}:current);
+        setNotice(data.receipt_number ? "تم تأكيد الدفع وإصدار الإيصال رقم "+data.receipt_number+". جاري تحديث طلب التواصل." : "تم تأكيد الدفع. جاري تحديث طلب التواصل.");
+        await load();
+      }else if(data.status==="failed"){
+        setError("تعذر تأكيد هذا الدفع. راجع مرجع التحويل أو تواصل مع الدعم.");
+        setCheckout(current=>current?{...current,receipt_status:"failed"}:current);
+      }
+    },5000);
+    return()=>{active=false;window.clearInterval(timer);};
+  },[checkout,session,load]);
+
   const updateStatus=async(id:string,status:"reviewing"|"shortlisted"|"accepted"|"rejected"|"withdrawn")=>{
     if(!supabase)return;
     setBusy(true);setError("");setNotice("");
@@ -113,7 +131,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
       });
       if(error)throw error;
       if(!data?.payment)throw new Error(data?.error||"تعذر إنشاء طلب الدفع.");
-      setCheckout(data.payment as Checkout);
+      setCheckout({...data.payment,receipt_status:"pending"} as Checkout);
       setReference("");
       setNotice(`تم إنشاء طلب دفع بقيمة ${data.payment.amount_yer} ريال. أكمل التحويل ثم أرسل مرجع العملية للتحقق.`);
     }catch(cause){setError(cause instanceof Error?cause.message:"تعذر إنشاء طلب الدفع.");}
@@ -186,13 +204,19 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
       })}
     </>}
     {checkout&&<div className="checkout-card">
-      <strong>طلب دفع فتح التواصل</strong><p>المبلغ: {checkout.amount_yer} ريال يمني</p>
+      <strong>طلب دفع فتح التواصل</strong>
+      <p>المبلغ: <b>{checkout.amount_yer} ريال يمني</b></p>
+      <p className="checkout-status"><ShieldCheck size={17}/>{checkout.receipt_status==="verified"?"تم تأكيد الدفع وإصدار الإيصال":checkout.receipt_status==="failed"?"تعذر تأكيد الدفع":"بانتظار تأكيد إيصالات"}</p>
       {checkout.payment_code&&<p>كود إيصالات: <b dir="ltr">{checkout.payment_code}</b></p>}
       {checkout.pay_url&&<p><a className="payment-link" href={checkout.pay_url} target="_blank" rel="noreferrer">فتح صفحة الدفع</a></p>}
       {checkout.expires_at&&<small>ينتهي: {new Date(checkout.expires_at).toLocaleString("ar-YE")}</small>}
-      <label htmlFor="work-payment-reference">مرجع التحويل من محفظتك</label>
-      <input id="work-payment-reference" value={reference} onChange={e=>setReference(e.target.value)} placeholder="أدخل مرجع العملية بعد التحويل" dir="ltr"/>
-      <button className="primary-button" disabled={busy||!reference.trim()} onClick={()=>void submitReference()}>{busy?"جارٍ الإرسال...":"إرسال المرجع للتحقق"}</button>
+      {checkout.receipt_status!=="verified"&&checkout.receipt_status!=="failed"&&<>
+        <label htmlFor="work-payment-reference">مرجع التحويل من محفظتك</label>
+        <input id="work-payment-reference" value={reference} onChange={e=>setReference(e.target.value)} placeholder="أدخل مرجع العملية بعد التحويل" dir="ltr" maxLength={128}/>
+        <button className="primary-button" disabled={busy||!reference.trim()} onClick={()=>void submitReference()}>{busy?"جارٍ الإرسال...":"إرسال المرجع للتحقق"}</button>
+        <small>سيتم تحديث الحالة تلقائياً بعد وصول تأكيد إيصالات. لا تُرسل المرجع إلا بعد تنفيذ التحويل.</small>
+      </>}
+      {checkout.receipt_status==="verified"&&<small>تم تسجيل التأكيد في سجل المدفوعات. لا يُفتح التواصل إلا بعد استيفاء الدفع وموافقة الطرفين.</small>}
     </div>}
   </section>;
 }
