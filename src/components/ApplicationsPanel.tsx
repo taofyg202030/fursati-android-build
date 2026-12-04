@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
-import { ClipboardList, RefreshCw, CheckCircle2, XCircle, RotateCcw, WalletCards } from "lucide-react";
+import { ClipboardList, RefreshCw, CheckCircle2, XCircle, RotateCcw, WalletCards, ShieldCheck } from "lucide-react";
 
 type Row = {
   id: string; job_id: string; applicant_id: string; status: string; created_at: string;
