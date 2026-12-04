@@ -76,3 +76,37 @@ $$;
 revoke all on function public.approve_contact_unlock(uuid) from public, anon;
 grant execute on function public.approve_contact_unlock(uuid) to authenticated;
 
+
+-- Only the employer that owns a job may request contact with a candidate
+-- who has an accepted application for that exact job.
+create or replace function public.validate_contact_unlock_request()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not exists (
+    select 1
+    from public.jobs j
+    join public.profiles p on p.id = j.employer_id and p.role = 'employer'
+    join public.applications a
+      on a.job_id = j.id
+     and a.applicant_id = new.target_user_id
+     and a.status = 'accepted'
+    where j.id = new.related_job_id
+      and j.employer_id = new.requester_id
+      and j.status = 'published'
+  ) then
+    raise exception 'Only the job owner may request an accepted applicant for that job';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists validate_contact_unlock_request_before_insert on public.contact_unlocks;
+create trigger validate_contact_unlock_request_before_insert
+  before insert on public.contact_unlocks
+  for each row execute function public.validate_contact_unlock_request();
+
