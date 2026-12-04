@@ -165,7 +165,8 @@ select
   j.category_id,
   c.name_ar as category_name,
   parent.name_ar as category_group,
-  j.profession_fields
+  j.profession_fields,
+  c.profession_fields as profession_field_definitions
 from public.jobs j
 left join public.employer_profiles ep on ep.user_id = j.employer_id
 left join public.job_categories c on c.id = j.category_id
