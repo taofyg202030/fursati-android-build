@@ -5,15 +5,17 @@ import ProfileEditor from "./components/ProfileEditor";
 import AdminDashboard from "./components/AdminDashboard";
 import JobsBoard from "./components/JobsBoard";
 import ApplicationsPanel from "./components/ApplicationsPanel";
+import ChatPanel from "./components/ChatPanel";
 import PaymentCenter from "./components/PaymentCenter";
-import { Bell, BriefcaseBusiness, ChevronLeft, CircleUserRound, ClipboardList, Home, Search, Sparkles } from "lucide-react";
+import { Bell, BriefcaseBusiness, ChevronLeft, CircleUserRound, ClipboardList, Home, Search, Sparkles, MessageCircle } from "lucide-react";
 import "./style.css";
 
-type Tab = "home" | "search" | "requests" | "alerts" | "account";
+type Tab = "home" | "search" | "requests" | "messages" | "alerts" | "account";
 const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
   { id: "home", label: "الرئيسية", icon: Home },
   { id: "search", label: "البحث", icon: Search },
   { id: "requests", label: "الطلبات", icon: ClipboardList },
+  { id: "messages", label: "المحادثات", icon: MessageCircle },
   { id: "alerts", label: "الإشعارات", icon: Bell },
   { id: "account", label: "حسابي", icon: CircleUserRound },
 ];
@@ -125,6 +127,7 @@ export default function App() {
       </>}
       {tab === "search" && <JobsBoard session={session} view="search"/>}
       {tab === "requests" && <ApplicationsPanel session={session}/>}
+      {tab === "messages" && <ChatPanel session={session}/>}
       {tab === "alerts" && <div className="empty-panel"><Bell size={34}/><h2>الإشعارات</h2><p>لا توجد إشعارات حالياً في النسخة الأولية.</p></div>}
       {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>تسجيل آمن برمز تحقق لمرة واحدة.</p></div>
       {session ? <><AdminDashboard/><ProfileEditor session={session} onSignOut={signOut}/><PaymentCenter session={session}/></> : <>
