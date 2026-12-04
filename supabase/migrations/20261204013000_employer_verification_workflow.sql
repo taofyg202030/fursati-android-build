@@ -33,6 +33,29 @@ on storage.objects for update to authenticated
 using (bucket_id = 'employer-verification' and (storage.foldername(name))[1] = auth.uid()::text and public.is_admin() = false)
 with check (bucket_id = 'employer-verification' and (storage.foldername(name))[1] = auth.uid()::text);
 
+-- Allow only the SECURITY DEFINER workflow functions below to change review metadata.
+create or replace function public.guard_employer_profile_write()
+returns trigger language plpgsql security definer set search_path = public as $guard$
+begin
+  if coalesce(auth.role(), '') = 'service_role' or public.is_admin()
+     or current_setting('app.employer_verification_workflow', true) = 'on' then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    if new.user_id <> auth.uid() or new.verification_status <> 'not_submitted'
+       or new.verification_notes is not null or new.submitted_at is not null or new.verified_at is not null then
+      raise exception 'Employer verification metadata is controlled by reviewers';
+    end if;
+    return new;
+  end if;
+  if new.user_id is distinct from old.user_id or new.verification_status is distinct from old.verification_status
+     or new.verification_notes is distinct from old.verification_notes or new.submitted_at is distinct from old.submitted_at
+     or new.verified_at is distinct from old.verified_at then
+    raise exception 'Employer verification state can only be changed by trusted reviewers';
+  end if;
+  return new;
+end;
+$guard$;
 create or replace function public.submit_employer_verification()
 returns void
 language plpgsql
@@ -57,6 +80,7 @@ begin
     raise exception 'A verification request is already pending or approved';
   end if;
 
+  perform set_config('app.employer_verification_workflow', 'on', true);
   update public.employer_profiles
   set verification_status = 'pending', verification_notes = null,
       submitted_at = now(), verified_at = null, updated_at = now()
@@ -93,6 +117,7 @@ begin
     raise exception 'Add a clear reason when rejecting a request';
   end if;
 
+  perform set_config('app.employer_verification_workflow', 'on', true);
   update public.employer_profiles
   set verification_status = p_decision::public.employer_verification_status,
       verification_notes = nullif(trim(p_note), ''),
