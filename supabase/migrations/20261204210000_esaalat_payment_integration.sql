@@ -8,22 +8,10 @@ alter table public.payment_transactions
   add column if not exists esaalat_wallet_id uuid,
   add column if not exists esaalat_provider text;
 
--- Replace whichever existing CHECK constraint actually governs provider.
-do $provider_check$
-declare
-  provider_check record;
-begin
-  for provider_check in
-    select conname
-    from pg_constraint
-    where conrelid = 'public.payment_transactions'::regclass
-      and contype = 'c'
-      and pg_get_constraintdef(oid) ilike '%provider%'
-  loop
-    execute format('alter table public.payment_transactions drop constraint %I', provider_check.conname);
-  end loop;
-end;
-$provider_check$;
+-- The initial schema names this inline provider CHECK constraint
+-- payment_transactions_provider_check. Replace only that constraint.
+alter table public.payment_transactions
+  drop constraint if exists payment_transactions_provider_check;
 
 alter table public.payment_transactions
   add constraint payment_transactions_provider_check
