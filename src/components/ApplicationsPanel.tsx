@@ -1,63 +1,76 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
-import { ClipboardList, RefreshCw, CheckCircle2, XCircle, RotateCcw } from "lucide-react";
+import { ClipboardList, RefreshCw, CheckCircle2, XCircle, RotateCcw, WalletCards } from "lucide-react";
 
 type Row = {
-  id: string;
-  job_id: string;
-  applicant_id: string;
-  status: string;
-  created_at: string;
-  job_title: string;
-  city: string;
-  employment_type: string;
+  id: string; job_id: string; applicant_id: string; status: string; created_at: string;
+  job_title: string; city: string; employment_type: string;
 };
+type Unlock = {
+  id: string; requester_id: string; target_user_id: string; related_job_id: string;
+  requester_paid: boolean; target_paid: boolean; requester_approved: boolean; target_approved: boolean; status: string;
+  job_title: string;
+};
+type Checkout = { id: string; amount_yer: number; payment_code?: string | null; pay_url?: string | null; expires_at?: string | null };
 
 const statusLabels: Record<string,string> = {
-  submitted: "تم استلام الطلب",
-  reviewing: "قيد المراجعة",
-  shortlisted: "ضمن القائمة المختصرة",
-  accepted: "مقبول",
-  rejected: "غير مقبول",
-  withdrawn: "منسحب"
+  submitted: "تم استلام الطلب", reviewing: "قيد المراجعة", shortlisted: "ضمن القائمة المختصرة",
+  accepted: "مقبول — بانتظار طلب العمل", rejected: "غير مقبول", withdrawn: "منسحب"
 };
 
 export default function ApplicationsPanel({session}:{session:Session|null}) {
   const [role,setRole]=useState("");
   const [rows,setRows]=useState<Row[]>([]);
+  const [unlocks,setUnlocks]=useState<Unlock[]>([]);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
+  const [checkout,setCheckout]=useState<Checkout|null>(null);
+  const [reference,setReference]=useState("");
+  const [payingUnlock,setPayingUnlock]=useState<string|null>(null);
 
   const load=useCallback(async()=>{
-    if(!supabase||!session){setRows([]);return;}
+    if(!supabase||!session){setRows([]);setUnlocks([]);return;}
     setBusy(true);setError("");
     try{
       const {data:profile,error:profileError}=await supabase.from("profiles").select("role").eq("id",session.user.id).single();
-      if(profileError) throw profileError;
+      if(profileError)throw profileError;
       setRole(profile.role);
       let jobRows:{id:string;title:string;city:string;employment_type:string}[]=[];
       if(profile.role==="employer"){
         const {data,error}=await supabase.from("jobs").select("id,title,city,employment_type").eq("employer_id",session.user.id);
-        if(error) throw error;
+        if(error)throw error;
         jobRows=data??[];
-        if(jobRows.length===0){setRows([]);return;}
-        const {data:apps,error:appsError}=await supabase.from("applications")
-          .select("id,job_id,applicant_id,status,created_at").in("job_id",jobRows.map(job=>job.id)).order("created_at",{ascending:false});
-        if(appsError) throw appsError;
-        const byId=new Map(jobRows.map(job=>[job.id,job]));
-        setRows((apps??[]).map(app=>({...app,job_title:byId.get(app.job_id)?.title??"وظيفة",city:byId.get(app.job_id)?.city??"",employment_type:byId.get(app.job_id)?.employment_type??""})));
-      } else if(profile.role==="job_seeker"){
-        const {data:apps,error:appsError}=await supabase.from("applications")
-          .select("id,job_id,applicant_id,status,created_at").eq("applicant_id",session.user.id).order("created_at",{ascending:false});
-        if(appsError) throw appsError;
-        if(!apps?.length){setRows([]);return;}
-        const {data:jobs,error:jobsError}=await supabase.from("jobs").select("id,title,city,employment_type").in("id",apps.map(app=>app.job_id));
-        if(jobsError) throw jobsError;
-        const byId=new Map((jobs??[]).map(job=>[job.id,job]));
-        setRows(apps.map(app=>({...app,job_title:byId.get(app.job_id)?.title??"وظيفة غير متاحة",city:byId.get(app.job_id)?.city??"",employment_type:byId.get(app.job_id)?.employment_type??""})));
-      }else{setRows([]);}
+        if(jobRows.length){
+          const {data:apps,error:appsError}=await supabase.from("applications").select("id,job_id,applicant_id,status,created_at").in("job_id",jobRows.map(j=>j.id)).order("created_at",{ascending:false});
+          if(appsError)throw appsError;
+          const byId=new Map(jobRows.map(j=>[j.id,j]));
+          setRows((apps??[]).map(a=>({...a,job_title:byId.get(a.job_id)?.title??"وظيفة",city:byId.get(a.job_id)?.city??"",employment_type:byId.get(a.job_id)?.employment_type??""})));
+        }else setRows([]);
+      }else if(profile.role==="job_seeker"){
+        const {data:apps,error:appsError}=await supabase.from("applications").select("id,job_id,applicant_id,status,created_at").eq("applicant_id",session.user.id).order("created_at",{ascending:false});
+        if(appsError)throw appsError;
+        if(!apps?.length)setRows([]);
+        else{
+          const {data:jobs,error:jobsError}=await supabase.from("jobs").select("id,title,city,employment_type").in("id",apps.map(a=>a.job_id));
+          if(jobsError)throw jobsError;
+          const byId=new Map((jobs??[]).map(j=>[j.id,j]));
+          setRows(apps.map(a=>({...a,job_title:byId.get(a.job_id)?.title??"وظيفة غير متاحة",city:byId.get(a.job_id)?.city??"",employment_type:byId.get(a.job_id)?.employment_type??""})));
+        }
+      }else setRows([]);
+      const {data:unlockRows,error:unlockError}=await supabase.from("contact_unlocks")
+        .select("id,requester_id,target_user_id,related_job_id,requester_paid,target_paid,requester_approved,target_approved,status")
+        .or(`requester_id.eq.${session.user.id},target_user_id.eq.${session.user.id}`).order("created_at",{ascending:false});
+      if(unlockError)throw unlockError;
+      const ids=[...new Set((unlockRows??[]).map(u=>u.related_job_id).filter(Boolean))];
+      let titles=new Map<string,string>();
+      if(ids.length){
+        const {data:jobs,error:jobsError}=await supabase.from("jobs").select("id,title").in("id",ids);
+        if(jobsError)throw jobsError;
+        titles=new Map((jobs??[]).map(j=>[j.id,j.title]));
+      }
+      setUnlocks((unlockRows??[]).map(u=>({...u,job_title:titles.get(u.related_job_id)??"طلب عمل"})));
     }catch(cause){setError(cause instanceof Error?cause.message:"تعذر تحميل الطلبات.");}
     finally{setBusy(false);}
   },[session]);
@@ -69,8 +82,60 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
     setBusy(true);setError("");setNotice("");
     const {error}=await supabase.from("applications").update({status,updated_at:new Date().toISOString()}).eq("id",id);
     if(error)setError(error.message);
-    else{setNotice("تم تحديث حالة الطلب.");await load();}
+    else{setNotice("تم تحديث حالة الطلب. لإرسال عرض عمل مدفوع استخدم زر «طلبه للعمل» بعد القبول.");await load();}
     setBusy(false);
+  };
+
+  const createWorkRequest=async(row:Row)=>{
+    if(!supabase||!session)return;
+    setBusy(true);setError("");setNotice("");
+    try{
+      const {data:existing,error:lookupError}=await supabase.from("contact_unlocks").select("id")
+        .eq("requester_id",session.user.id).eq("target_user_id",row.applicant_id).eq("related_job_id",row.job_id).maybeSingle();
+      if(lookupError)throw lookupError;
+      let unlockId=existing?.id;
+      if(!unlockId){
+        const {data:created,error:createError}=await supabase.from("contact_unlocks").insert({
+          requester_id:session.user.id,target_user_id:row.applicant_id,related_job_id:row.job_id,status:"locked"
+        }).select("id").single();
+        if(createError)throw createError;
+        unlockId=created.id;
+      }
+      setNotice("تم إرسال طلب العمل للباحث. أصبحت رسوم الربط متاحة للطرفين: 200 ريال لكل طرف أو 400 ريال يدفعها طرف واحد.");
+      await load();
+      setPayingUnlock(unlockId);
+    }catch(cause){setError(cause instanceof Error?cause.message:"تعذر إرسال طلب العمل.");}
+    finally{setBusy(false);}
+  };
+
+  const createContactPayment=async(unlockId:string,payForBoth:boolean)=>{
+    if(!supabase)return;
+    setBusy(true);setError("");setNotice("");
+    try{
+      const {data,error}=await supabase.functions.invoke("esaalat-create-intent",{
+        body:{purpose:"contact_unlock",contact_unlock_id:unlockId,pay_for_both:payForBoth}
+      });
+      if(error)throw error;
+      if(!data?.payment)throw new Error(data?.error||"تعذر إنشاء طلب الدفع.");
+      setCheckout(data.payment as Checkout);
+      setReference("");
+      setNotice(`تم إنشاء طلب دفع بقيمة ${data.payment.amount_yer} ريال. أكمل التحويل ثم أرسل مرجع العملية للتحقق.`);
+    }catch(cause){setError(cause instanceof Error?cause.message:"تعذر إنشاء طلب الدفع.");}
+    finally{setBusy(false);}
+  };
+
+  const submitReference=async()=>{
+    if(!supabase||!checkout)return;
+    if(!reference.trim()){setError("أدخل مرجع التحويل أولاً.");return;}
+    setBusy(true);setError("");setNotice("");
+    try{
+      const {data,error}=await supabase.functions.invoke("esaalat-submit-reference",{body:{payment_id:checkout.id,reference:reference.trim()}});
+      if(error)throw error;
+      if(!data?.received)throw new Error(data?.error||"لم يتم إرسال المرجع.");
+      setNotice("تم إرسال المرجع للتحقق من إيصالات. لن يُفتح التواصل قبل تأكيد الدفع وموافقة الطرفين.");
+      await load();
+    }catch(cause){setError(cause instanceof Error?cause.message:"تعذر إرسال مرجع التحويل.");}
+    finally{setBusy(false);}
   };
 
   if(!session)return <div className="empty-panel"><ClipboardList size={34}/><h2>طلبات التقديم</h2><p>سجّل الدخول لمتابعة طلباتك أو مراجعة الطلبات الواردة لمؤسستك.</p></div>;
@@ -78,7 +143,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
   return <section className="applications-panel">
     <div className="jobs-board-heading"><div><span className="section-kicker">متابعة الفرص</span><h2>{role==="employer"?"طلبات التقديم الواردة":"طلبات التقديم الخاصة بي"}</h2></div>
       <button className="text-button" onClick={()=>void load()} disabled={busy}><RefreshCw size={15}/> تحديث</button></div>
-    <p className="profile-hint">{role==="employer"?"تظهر طلبات الوظائف التابعة لمؤسستك. لا تُعرض بيانات الاتصال الخاصة بالمتقدمين في هذه المرحلة.":"تابع حالة كل طلب أرسلته إلى جهة العمل."}</p>
+    <p className="profile-hint">{role==="employer"?"راجع المتقدمين، ثم أرسل طلب عمل للمرشح المقبول.":"تابع حالة طلباتك وطلبات العمل الواردة من أصحاب المؤسسات."}</p>
     {error&&<p className="auth-error" role="alert">{error}</p>}
     {notice&&<p className="auth-success" role="status">{notice}</p>}
     {busy&&rows.length===0?<div className="empty-state">جارٍ تحميل الطلبات...</div>:rows.length===0?<div className="empty-state">لا توجد طلبات حالياً.</div>:rows.map(row=><article className="application-card" key={row.id}>
@@ -87,10 +152,38 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
       {role==="employer"&&row.status!=="accepted"&&row.status!=="rejected"&&<div className="application-actions">
         {row.status==="submitted"&&<button className="text-button" disabled={busy} onClick={()=>void updateStatus(row.id,"reviewing")}>بدء المراجعة</button>}
         {(row.status==="submitted"||row.status==="reviewing")&&<button className="text-button" disabled={busy} onClick={()=>void updateStatus(row.id,"shortlisted")}>ترشيح</button>}
-        <button className="text-button" disabled={busy} onClick={()=>void updateStatus(row.id,"accepted")}><CheckCircle2 size={15}/> قبول</button>
+        <button className="text-button" disabled={busy} onClick={()=>void updateStatus(row.id,"accepted")}><CheckCircle2 size={15}/> قبول مبدئي</button>
         <button className="text-button danger-text" disabled={busy} onClick={()=>void updateStatus(row.id,"rejected")}><XCircle size={15}/> رفض</button>
+      </div>}
+      {role==="employer"&&row.status==="accepted"&&<div className="application-actions">
+        <button className="primary-button" disabled={busy} onClick={()=>void createWorkRequest(row)}><WalletCards size={16}/> طلبه للعمل وفتح الربط</button>
       </div>}
       {role==="job_seeker"&&(row.status==="submitted"||row.status==="reviewing")&&<button className="text-button" disabled={busy} onClick={()=>void updateStatus(row.id,"withdrawn")}><RotateCcw size={15}/> سحب الطلب</button>}
     </article>)}
+    {unlocks.length>0&&<><div className="payment-history-heading"><h3>طلبات العمل والربط</h3><span>{unlocks.length} طلب</span></div>
+      {unlocks.map(u=>{
+        const minePaid=u.requester_id===session.user.id?u.requester_paid:u.target_paid;
+        const bothPaid=u.requester_paid&&u.target_paid;
+        return <article className="application-card" key={u.id}>
+          <div><strong>{u.job_title}</strong><span>{u.requester_id===session.user.id?"طلب عمل أرسلته":"طلب عمل وارد إليك"}</span>
+            <small>الدفع: {bothPaid?"اكتمل 400 ريال":minePaid?"دفعت حصتك 200 ريال": "200 ريال لكل طرف"}</small>
+            <small>الموافقة: {u.requester_approved&&u.target_approved?"موافقة الطرفين": "بانتظار موافقة الطرفين"}</small></div>
+          <span className={"application-status "+(u.status==="available"?"status-accepted":"")}>{u.status==="available"?"التواصل متاح": "مقفل حتى اكتمال الشروط"}</span>
+          {!minePaid&&u.status!=="available"&&<div className="application-actions">
+            <button className="text-button" disabled={busy} onClick={()=>void createContactPayment(u.id,false)}>ادفع 200 ريال</button>
+            {!u.requester_paid&&!u.target_paid&&<button className="text-button" disabled={busy} onClick={()=>void createContactPayment(u.id,true)}>ادفع 400 ريال عن الطرفين</button>}
+          </div>}
+        </article>;
+      })}
+    </>}
+    {checkout&&<div className="checkout-card">
+      <strong>طلب دفع فتح التواصل</strong><p>المبلغ: {checkout.amount_yer} ريال يمني</p>
+      {checkout.payment_code&&<p>كود إيصالات: <b dir="ltr">{checkout.payment_code}</b></p>}
+      {checkout.pay_url&&<p><a className="payment-link" href={checkout.pay_url} target="_blank" rel="noreferrer">فتح صفحة الدفع</a></p>}
+      {checkout.expires_at&&<small>ينتهي: {new Date(checkout.expires_at).toLocaleString("ar-YE")}</small>}
+      <label htmlFor="work-payment-reference">مرجع التحويل من محفظتك</label>
+      <input id="work-payment-reference" value={reference} onChange={e=>setReference(e.target.value)} placeholder="أدخل مرجع العملية بعد التحويل" dir="ltr"/>
+      <button className="primary-button" disabled={busy||!reference.trim()} onClick={()=>void submitReference()}>{busy?"جارٍ الإرسال...":"إرسال المرجع للتحقق"}</button>
+    </div>}
   </section>;
 }
