@@ -95,7 +95,7 @@ export default function PaymentCenter({ session }: { session: Session }) {
     } finally { setBusy(false); }
   };
 
-  const refresh = async () => {
+  const printReceipt = (id: string) => {\n    document.body.dataset.printReceipt = id;\n    const reset = () => { delete document.body.dataset.printReceipt; };\n    window.addEventListener("afterprint", reset, { once: true });\n    window.print();\n  };\n\n  const refresh = async () => {
     setBusy(true); setError("");
     try { await loadPayments(); setNotice("تم تحديث سجل المدفوعات."); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر تحديث السجل."); }
@@ -126,7 +126,7 @@ export default function PaymentCenter({ session }: { session: Session }) {
     {notice && <p className="auth-success" role="status">{notice}</p>}
     <div className="payment-history-heading"><h4>سجل الإيصالات</h4><span>{payments.length} عملية</span></div>
     {payments.length === 0 ? <div className="empty-state">لا توجد مدفوعات مسجلة حتى الآن.</div> : payments.map((payment) =>
-      <article className="receipt-card" key={payment.id}>
+      <article className="receipt-card" id={`receipt-${payment.id}`} key={payment.id}>
         <div className="receipt-topline"><strong>{purposeLabel(payment.purpose)}</strong><span className={payment.status === "verified" ? "receipt-status verified" : "receipt-status"}>{statusLabel(payment.status)}</span></div>
         <div className="receipt-amount">{payment.amount_yer} ريال يمني</div>
         <p>التاريخ: {new Date(payment.created_at).toLocaleString("ar-YE")}</p>
@@ -135,7 +135,7 @@ export default function PaymentCenter({ session }: { session: Session }) {
           <p>تاريخ التأكيد: {payment.verified_at ? new Date(payment.verified_at).toLocaleString("ar-YE") : "—"}</p>
           <p>وسيلة الدفع: {payment.provider === "esaalat" ? "إيصـالات" : payment.provider}</p>
           {payment.provider_reference && <p>مرجع التحويل: <span dir="ltr">{payment.provider_reference}</span></p>}
-          <button className="text-button" onClick={() => window.print()}><Printer size={15}/> طباعة / حفظ PDF</button>
+          <button className="text-button" onClick={() => printReceipt(`receipt-${payment.id}`)}><Printer size={15}/> طباعة / حفظ PDF</button>
         </div>}
         {payment.status !== "verified" && <small>هذا سجل طلب دفع وليس إيصالاً مؤكداً.</small>}
       </article>
