@@ -52,20 +52,11 @@ export default function JobsBoard({ session, view }: Props) {
     if (!supabase) { setError("الاتصال بقاعدة البيانات غير مهيأ."); return; }
     setBusy(true); setError("");
     try {
-      const { data: jobRows, error: jobsError } = await supabase.from("jobs")
-        .select("id,employer_id,title,description,city,district,employment_type,work_shift,salary_min,salary_max,requirements,published_at")
-        .eq("status", "published").order("published_at", { ascending: false }).limit(100);
+      const { data: jobRows, error: jobsError } = await supabase.from("public_job_listings")
+        .select("id,employer_id,title,description,city,district,employment_type,work_shift,salary_min,salary_max,requirements,published_at,organization_name")
+        .order("published_at", { ascending: false }).limit(100);
       if (jobsError) throw jobsError;
-      const list = (jobRows ?? []) as Job[];
-      const employerIds = [...new Set(list.map(job => job.employer_id))];
-      let names: Record<string, string> = {};
-      if (employerIds.length) {
-        const { data: employers, error: employersError } = await supabase.from("employer_profiles")
-          .select("user_id,organization_name").in("user_id", employerIds);
-        if (employersError) throw employersError;
-        names = Object.fromEntries((employers ?? []).map(item => [item.user_id, item.organization_name]));
-      }
-      setJobs(list.map(job => ({ ...job, organization_name: names[job.employer_id] || "جهة عمل موثقة" })));
+      setJobs((jobRows ?? []) as Job[]);
       if (session) {
         const [{ data: profile, error: profileError }, { data: employer, error: employerError }, { data: apps, error: appsError }] = await Promise.all([
           supabase.from("profiles").select("role").eq("id", session.user.id).maybeSingle(),
