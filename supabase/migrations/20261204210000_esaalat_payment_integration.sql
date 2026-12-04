@@ -43,7 +43,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 declare
   unlock_request record;
   verified_total numeric(12,2);
