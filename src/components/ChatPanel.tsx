@@ -86,7 +86,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
 
   const sendMessage = async () => {
     if (!supabase || !session || !selected || !draft.trim()) return;
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setError("");
     try {
       const { error } = await supabase.from("messages").insert({
         conversation_id: selected, sender_id: session.user.id, body: draft.trim()
