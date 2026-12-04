@@ -48,3 +48,20 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .profile-save{width:100%;min-height:45px}
 .profile-signout{display:flex;align-items:center;justify-content:center;gap:7px;border:1px solid #e6ece7;background:#fff;color:#68786e;border-radius:12px;padding:11px;font-size:12px;font-weight:700}
 @media(max-width:420px){.profile-two-columns{grid-template-columns:1fr}}
+
+
+/* Employer verification and admin review */
+.verification-submit,.admin-panel{margin-top:18px;padding:16px;border:1px solid var(--line,#e5e7eb);border-radius:18px;background:var(--surface,#fff)}
+.verification-submit h4,.verification-detail h4{margin:0 0 10px}
+.verification-submit input[type=file]{width:100%;padding:10px;border:1px dashed #cbd5e1;border-radius:10px;background:#f8fafc}
+.admin-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.admin-heading h3{display:flex;align-items:center;gap:8px;margin:5px 0}
+.admin-count{padding:12px 0;color:#475569}
+.verification-row{display:flex;flex-direction:column;align-items:flex-start;gap:5px;width:100%;padding:13px;margin:7px 0;border:1px solid #e2e8f0;border-radius:12px;background:#fff;text-align:right;color:inherit}
+.verification-row span,.verification-row small{color:#64748b}
+.verification-detail{margin-top:14px;padding:14px;border-radius:14px;background:#f8fafc}
+.verification-docs{display:grid;gap:8px;margin:12px 0}
+.verification-docs>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.verification-docs a{color:#2563eb;text-decoration:underline}
+.admin-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.secondary-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:12px 16px;border:1px solid #dc2626;border-radius:12px;background:#fff;color:#b91c1c;font-weight:700}
