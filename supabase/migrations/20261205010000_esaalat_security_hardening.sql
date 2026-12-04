@@ -44,6 +44,53 @@ $$;
 REVOKE ALL ON FUNCTION public.has_paid_registration(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.has_paid_registration(uuid) TO authenticated, service_role;
 
+-- Protect the registration flag from all client-side edits.
+CREATE OR REPLACE FUNCTION public.protect_registration_paid()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $
+BEGIN
+  IF NEW.registration_paid IS DISTINCT FROM OLD.registration_paid
+     AND COALESCE(auth.role(), '') <> 'service_role'
+     AND NOT public.is_admin() THEN
+    RAISE EXCEPTION 'Registration payment status is managed by the trusted payment service';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS protect_registration_paid_before_update ON public.profiles;
+CREATE TRIGGER protect_registration_paid_before_update
+  BEFORE UPDATE ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public.protect_registration_paid();
+
+-- Ensure verified registration payments activate the account exactly once.
+CREATE OR REPLACE FUNCTION public.mark_registration_payment_paid()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $
+BEGIN
+  IF NEW.purpose = 'registration'
+     AND NEW.status = 'verified'
+     AND OLD.status IS DISTINCT FROM 'verified' THEN
+    UPDATE public.profiles
+      SET registration_paid = true, updated_at = now()
+      WHERE id = NEW.payer_id;
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS mark_registration_payment_paid_after_verification
+  ON public.payment_transactions;
+CREATE TRIGGER mark_registration_payment_paid_after_verification
+  AFTER UPDATE OF status ON public.payment_transactions
+  FOR EACH ROW EXECUTE FUNCTION public.mark_registration_payment_paid();
+
 -- Registration is a one-time account fee, not a reason to prevent users from
 -- maintaining their own basic profile while they complete registration.
 DROP POLICY IF EXISTS "users update own profile" ON public.profiles;
@@ -94,6 +141,100 @@ CREATE POLICY "paid employers update own jobs"
   WITH CHECK (
     (employer_id = auth.uid() AND public.has_paid_registration())
     OR public.is_admin()
+  );
+
+-- Rebuild job creation policy with both registration and employer verification gates.
+DROP POLICY IF EXISTS "verified employers create jobs" ON public.jobs;
+DROP POLICY IF EXISTS "paid verified employers create jobs" ON public.jobs;
+CREATE POLICY "paid verified employers create jobs"
+  ON public.jobs FOR INSERT TO authenticated
+  WITH CHECK (
+    employer_id = auth.uid()
+    AND public.has_paid_registration()
+    AND EXISTS (
+      SELECT 1 FROM public.employer_profiles ep
+      WHERE ep.user_id = auth.uid()
+        AND ep.verification_status = 'verified'
+    )
+  );
+
+-- Professional profile, applications, saved jobs and contact requests require
+-- a paid registration. Admins retain their administrative access.
+DROP POLICY IF EXISTS "seekers manage own professional profile" ON public.job_seeker_profiles;
+DROP POLICY IF EXISTS "paid seekers manage own professional profile" ON public.job_seeker_profiles;
+CREATE POLICY "paid seekers manage own professional profile"
+  ON public.job_seeker_profiles FOR ALL TO authenticated
+  USING (
+    (user_id = auth.uid() AND public.has_paid_registration())
+    OR public.is_admin()
+  )
+  WITH CHECK (
+    (user_id = auth.uid() AND public.has_paid_registration())
+    OR public.is_admin()
+  );
+
+DROP POLICY IF EXISTS "seekers apply to published jobs" ON public.applications;
+DROP POLICY IF EXISTS "paid seekers apply to published jobs" ON public.applications;
+CREATE POLICY "paid seekers apply to published jobs"
+  ON public.applications FOR INSERT TO authenticated
+  WITH CHECK (
+    applicant_id = auth.uid()
+    AND public.has_paid_registration()
+    AND EXISTS (
+      SELECT 1 FROM public.jobs j
+      WHERE j.id = applications.job_id
+        AND j.status = 'published'
+    )
+  );
+
+DROP POLICY IF EXISTS "applicants withdraw or employers review applications" ON public.applications;
+DROP POLICY IF EXISTS "paid participants update applications" ON public.applications;
+CREATE POLICY "paid participants update applications"
+  ON public.applications FOR UPDATE TO authenticated
+  USING (
+    (public.has_paid_registration() AND (
+      applicant_id = auth.uid()
+      OR EXISTS (
+        SELECT 1 FROM public.jobs j
+        WHERE j.id = applications.job_id
+          AND j.employer_id = auth.uid()
+      )
+    ))
+    OR public.is_admin()
+  )
+  WITH CHECK (
+    (public.has_paid_registration() AND (
+      applicant_id = auth.uid()
+      OR EXISTS (
+        SELECT 1 FROM public.jobs j
+        WHERE j.id = applications.job_id
+          AND j.employer_id = auth.uid()
+      )
+    ))
+    OR public.is_admin()
+  );
+
+DROP POLICY IF EXISTS "users manage saved jobs" ON public.saved_jobs;
+DROP POLICY IF EXISTS "paid users manage saved jobs" ON public.saved_jobs;
+CREATE POLICY "paid users manage saved jobs"
+  ON public.saved_jobs FOR ALL TO authenticated
+  USING (
+    (user_id = auth.uid() AND public.has_paid_registration())
+    OR public.is_admin()
+  )
+  WITH CHECK (
+    (user_id = auth.uid() AND public.has_paid_registration())
+    OR public.is_admin()
+  );
+
+DROP POLICY IF EXISTS "requesters create contact unlocks" ON public.contact_unlocks;
+DROP POLICY IF EXISTS "paid requesters create contact unlocks" ON public.contact_unlocks;
+CREATE POLICY "paid requesters create contact unlocks"
+  ON public.contact_unlocks FOR INSERT TO authenticated
+  WITH CHECK (
+    requester_id = auth.uid()
+    AND status = 'locked'
+    AND public.has_paid_registration()
   );
 
 -- Lock Esaalat identifiers, wallet metadata and receipt numbers to trusted
