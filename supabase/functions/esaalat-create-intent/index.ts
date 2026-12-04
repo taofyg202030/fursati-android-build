@@ -58,6 +58,31 @@ Deno.serve(async (req) => {
   const accessToken = tokenData.access ?? tokenData.access_token ?? tokenData.token;
   if (!accessToken) return json({ error: "Esaalat did not return an access token." }, 502);
 
+  const readIntentStatus = async (intentId: string) => {
+    const response = await fetch(
+      `https://api.esaalat.com/api/v1/merchant/intents/${encodeURIComponent(intentId)}/`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    if (!response.ok) throw new Error(`Esaalat intent lookup failed (${response.status}).`);
+    const result = await response.json();
+    return String(result.status ?? "").toUpperCase();
+  };
+
+  const expireLocalPayment = async (paymentId: string, providerStatus: string) => {
+    const { error } = await admin.from("payment_transactions")
+      .update({
+        status: "failed",
+        review_note: `Esaalat intent ended with status ${providerStatus}; a replacement may be created.`,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", paymentId)
+      .in("status", ["pending", "under_review"]);
+    if (error) throw new Error("Could not close the expired local payment.");
+  };
+
+  const isTerminalIntent = (status: string) =>
+    ["EXPIRED", "CANCELLED", "WRONG_AMOUNT"].includes(status);
+
   if (purpose === "registration") {
     if (profile.registration_paid === true) {
       return json({ error: "Registration has already been paid or the account is grandfathered." }, 409);
