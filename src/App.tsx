@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import ProfileEditor from "./components/ProfileEditor";
+import AdminDashboard from "./components/AdminDashboard";
 import { Bell, BriefcaseBusiness, ChevronLeft, CircleUserRound, ClipboardList, Heart, Home, MapPin, Search, SlidersHorizontal, Sparkles, WalletCards } from "lucide-react";
 import "./style.css";
 
@@ -145,7 +146,7 @@ export default function App() {
       {tab === "requests" && <div className="empty-panel"><ClipboardList size={34}/><h2>طلباتك</h2><p>ستظهر هنا طلبات التقديم وحالة كل طلب بعد ربط حسابك.</p><button className="primary-button" onClick={() => setTab("search")}>تصفح الوظائف</button></div>}
       {tab === "alerts" && <div className="empty-panel"><Bell size={34}/><h2>الإشعارات</h2><p>لا توجد إشعارات حالياً في النسخة الأولية.</p></div>}
       {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>تسجيل آمن برمز تحقق لمرة واحدة.</p></div>
-      {session ? <ProfileEditor session={session} onSignOut={signOut}/> : <>
+      {session ? <><AdminDashboard/><ProfileEditor session={session} onSignOut={signOut}/></> : <>
         <div className="auth-card">
           <div className="auth-mode"><button className={authMode === "signup" ? "selected" : ""} onClick={() => {setAuthMode("signup");setOtpSent(false);setAuthError("");}}>إنشاء حساب</button><button className={authMode === "login" ? "selected" : ""} onClick={() => {setAuthMode("login");setOtpSent(false);setAuthError("");}}>تسجيل الدخول</button></div>
           <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>
