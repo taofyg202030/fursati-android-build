@@ -181,3 +181,9 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .notification-card p{margin:0;font-size:12px;line-height:1.7;color:#63736a}
 .notification-card small{font-size:10px;color:#87938b}
 .notification-card .text-button{font-size:10px;white-space:nowrap}
+
+
+.registration-gate{max-width:760px;margin:22px auto 36px;padding:18px;border:1px solid #e2ebe4;border-radius:18px;background:#fff}
+.registration-gate>h2{margin:7px 0;color:#244c3b;font-size:21px}
+.registration-gate>p{font-size:13px;line-height:1.8;color:#68776e}
+.registration-gate .payment-center{margin-top:18px}
