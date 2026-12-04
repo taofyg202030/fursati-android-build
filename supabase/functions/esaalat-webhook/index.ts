@@ -59,6 +59,9 @@ Deno.serve(async (req) => {
     .select("*").eq("esaalat_intent_id", intentId).eq("esaalat_order_id", orderId).maybeSingle();
   if (findError || !payment) return json({ error: "Matching payment not found." }, 404);
   if (payment.status === "verified") return json({ received: true, duplicate: true });
+  if (!payment.esaalat_wallet_id || String(event.wallet_id ?? "") !== String(payment.esaalat_wallet_id)) {
+    return json({ error: "Payment wallet mismatch." }, 409);
+  }
 
   const expectedAmount = Number(payment.amount_yer);
   const receivedAmount = Number(event.amount);
