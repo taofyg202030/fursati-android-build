@@ -45,6 +45,17 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check payment Edge Functions
+        run: |
+          deno check supabase/functions/esaalat-create-intent/index.ts
+          deno check supabase/functions/esaalat-submit-reference/index.ts
+          deno check supabase/functions/esaalat-webhook/index.ts
+
       - name: Build web app
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
