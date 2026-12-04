@@ -1,8 +1,15 @@
 -- Security hardening for the existing Esaalat integration.
 -- Additive/corrective migration. Does not delete application data or existing payment history.
--- Prerequisites: the existing schema/business-rule, payment-integrity,
--- contact-unlock, conversation, registration-payment-gate and Esaalat integration
--- migrations must already be applied. This is not a standalone initial migration.
+-- Prerequisites: the base tables must already exist, and these migrations
+-- must be applied first:
+--   20261203210000_security_and_business_rules.sql
+--   20261204010000_payment_integrity.sql
+--   20261204210000_esaalat_payment_integration.sql
+--   20261204220000_contact_unlock_approval.sql
+--   20261204230000_conversation_message_rules.sql
+--   20261204240000_registration_payment_gate.sql
+-- This is not a standalone initial-schema migration. Do not run the initial
+-- schema migration against an existing populated database.
 --
 -- The registration-payment-gate migration already grandfathered profiles that
 -- existed at that time. Do not repeat that backfill here: doing so would wrongly
