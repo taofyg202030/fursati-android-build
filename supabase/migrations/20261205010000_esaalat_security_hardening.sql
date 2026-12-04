@@ -149,13 +149,16 @@ DROP POLICY IF EXISTS "paid verified employers create jobs" ON public.jobs;
 CREATE POLICY "paid verified employers create jobs"
   ON public.jobs FOR INSERT TO authenticated
   WITH CHECK (
-    employer_id = auth.uid()
-    AND public.has_paid_registration()
-    AND EXISTS (
-      SELECT 1 FROM public.employer_profiles ep
-      WHERE ep.user_id = auth.uid()
-        AND ep.verification_status = 'verified'
+    (
+      employer_id = auth.uid()
+      AND public.has_paid_registration()
+      AND EXISTS (
+        SELECT 1 FROM public.employer_profiles ep
+        WHERE ep.user_id = auth.uid()
+          AND ep.verification_status = 'verified'
+      )
     )
+    OR public.is_admin()
   );
 
 -- Professional profile, applications, saved jobs and contact requests require
@@ -232,10 +235,42 @@ DROP POLICY IF EXISTS "paid requesters create contact unlocks" ON public.contact
 CREATE POLICY "paid requesters create contact unlocks"
   ON public.contact_unlocks FOR INSERT TO authenticated
   WITH CHECK (
-    requester_id = auth.uid()
-    AND status = 'locked'
-    AND public.has_paid_registration()
+    (
+      requester_id = auth.uid()
+      AND status = 'locked'
+      AND public.has_paid_registration()
+    )
+    OR public.is_admin()
   );
+
+-- Applications must retain their original job and applicant identity. This
+-- prevents either party from redirecting an existing application to another
+-- user or job while still allowing the permitted status/message updates.
+CREATE OR REPLACE FUNCTION public.protect_application_identity()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $
+BEGIN
+  IF COALESCE(auth.role(), '') <> 'service_role'
+     AND NOT public.is_admin()
+     AND (
+       NEW.applicant_id IS DISTINCT FROM OLD.applicant_id
+       OR NEW.job_id IS DISTINCT FROM OLD.job_id
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at
+     ) THEN
+    RAISE EXCEPTION 'Application owner, job and creation time cannot be changed';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS protect_application_identity_before_update
+  ON public.applications;
+CREATE TRIGGER protect_application_identity_before_update
+  BEFORE UPDATE ON public.applications
+  FOR EACH ROW EXECUTE FUNCTION public.protect_application_identity();
 
 -- Lock Esaalat identifiers, wallet metadata and receipt numbers to trusted
 -- server-side functions. The application may still submit ordinary/manual
