@@ -4,16 +4,16 @@
 -- Parent rows are groups; child rows are selectable professions.
 insert into public.job_categories (slug, name_ar, profession_fields, sort_order)
 values
-  ('group-health', 'الصحة والطب', 1),
-  ('group-engineering', 'الهندسة', 2),
-  ('group-education', 'التعليم والتدريب', 3),
-  ('group-construction', 'البناء والحرف', 4),
-  ('group-technology', 'التقنية والإبداع', 5),
-  ('group-transport', 'النقل والقيادة', 6),
-  ('group-hospitality', 'الضيافة والمطاعم', 7),
-  ('group-business', 'الإدارة والمال', 8),
-  ('group-retail', 'التجارة والخدمات', 9),
-  ('group-agriculture', 'الزراعة والصناعة', 10)
+  ('group-health', 'الصحة والطب', '[]'::jsonb, 1),
+  ('group-engineering', 'الهندسة', '[]'::jsonb, 2),
+  ('group-education', 'التعليم والتدريب', '[]'::jsonb, 3),
+  ('group-construction', 'البناء والحرف', '[]'::jsonb, 4),
+  ('group-technology', 'التقنية والإبداع', '[]'::jsonb, 5),
+  ('group-transport', 'النقل والقيادة', '[]'::jsonb, 6),
+  ('group-hospitality', 'الضيافة والمطاعم', '[]'::jsonb, 7),
+  ('group-business', 'الإدارة والمال', '[]'::jsonb, 8),
+  ('group-retail', 'التجارة والخدمات', '[]'::jsonb, 9),
+  ('group-agriculture', 'الزراعة والصناعة', '[]'::jsonb, 10)
 on conflict (slug) do update
 set name_ar = excluded.name_ar, profession_fields = excluded.profession_fields, sort_order = excluded.sort_order;
 
