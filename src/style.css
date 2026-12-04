@@ -26,3 +26,25 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .auth-error{background:#fff0ef;color:#a33d37;border-radius:10px;padding:10px;font-size:12px;line-height:1.6}
 .auth-success{background:#eef8f1;color:#26704d;border-radius:10px;padding:10px;font-size:12px;line-height:1.6}
 .auth-footnote{font-size:11px;color:#87938b;line-height:1.8;margin:14px 2px 0}
+
+
+.profile-editor{display:grid;gap:13px}
+.profile-user-heading{display:flex;align-items:center;gap:12px;background:#eaf4ee;border:1px solid #dcebe0;border-radius:17px;padding:16px;color:#286c56}
+.profile-user-heading h3{margin:0 0 3px;color:#20392e;font-size:17px}
+.profile-user-heading p{margin:0;color:#728178;font-size:12px;direction:ltr;text-align:right}
+.profile-form-section{background:#fff;border:1px solid #e9efea;border-radius:17px;padding:15px}
+.profile-form-section h4{margin:0 0 13px;color:#285e4c;font-size:15px}
+.profile-two-columns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.auth-field textarea{width:100%;resize:vertical;border:1px solid #e2eae4;border-radius:11px;padding:10px 12px;outline:none;background:#fff;color:#263a30;font-size:13px;line-height:1.7}
+.auth-field textarea:focus,.auth-field input:focus{border-color:#6aa58a}
+.profile-choice-group{border:0;padding:0;margin:12px 0 0;min-width:0}
+.profile-choice-group legend{font-size:12px;font-weight:800;color:#53645a;margin-bottom:8px}
+.profile-choice-options{display:flex;flex-wrap:wrap;gap:7px}
+.profile-check{display:inline-flex;align-items:center;gap:6px;background:#f4f7f4;border:1px solid #e5ece6;border-radius:20px;padding:7px 10px;font-size:12px;color:#52645a}
+.profile-check input{accent-color:#1b624b}
+.privacy-check{margin-top:14px;border-radius:11px}
+.profile-hint{font-size:11px;line-height:1.8;color:#87938b;margin:9px 0 0}
+.profile-status{font-size:12px;font-weight:700;color:#53645a;background:#f5f7f5;border-radius:10px;padding:10px}
+.profile-save{width:100%;min-height:45px}
+.profile-signout{display:flex;align-items:center;justify-content:center;gap:7px;border:1px solid #e6ece7;background:#fff;color:#68786e;border-radius:12px;padding:11px;font-size:12px;font-weight:700}
+@media(max-width:420px){.profile-two-columns{grid-template-columns:1fr}}
