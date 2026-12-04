@@ -1,0 +1,213 @@
+import { useEffect, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { supabase } from "../lib/supabase";
+import { LogOut, Save, UserRound, BriefcaseBusiness } from "lucide-react";
+
+type Role = "job_seeker" | "employer";
+type SeekerProfile = {
+  profession: string;
+  age: string;
+  experience_years: string;
+  previous_work: string;
+  work_shift: string[];
+  employment_type: string[];
+  skills: string;
+  bio: string;
+  hide_name: boolean;
+};
+type EmployerProfile = {
+  organization_name: string;
+  organization_type: string;
+  description: string;
+  verification_status: string;
+};
+
+const emptySeeker: SeekerProfile = {
+  profession: "", age: "", experience_years: "", previous_work: "",
+  work_shift: [], employment_type: [], skills: "", bio: "", hide_name: false
+};
+const emptyEmployer: EmployerProfile = {
+  organization_name: "", organization_type: "", description: "", verification_status: "not_submitted"
+};
+
+function ToggleGroup({ title, options, value, onChange }: {
+  title: string; options: string[]; value: string[]; onChange: (next: string[]) => void;
+}) {
+  return <fieldset className="profile-choice-group">
+    <legend>{title}</legend>
+    <div className="profile-choice-options">
+      {options.map(option => <label key={option} className="profile-check">
+        <input type="checkbox" checked={value.includes(option)} onChange={event => onChange(
+          event.target.checked ? [...value, option] : value.filter(item => item !== option)
+        )} />
+        <span>{option}</span>
+      </label>)}
+    </div>
+  </fieldset>;
+}
+
+export default function ProfileEditor({ session, onSignOut }: { session: Session; onSignOut: () => void }) {
+  const user = session.user;
+  const [role, setRole] = useState<Role>("job_seeker");
+  const [displayName, setDisplayName] = useState(String(user.user_metadata?.display_name ?? ""));
+  const [city, setCity] = useState("");
+  const [seeker, setSeeker] = useState<SeekerProfile>(emptySeeker);
+  const [employer, setEmployer] = useState<EmployerProfile>(emptyEmployer);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      if (!supabase) {
+        if (active) { setError("إعداد الاتصال بقاعدة البيانات غير مكتمل."); setLoading(false); }
+        return;
+      }
+      try {
+        const { data: base, error: baseError } = await supabase
+          .from("profiles").select("role, display_name, city").eq("id", user.id).single();
+        if (baseError) throw baseError;
+        if (!active) return;
+        const accountRole: Role = base.role === "employer" ? "employer" : "job_seeker";
+        setRole(accountRole);
+        setDisplayName(base.display_name ?? "");
+        setCity(base.city ?? "");
+
+        if (accountRole === "job_seeker") {
+          const { data, error: profileError } = await supabase
+            .from("job_seeker_profiles").select("*").eq("user_id", user.id).maybeSingle();
+          if (profileError) throw profileError;
+          if (active && data) setSeeker({
+            profession: data.profession ?? "",
+            age: data.age == null ? "" : String(data.age),
+            experience_years: data.experience_years == null ? "" : String(data.experience_years),
+            previous_work: data.previous_work ?? "",
+            work_shift: data.work_shift ?? [],
+            employment_type: data.employment_type ?? [],
+            skills: (data.skills ?? []).join("، "),
+            bio: data.bio ?? "",
+            hide_name: Boolean(data.hide_name)
+          });
+        } else {
+          const { data, error: profileError } = await supabase
+            .from("employer_profiles").select("organization_name, organization_type, description, verification_status")
+            .eq("user_id", user.id).maybeSingle();
+          if (profileError) throw profileError;
+          if (active && data) setEmployer({
+            organization_name: data.organization_name ?? "",
+            organization_type: data.organization_type ?? "",
+            description: data.description ?? "",
+            verification_status: data.verification_status ?? "not_submitted"
+          });
+        }
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : "تعذر تحميل الملف الشخصي.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+    return () => { active = false; };
+  }, [user.id]);
+
+  const save = async () => {
+    if (!supabase) return;
+    setSaving(true); setError(""); setMessage("");
+    try {
+      if (displayName.trim().length < 2) throw new Error("اكتب اسماً لا يقل عن حرفين.");
+      const { error: baseError } = await supabase.from("profiles")
+        .update({ display_name: displayName.trim(), city: city.trim() || null })
+        .eq("id", user.id);
+      if (baseError) throw baseError;
+
+      if (role === "job_seeker") {
+        const age = seeker.age.trim() ? Number(seeker.age) : null;
+        const experience = seeker.experience_years.trim() ? Number(seeker.experience_years) : null;
+        if (age !== null && (!Number.isInteger(age) || age < 15 || age > 100)) throw new Error("العمر يجب أن يكون بين 15 و100 سنة.");
+        if (experience !== null && (!Number.isFinite(experience) || experience < 0 || experience > 80)) throw new Error("سنوات الخبرة يجب أن تكون بين 0 و80.");
+        const { error: seekerError } = await supabase.from("job_seeker_profiles").upsert({
+          user_id: user.id,
+          profession: seeker.profession.trim() || null,
+          age,
+          experience_years: experience,
+          previous_work: seeker.previous_work.trim() || null,
+          work_shift: seeker.work_shift,
+          employment_type: seeker.employment_type,
+          skills: seeker.skills.split(/[،,]/).map(item => item.trim()).filter(Boolean),
+          bio: seeker.bio.trim() || null,
+          hide_name: seeker.hide_name,
+          updated_at: new Date().toISOString()
+        }, { onConflict: "user_id" });
+        if (seekerError) throw seekerError;
+      } else {
+        if (!employer.organization_name.trim()) throw new Error("أدخل اسم المؤسسة أو جهة العمل.");
+        const { error: employerError } = await supabase.from("employer_profiles").upsert({
+          user_id: user.id,
+          organization_name: employer.organization_name.trim(),
+          organization_type: employer.organization_type.trim() || null,
+          description: employer.description.trim() || null,
+          updated_at: new Date().toISOString()
+        }, { onConflict: "user_id" });
+        if (employerError) throw employerError;
+      }
+      setMessage("تم حفظ بيانات ملفك الشخصي في قاعدة البيانات.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر حفظ البيانات. حاول مرة أخرى.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return <div className="account-card"><p>جارٍ تحميل ملفك الشخصي...</p></div>;
+
+  return <section className="profile-editor">
+    <div className="profile-user-heading">
+      {role === "employer" ? <BriefcaseBusiness size={30}/> : <UserRound size={30}/>}
+      <div><h3>{role === "employer" ? "ملف صاحب العمل" : "ملف الباحث عن عمل"}</h3>
+        <p>{user.email || user.phone || "حسابك المسجل"}</p></div>
+    </div>
+
+    <div className="profile-form-section">
+      <h4>البيانات الأساسية</h4>
+      <label className="auth-field"><span>الاسم الظاهر</span><input value={displayName} onChange={e => setDisplayName(e.target.value)} maxLength={120}/></label>
+      <label className="auth-field"><span>المدينة / المحافظة</span><input value={city} onChange={e => setCity(e.target.value)} placeholder="مثلاً: صنعاء"/></label>
+    </div>
+
+    {role === "job_seeker" ? <>
+      <div className="profile-form-section">
+        <h4>المعلومات المهنية</h4>
+        <label className="auth-field"><span>المهنة أو التخصص</span><input value={seeker.profession} onChange={e => setSeeker(s => ({...s, profession: e.target.value}))} placeholder="مثلاً: معلم، كهربائي، محاسب"/></label>
+        <div className="profile-two-columns">
+          <label className="auth-field"><span>العمر</span><input type="number" min="15" max="100" value={seeker.age} onChange={e => setSeeker(s => ({...s, age: e.target.value}))}/></label>
+          <label className="auth-field"><span>سنوات الخبرة</span><input type="number" min="0" max="80" step="0.5" value={seeker.experience_years} onChange={e => setSeeker(s => ({...s, experience_years: e.target.value}))}/></label>
+        </div>
+        <label className="auth-field"><span>العمل أو الخبرة السابقة</span><textarea rows={3} value={seeker.previous_work} onChange={e => setSeeker(s => ({...s, previous_work: e.target.value}))}/></label>
+        <label className="auth-field"><span>المهارات (افصل بينها بفاصلة)</span><input value={seeker.skills} onChange={e => setSeeker(s => ({...s, skills: e.target.value}))} placeholder="التواصل، الصيانة، استخدام الحاسوب"/></label>
+        <label className="auth-field"><span>نبذة مهنية</span><textarea rows={4} value={seeker.bio} onChange={e => setSeeker(s => ({...s, bio: e.target.value}))} placeholder="اكتب نبذة مختصرة عن خبراتك وما تبحث عنه"/></label>
+      </div>
+      <div className="profile-form-section">
+        <h4>تفضيلات العمل</h4>
+        <ToggleGroup title="الفترة" options={["صباحي", "مسائي", "ليلي", "مرن"]} value={seeker.work_shift} onChange={v => setSeeker(s => ({...s, work_shift: v}))}/>
+        <ToggleGroup title="نوع الدوام" options={["دوام كامل", "دوام جزئي", "عمل يومي", "عمل مؤقت", "عن بُعد"]} value={seeker.employment_type} onChange={v => setSeeker(s => ({...s, employment_type: v}))}/>
+        <label className="profile-check privacy-check"><input type="checkbox" checked={seeker.hide_name} onChange={e => setSeeker(s => ({...s, hide_name: e.target.checked}))}/><span>إخفاء اسمي في عرض الملف العام</span></label>
+        <p className="profile-hint">إخفاء الاسم هنا لا يخفي بيانات الاتصال أو الوثائق؛ لا تُعرض هذه البيانات في الدليل العام أصلاً.</p>
+      </div>
+    </> : <div className="profile-form-section">
+      <h4>بيانات المؤسسة أو جهة العمل</h4>
+      <label className="auth-field"><span>اسم المؤسسة / جهة العمل</span><input value={employer.organization_name} onChange={e => setEmployer(s => ({...s, organization_name: e.target.value}))} maxLength={180}/></label>
+      <label className="auth-field"><span>نوع النشاط</span><input value={employer.organization_type} onChange={e => setEmployer(s => ({...s, organization_type: e.target.value}))} placeholder="مثلاً: تعليم، مقاولات، تجارة"/></label>
+      <label className="auth-field"><span>نبذة عن المؤسسة</span><textarea rows={4} value={employer.description} onChange={e => setEmployer(s => ({...s, description: e.target.value}))}/></label>
+      <p className="profile-hint">حفظ هذه البيانات لا يعني توثيق المؤسسة أو السماح بنشر الوظائف. التوثيق ومراجعة المستندات مرحلة منفصلة.</p>
+      <p className="profile-status">حالة التوثيق: {employer.verification_status === "verified" ? "موثّق" : employer.verification_status === "pending" ? "قيد المراجعة" : employer.verification_status === "rejected" ? "مرفوض — يحتاج إلى تعديل" : "لم يُقدّم للتوثيق"}</p>
+    </div>}
+
+    {error && <p className="auth-error" role="alert">{error}</p>}
+    {message && <p className="auth-success" role="status">{message}</p>}
+    <button className="primary-button profile-save" onClick={save} disabled={saving}>
+      <Save size={17}/>{saving ? "جارٍ الحفظ..." : "حفظ الملف الشخصي"}
+    </button>
+    <button className="profile-signout" onClick={onSignOut}><LogOut size={16}/> تسجيل الخروج</button>
+  </section>;
+}
