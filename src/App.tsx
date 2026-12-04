@@ -139,7 +139,7 @@ export default function App() {
       {session && registrationPaid !== true ? (
         registrationPaid === null
           ? <div className="registration-gate"><h2>جارٍ التحقق من حالة التسجيل</h2><p>نراجع حالة رسوم التسجيل قبل فتح خدمات الحساب.</p></div>
-          : <section className="registration-gate"><span className="section-kicker">خطوة مطلوبة قبل المتابعة</span><h2>أكمل رسوم التسجيل</h2><p>رسوم التسجيل 200 ريال يمني لمرة واحدة. ستُفتح خدمات الحساب بعد تأكيد إيصالات للدفع.</p><PaymentCenter session={session} onRegistrationPaid={handleRegistrationPaid}/></section>
+          : <section className="registration-gate"><span className="section-kicker">خطوة مطلوبة قبل المتابعة</span><h2>أكمل رسوم التسجيل</h2><p>رسوم التسجيل 200 ريال يمني لمرة واحدة. ستُفتح خدمات الحساب بعد تأكيد إيصالات للدفع.</p><PaymentCenter session={session} onRegistrationPaid={handleRegistrationPaid}/><button className="text-button" onClick={() => void signOut()}>تسجيل الخروج</button></section>
       ) : <>
       {tab === "home" && <>
         <section className="hero"><div className="hero-copy"><span className="eyebrow"><Sparkles size={14}/> مستقبلك يبدأ بخطوة</span><h2>خطوتك نحو<br/>فرصة أفضل</h2><p>اكتشف فرص العمل المناسبة لمهاراتك وطموحك.</p><button className="primary-button" onClick={() => setTab("search")}>استكشف الوظائف <ChevronLeft size={17}/></button></div><div className="hero-art"><div className="art-circle"><BriefcaseBusiness size={58}/></div><span className="art-dot dot-one"/><span className="art-dot dot-two"/></div></section>
