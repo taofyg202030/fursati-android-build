@@ -3,6 +3,7 @@ import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 import { LogOut, Save, UserRound, BriefcaseBusiness } from "lucide-react";
 import EmployerVerificationForm from "./EmployerVerificationForm";
+import { professionCategories } from "../data/professions";
 
 type Role = "job_seeker" | "employer";
 type SeekerProfile = {
@@ -15,6 +16,7 @@ type SeekerProfile = {
   skills: string;
   bio: string;
   hide_name: boolean;
+  profession_fields: Record<string, string>;
 };
 type EmployerProfile = {
   organization_name: string;
@@ -25,7 +27,7 @@ type EmployerProfile = {
 
 const emptySeeker: SeekerProfile = {
   profession: "", age: "", experience_years: "", previous_work: "",
-  work_shift: [], employment_type: [], skills: "", bio: "", hide_name: false
+  work_shift: [], employment_type: [], skills: "", bio: "", hide_name: false, profession_fields: {}
 };
 const emptyEmployer: EmployerProfile = {
   organization_name: "", organization_type: "", description: "", verification_status: "not_submitted"
@@ -89,7 +91,8 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
             employment_type: data.employment_type ?? [],
             skills: (data.skills ?? []).join("، "),
             bio: data.bio ?? "",
-            hide_name: Boolean(data.hide_name)
+            hide_name: Boolean(data.hide_name),
+            profession_fields: (data.profession_fields ?? {}) as Record<string, string>
           });
         } else {
           const { data, error: profileError } = await supabase
@@ -131,6 +134,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
         const { error: seekerError } = await supabase.from("job_seeker_profiles").upsert({
           user_id: user.id,
           profession: seeker.profession.trim() || null,
+          profession_fields: seeker.profession_fields,
           age,
           experience_years: experience,
           previous_work: seeker.previous_work.trim() || null,
@@ -179,7 +183,8 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
     {role === "job_seeker" ? <>
       <div className="profile-form-section">
         <h4>المعلومات المهنية</h4>
-        <label className="auth-field"><span>المهنة أو التخصص</span><input value={seeker.profession} onChange={e => setSeeker(s => ({...s, profession: e.target.value}))} placeholder="مثلاً: معلم، كهربائي، محاسب"/></label>
+        <label className="auth-field"><span>المهنة أو التخصص</span><select value={seeker.profession} onChange={e => setSeeker(s => ({...s, profession: e.target.value, profession_fields: {}}))}><option value="">اختر مهنتك من التصنيفات</option>{Array.from(new Set(professionCategories.map(item => item.groupAr))).map(group => <optgroup key={group} label={group}>{professionCategories.filter(item => item.groupAr === group).map(item => <option key={item.slug} value={item.nameAr}>{item.nameAr}</option>)}</optgroup>)}</select></label>
+        {professionCategories.find(item => item.nameAr === seeker.profession)?.fields.map(field => <label className="auth-field" key={field.key}><span>{field.label}</span><input value={seeker.profession_fields[field.key] ?? ""} onChange={e => setSeeker(s => ({...s, profession_fields: {...s.profession_fields, [field.key]: e.target.value}}))} placeholder={field.label}/></label>)}
         <div className="profile-two-columns">
           <label className="auth-field"><span>العمر</span><input type="number" min="15" max="100" value={seeker.age} onChange={e => setSeeker(s => ({...s, age: e.target.value}))}/></label>
           <label className="auth-field"><span>سنوات الخبرة</span><input type="number" min="0" max="80" step="0.5" value={seeker.experience_years} onChange={e => setSeeker(s => ({...s, experience_years: e.target.value}))}/></label>
