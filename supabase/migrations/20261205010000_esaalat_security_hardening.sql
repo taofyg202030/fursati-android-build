@@ -318,6 +318,58 @@ CREATE TRIGGER guard_esaalat_payment_metadata_before_write
   BEFORE INSERT OR UPDATE ON public.payment_transactions
   FOR EACH ROW EXECUTE FUNCTION public.guard_esaalat_payment_metadata();
 
+-- Serialize contact-payment reservations and count pending commitments as well as
+-- verified payments. This prevents two participants from concurrently reserving
+-- 400 YER each (or otherwise reserving more than the 400 YER total).
+CREATE OR REPLACE FUNCTION public.enforce_contact_payment_reserved_total()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $
+DECLARE
+  v_reserved_total numeric(12,2);
+BEGIN
+  IF NEW.purpose <> 'contact_unlock'
+     OR NEW.contact_unlock_id IS NULL
+     OR NEW.status NOT IN ('pending', 'under_review', 'verified') THEN
+    RETURN NEW;
+  END IF;
+
+  -- Lock the parent request before summing, serializing inserts and verification
+  -- transitions for both participants on the same contact request.
+  PERFORM 1
+  FROM public.contact_unlocks
+  WHERE id = NEW.contact_unlock_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Contact unlock request does not exist';
+  END IF;
+
+  SELECT COALESCE(SUM(amount_yer), 0)
+    INTO v_reserved_total
+  FROM public.payment_transactions
+  WHERE contact_unlock_id = NEW.contact_unlock_id
+    AND purpose = 'contact_unlock'
+    AND status IN ('pending', 'under_review', 'verified')
+    AND id <> NEW.id;
+
+  IF v_reserved_total + NEW.amount_yer > 400 THEN
+    RAISE EXCEPTION 'Contact unlock reserved payments cannot exceed 400 YER';
+  END IF;
+
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS enforce_contact_payment_reserved_total_before_write
+  ON public.payment_transactions;
+CREATE TRIGGER enforce_contact_payment_reserved_total_before_write
+  BEFORE INSERT OR UPDATE OF status, amount_yer, contact_unlock_id, purpose
+  ON public.payment_transactions
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_contact_payment_reserved_total();
+
 -- Preserve the pre-existing cumulative 1000-word conversation trigger.
 -- This additional trigger checks that the conversation is open and the sender
 -- is a member; it deliberately does not introduce a per-message word limit.
