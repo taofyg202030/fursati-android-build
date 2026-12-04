@@ -185,8 +185,15 @@ Deno.serve(async (req) => {
       .eq("purpose", "contact_unlock").eq("status", "verified");
     if (paidError) return json({ error: "Could not verify existing contact payments." }, 500);
     const verifiedTotal = (paidRows ?? []).reduce((sum, row) => sum + Number(row.amount_yer), 0);
-    if (verifiedTotal + amount > 400) {
-      return json({ error: "The remaining amount is less than the selected payment." }, 409);
+    const { data: allActiveRows, error: allActiveError } = await admin.from("payment_transactions")
+      .select("id,payer_id,amount_yer").eq("contact_unlock_id", contactUnlockId)
+      .eq("purpose", "contact_unlock").in("status", ["pending", "under_review"]);
+    if (allActiveError) return json({ error: "Could not verify all active contact payments." }, 500);
+    const otherActiveTotal = (allActiveRows ?? [])
+      .filter((row) => row.id !== reservedPayment?.id)
+      .reduce((sum, row) => sum + Number(row.amount_yer), 0);
+    if (verifiedTotal + otherActiveTotal + amount > 400) {
+      return json({ error: "The remaining amount, including another active payment, is less than the selected payment." }, 409);
     }
   }
 
