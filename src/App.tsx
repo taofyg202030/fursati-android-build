@@ -6,7 +6,7 @@ import AdminDashboard from "./components/AdminDashboard";
 import JobsBoard from "./components/JobsBoard";
 import ApplicationsPanel from "./components/ApplicationsPanel";
 import PaymentCenter from "./components/PaymentCenter";
-import { Bell, BriefcaseBusiness, ChevronLeft, CircleUserRound, ClipboardList, Home, Search, Sparkles, WalletCards } from "lucide-react";
+import { Bell, BriefcaseBusiness, ChevronLeft, CircleUserRound, ClipboardList, Home, Search, Sparkles } from "lucide-react";
 import "./style.css";
 
 type Tab = "home" | "search" | "requests" | "alerts" | "account";
