@@ -46,7 +46,6 @@ set search_path = public
 as $$
 declare
   v_payment public.payment_transactions%rowtype;
-  v_updated_id uuid;
 begin
   update public.payment_transactions
   set status = 'verified',
