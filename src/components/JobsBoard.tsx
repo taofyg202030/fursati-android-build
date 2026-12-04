@@ -21,6 +21,7 @@ type Job = {
   category_name?: string | null;
   category_group?: string | null;
   profession_fields?: Record<string, string> | null;
+  profession_field_definitions?: [string, string][] | null;
 };
 
 type Category = {
@@ -68,7 +69,7 @@ export default function JobsBoard({ session, view }: Props) {
     setBusy(true); setError("");
     try {
       const { data: jobRows, error: jobsError } = await supabase.from("public_job_listings")
-        .select("id,employer_id,title,description,city,district,employment_type,work_shift,salary_min,salary_max,requirements,published_at,organization_name,category_id,category_name,category_group,profession_fields")
+        .select("id,employer_id,title,description,city,district,employment_type,work_shift,salary_min,salary_max,requirements,published_at,organization_name,category_id,category_name,category_group,profession_fields,profession_field_definitions")
         .order("published_at", { ascending: false }).limit(100);
       if (jobsError) throw jobsError;
       setJobs((jobRows ?? []) as Job[]);
@@ -216,7 +217,7 @@ export default function JobsBoard({ session, view }: Props) {
       <div className="job-form-heading"><h3>{selected.title}</h3><button className="icon-button" onClick={() => setSelected(null)} aria-label="إغلاق"><X size={18}/></button></div>
       <p className="company">{selected.organization_name}</p>
       {selected.category_name && <p><strong>المهنة:</strong> {selected.category_group ? selected.category_group + " · " : ""}{selected.category_name}</p>}
-      {selected.profession_fields && Object.keys(selected.profession_fields).length > 0 && <><h4>تفاصيل المهنة</h4><ul>{Object.entries(selected.profession_fields).filter(([, value]) => Boolean(value)).map(([key, value]) => <li key={key}>{value}</li>)}</ul></>}
+      {selected.profession_fields && Object.keys(selected.profession_fields).length > 0 && <><h4>تفاصيل المهنة</h4><ul>{Object.entries(selected.profession_fields).filter(([, value]) => Boolean(value)).map(([key, value]) => <li key={key}><strong>{selected.profession_field_definitions?.find(field => field[0] === key)?.[1] ?? key}:</strong> {value}</li>)}</ul></>}
       <p><MapPin size={15}/> {selected.city}{selected.district ? "، " + selected.district : ""}</p>
       <p><BriefcaseBusiness size={15}/> {selected.employment_type} · {selected.work_shift || "الفترة غير محددة"}</p>
       <p><strong>الراتب:</strong> {salaryText(selected)}</p>
