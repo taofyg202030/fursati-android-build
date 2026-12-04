@@ -245,6 +245,8 @@ set search_path = public
 as $$
 declare
   v_payment public.payment_transactions%rowtype;
+  v_unlock public.contact_unlocks%rowtype;
+  v_conversation_id uuid;
 begin
   update public.payment_transactions
   set status = 'verified',
@@ -290,6 +292,30 @@ begin
       where id = v_payment.contact_unlock_id;
     else
       raise exception 'Payment payer is not a participant in the contact request';
+    end if;
+  end if;
+
+  if v_payment.purpose = 'contact_unlock' then
+    select * into v_unlock
+    from public.contact_unlocks
+    where id = v_payment.contact_unlock_id
+    for update;
+
+    if v_unlock.requester_paid and v_unlock.target_paid
+       and v_unlock.requester_approved and v_unlock.target_approved then
+      insert into public.conversations(contact_unlock_id, word_limit, is_open)
+        values (v_unlock.id, 1000, true)
+        on conflict (contact_unlock_id) do update set is_open = true
+        returning id into v_conversation_id;
+
+      insert into public.conversation_members(conversation_id, user_id)
+        values (v_conversation_id, v_unlock.requester_id),
+               (v_conversation_id, v_unlock.target_user_id)
+        on conflict (conversation_id, user_id) do nothing;
+
+      update public.contact_unlocks
+        set status = 'available', updated_at = p_verified_at
+        where id = v_unlock.id;
     end if;
   end if;
 
