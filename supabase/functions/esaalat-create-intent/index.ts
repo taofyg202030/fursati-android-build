@@ -44,11 +44,12 @@ Deno.serve(async (req) => {
   const amount = purpose === "registration" ? 200 : (body.pay_for_both === true ? 400 : 200);
   let contactUnlockId: string | null = null;
 
+  const { data: profile, error: profileError } = await admin.from("profiles")
+    .select("registration_paid").eq("id", user.id).maybeSingle();
+  if (profileError) return json({ error: "Could not verify registration status." }, 500);
+  if (!profile) return json({ error: "Account profile was not found." }, 404);
+
   if (purpose === "registration") {
-    const { data: profile, error: profileError } = await admin.from("profiles")
-      .select("registration_paid").eq("id", user.id).maybeSingle();
-    if (profileError) return json({ error: "Could not verify registration status." }, 500);
-    if (!profile) return json({ error: "Account profile was not found." }, 404);
     if (profile.registration_paid === true) {
       return json({ error: "Registration has already been paid or the account is grandfathered." }, 409);
     }
@@ -60,6 +61,9 @@ Deno.serve(async (req) => {
     if (existing?.status === "verified") return json({ error: "Registration has already been paid." }, 409);
     if (existing) return json({ error: "There is already an active registration payment.", payment_id: existing.id }, 409);
   } else {
+    if (profile.registration_paid !== true) {
+      return json({ error: "Complete registration payment before opening contact requests." }, 403);
+    }
     contactUnlockId = body.contact_unlock_id ?? null;
     if (!contactUnlockId) return json({ error: "contact_unlock_id is required." }, 400);
     const { data: unlock, error } = await admin.from("contact_unlocks").select("*")
