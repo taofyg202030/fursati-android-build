@@ -97,6 +97,7 @@ Deno.serve(async (req) => {
     amount_yer: amount,
     provider: "esaalat",
     esaalat_intent_id: intent.id,
+    esaalat_order_id: paymentId,
     esaalat_payment_code: intent.code ?? null,
     esaalat_wallet_id: walletId,
     esaalat_provider: body.provider ?? null,
