@@ -78,9 +78,10 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
 
   useEffect(()=>{
     if(!checkout||checkout.receipt_status==="verified"||checkout.receipt_status==="failed"||!supabase||!session)return;
+    const client = supabase;
     let active=true;
     const timer=window.setInterval(async()=>{
-      const {data,error}=await supabase.from("payment_transactions").select("status,receipt_number").eq("id",checkout.id).eq("payer_id",session.user.id).maybeSingle();
+      const {data,error}=await client.from("payment_transactions").select("status,receipt_number").eq("id",checkout.id).eq("payer_id",session.user.id).maybeSingle();
       if(!active||error||!data)return;
       if(data.status==="verified"){
         setCheckout(current=>current?{...current,receipt_status:"verified"}:current);
