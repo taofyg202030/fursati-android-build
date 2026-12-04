@@ -96,7 +96,6 @@ begin
      and a.status = 'accepted'
     where j.id = new.related_job_id
       and j.employer_id = new.requester_id
-      and j.status = 'published'
   ) then
     raise exception 'Only the job owner may request an accepted applicant for that job';
   end if;
