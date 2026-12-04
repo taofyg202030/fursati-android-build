@@ -64,6 +64,14 @@ Deno.serve(async (req) => {
     if (amount === 400 && (unlock.requester_paid || unlock.target_paid)) {
       return json({ error: "The full 400 YER option is available only before either participant has paid." }, 409);
     }
+    const { data: activeRows, error: activeError } = await admin.from("payment_transactions")
+      .select("id,payer_id,amount_yer").eq("contact_unlock_id", contactUnlockId)
+      .eq("purpose", "contact_unlock").in("status", ["pending", "under_review"]);
+    if (activeError) return json({ error: "Could not verify active contact payment requests." }, 500);
+    if ((activeRows ?? []).length > 0) {
+      return json({ error: "There is already an active payment request for this contact link. Complete or resolve it before creating another." }, 409);
+    }
+
     const { data: paidRows, error: paidError } = await admin.from("payment_transactions")
       .select("amount_yer").eq("contact_unlock_id", contactUnlockId)
       .eq("purpose", "contact_unlock").eq("status", "verified");
