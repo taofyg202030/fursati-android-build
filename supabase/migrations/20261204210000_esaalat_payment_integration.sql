@@ -165,7 +165,7 @@ begin
   new.updated_at := now();
   return new;
 end;
-$;
+$$;
 
 -- Finalize payment and its contact-payment flag in one transaction.
 -- Only the service role may invoke this function from the verified webhook.
