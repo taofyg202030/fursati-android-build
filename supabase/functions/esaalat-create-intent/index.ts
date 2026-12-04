@@ -45,9 +45,18 @@ Deno.serve(async (req) => {
   let contactUnlockId: string | null = null;
 
   if (purpose === "registration") {
-    const { data: existing } = await admin.from("payment_transactions")
+    const { data: profile, error: profileError } = await admin.from("profiles")
+      .select("registration_paid").eq("id", user.id).maybeSingle();
+    if (profileError) return json({ error: "Could not verify registration status." }, 500);
+    if (!profile) return json({ error: "Account profile was not found." }, 404);
+    if (profile.registration_paid === true) {
+      return json({ error: "Registration has already been paid or the account is grandfathered." }, 409);
+    }
+
+    const { data: existing, error: existingError } = await admin.from("payment_transactions")
       .select("id,status").eq("payer_id", user.id).eq("purpose", "registration")
       .in("status", ["pending", "under_review", "verified"]).limit(1).maybeSingle();
+    if (existingError) return json({ error: "Could not check existing registration payments." }, 500);
     if (existing?.status === "verified") return json({ error: "Registration has already been paid." }, 409);
     if (existing) return json({ error: "There is already an active registration payment.", payment_id: existing.id }, 409);
   } else {
@@ -119,7 +128,7 @@ Deno.serve(async (req) => {
     esaalat_order_id: paymentId,
     esaalat_payment_code: intent.code ?? null,
     esaalat_wallet_id: walletId,
-    esaalat_provider: body.provider ?? null,
+    esaalat_provider: "jaib",
     contact_unlock_id: contactUnlockId,
     status: "pending",
   }).select("id,amount_yer,purpose,created_at,esaalat_payment_code").single();
