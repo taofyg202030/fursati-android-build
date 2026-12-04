@@ -49,6 +49,15 @@ Deno.serve(async (req) => {
   if (profileError) return json({ error: "Could not verify registration status." }, 500);
   if (!profile) return json({ error: "Account profile was not found." }, 404);
 
+  const tokenResponse = await fetch("https://api.esaalat.com/api/v1/merchant/token", {
+    method: "POST",
+    headers: { "ESAALAT-CLIENT-ID": clientId, "ESAALAT-CLIENT-SECRET": clientSecret },
+  });
+  if (!tokenResponse.ok) return json({ error: "Could not authenticate with Esaalat." }, 502);
+  const tokenData = await tokenResponse.json();
+  const accessToken = tokenData.access ?? tokenData.access_token ?? tokenData.token;
+  if (!accessToken) return json({ error: "Esaalat did not return an access token." }, 502);
+
   if (purpose === "registration") {
     if (profile.registration_paid === true) {
       return json({ error: "Registration has already been paid or the account is grandfathered." }, 409);
