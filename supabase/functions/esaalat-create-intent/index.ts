@@ -34,14 +34,14 @@ Deno.serve(async (req) => {
   const { data: { user }, error: authError } = await userClient.auth.getUser();
   if (authError || !user) return json({ error: "Invalid session." }, 401);
 
-  let body: { purpose?: string; contact_unlock_id?: string; provider?: string };
+  let body: { purpose?: string; contact_unlock_id?: string; provider?: string; pay_for_both?: boolean };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
 
   const purpose = body.purpose;
   if (purpose !== "registration" && purpose !== "contact_unlock") {
     return json({ error: "Unsupported payment purpose." }, 400);
   }
-  const amount = purpose === "registration" ? 200 : 200;
+  const amount = purpose === "registration" ? 200 : (body.pay_for_both === true ? 400 : 200);
   let contactUnlockId: string | null = null;
 
   if (purpose === "registration") {
@@ -61,6 +61,17 @@ Deno.serve(async (req) => {
     }
     const alreadyPaid = unlock.requester_id === user.id ? unlock.requester_paid : unlock.target_paid;
     if (alreadyPaid) return json({ error: "Your share has already been paid." }, 409);
+    if (amount === 400 && (unlock.requester_paid || unlock.target_paid)) {
+      return json({ error: "The full 400 YER option is available only before either participant has paid." }, 409);
+    }
+    const { data: paidRows, error: paidError } = await admin.from("payment_transactions")
+      .select("amount_yer").eq("contact_unlock_id", contactUnlockId)
+      .eq("purpose", "contact_unlock").eq("status", "verified");
+    if (paidError) return json({ error: "Could not verify existing contact payments." }, 500);
+    const verifiedTotal = (paidRows ?? []).reduce((sum, row) => sum + Number(row.amount_yer), 0);
+    if (verifiedTotal + amount > 400) {
+      return json({ error: "The remaining amount is less than the selected payment." }, 409);
+    }
   }
 
   const tokenResponse = await fetch("https://api.esaalat.com/api/v1/merchant/token", {
