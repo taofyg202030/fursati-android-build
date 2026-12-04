@@ -89,3 +89,18 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
   .jobs-filters { grid-template-columns:2fr 1fr; }
   .job-detail-overlay { align-items:center; }
 }
+
+
+/* Application tracking */
+.applications-panel { display:grid; gap:12px; margin:8px 0 28px; }
+.application-card { display:grid; gap:10px; padding:14px; background:#fff; border:1px solid #e7eee8; border-radius:15px; }
+.application-card > div:first-child { display:grid; gap:4px; }
+.application-card strong { color:#244c3b; font-size:14px; }
+.application-card span, .application-card small { color:#78877e; font-size:11px; }
+.application-status { justify-self:start; padding:5px 9px; border-radius:999px; background:#eef4ef; color:#376c50 !important; }
+.status-accepted { background:#e6f6ec; color:#187246 !important; }
+.status-rejected { background:#fff0ef; color:#a33d37 !important; }
+.status-shortlisted { background:#fff7e6; color:#8a641e !important; }
+.status-withdrawn { background:#f0f1f2; color:#737b80 !important; }
+.application-actions { display:flex; flex-wrap:wrap; gap:8px; border-top:1px solid #eff2ef; padding-top:8px; }
+.danger-text { color:#b43c36; }
