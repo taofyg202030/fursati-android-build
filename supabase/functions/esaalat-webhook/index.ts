@@ -56,11 +56,23 @@ Deno.serve(async (req) => {
 
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
   const { data: payment, error: findError } = await admin.from("payment_transactions")
-    .select("*").eq("esaalat_intent_id", intentId).eq("esaalat_order_id", orderId).maybeSingle();
-  if (findError || !payment) return json({ error: "Matching payment not found." }, 404);
+    .select("*")
+    .eq("provider", "esaalat")
+    .eq("esaalat_intent_id", intentId)
+    .eq("esaalat_order_id", orderId)
+    .maybeSingle();
+  if (findError || !payment) return json({ error: "Matching Esaalat payment not found." }, 404);
   if (payment.status === "verified") return json({ received: true, duplicate: true });
+  if (payment.status !== "pending" && payment.status !== "under_review") {
+    return json({ error: "Payment is not in a verifiable state." }, 409);
+  }
   if (!payment.esaalat_wallet_id || String(event.wallet_id ?? "") !== String(payment.esaalat_wallet_id)) {
     return json({ error: "Payment wallet mismatch." }, 409);
+  }
+
+  const providerReference = String(event.reference ?? "").trim();
+  if (!providerReference || providerReference.length > 128) {
+    return json({ error: "Verified payment event has no valid provider reference." }, 400);
   }
 
   const expectedAmount = Number(payment.amount_yer);
@@ -78,7 +90,7 @@ Deno.serve(async (req) => {
   const verifiedAt = new Date().toISOString();
   const { data: finalized, error: finalizeError } = await admin.rpc("finalize_esaalat_payment", {
     p_payment_id: payment.id,
-    p_provider_reference: String(event.reference ?? ""),
+    p_provider_reference: providerReference,
     p_receipt_number: receiptNumber,
     p_verified_at: verifiedAt,
   });
