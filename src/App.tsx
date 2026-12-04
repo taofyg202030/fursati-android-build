@@ -5,6 +5,7 @@ import ProfileEditor from "./components/ProfileEditor";
 import AdminDashboard from "./components/AdminDashboard";
 import JobsBoard from "./components/JobsBoard";
 import ApplicationsPanel from "./components/ApplicationsPanel";
+import PaymentCenter from "./components/PaymentCenter";
 import { Bell, BriefcaseBusiness, ChevronLeft, CircleUserRound, ClipboardList, Home, Search, Sparkles, WalletCards } from "lucide-react";
 import "./style.css";
 
@@ -126,7 +127,7 @@ export default function App() {
       {tab === "requests" && <ApplicationsPanel session={session}/>}
       {tab === "alerts" && <div className="empty-panel"><Bell size={34}/><h2>الإشعارات</h2><p>لا توجد إشعارات حالياً في النسخة الأولية.</p></div>}
       {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>تسجيل آمن برمز تحقق لمرة واحدة.</p></div>
-      {session ? <><AdminDashboard/><ProfileEditor session={session} onSignOut={signOut}/></> : <>
+      {session ? <><AdminDashboard/><ProfileEditor session={session} onSignOut={signOut}/><PaymentCenter session={session}/></> : <>
         <div className="auth-card">
           <div className="auth-mode"><button className={authMode === "signup" ? "selected" : ""} onClick={() => {setAuthMode("signup");setOtpSent(false);setAuthError("");}}>إنشاء حساب</button><button className={authMode === "login" ? "selected" : ""} onClick={() => {setAuthMode("login");setOtpSent(false);setAuthError("");}}>تسجيل الدخول</button></div>
           <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>
@@ -139,7 +140,7 @@ export default function App() {
           <p className="auth-footnote">لا تُطلب رسوم التسجيل أثناء التحقق. أي رسوم تُعالج لاحقاً عبر مسار دفع مستقل وآمن.</p>
         </div>
       </>}
-      <div className="settings-list"><div><WalletCards size={18}/> المدفوعات والرسوم <span>قريباً</span></div><div><Bell size={18}/> إعدادات الإشعارات <span>قريباً</span></div></div></>}
+      <div className="settings-list"><div><Bell size={18}/> إعدادات الإشعارات <span>قريباً</span></div></div></>}
     </main>
     <nav className="bottom-nav">{tabs.map(t => { const Icon = t.icon; return <button key={t.id} className={tab === t.id ? "nav-item active" : "nav-item"} onClick={() => setTab(t.id)}><Icon size={20}/><span>{t.label}</span></button>; })}</nav>
     <footer className="prototype-note">نسخة قيد التطوير — إعلانات الوظائف المنشورة تُحمّل من قاعدة البيانات.</footer>
