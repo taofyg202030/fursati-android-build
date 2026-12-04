@@ -69,6 +69,11 @@ Deno.serve(async (req) => {
   if (!payment.esaalat_wallet_id || String(event.wallet_id ?? "") !== String(payment.esaalat_wallet_id)) {
     return json({ error: "Payment wallet mismatch." }, 409);
   }
+  const expectedProvider = String(payment.esaalat_provider ?? "").trim().toUpperCase();
+  const receivedProvider = String(event.provider ?? "").trim().toUpperCase();
+  if (!expectedProvider || !receivedProvider || receivedProvider !== expectedProvider) {
+    return json({ error: "Payment wallet provider mismatch." }, 409);
+  }
 
   const providerReference = String(event.reference ?? "").trim();
   if (!providerReference || providerReference.length > 128) {
