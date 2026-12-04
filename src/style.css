@@ -139,3 +139,8 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
   .receipt-card{position:relative;break-inside:avoid;border:1px solid #888;margin:12px 0;color:#111}
   .receipt-card .text-button{display:none!important}
 }
+
+@media print{
+  body[data-print-receipt] .receipt-card{display:none!important}
+  body[data-print-receipt] .receipt-card[id="receipt-" attr(data-print-receipt)]{display:grid!important}
+}
