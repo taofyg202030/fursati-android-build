@@ -1,0 +1,188 @@
+-- Security hardening for the existing Esaalat integration.
+-- Additive/corrective migration. Does not delete application data or existing payment history.
+
+-- Ensure the columns exist even if this corrective migration is cherry-picked independently.
+ALTER TABLE public.payment_transactions
+  ADD COLUMN IF NOT EXISTS esaalat_intent_id uuid,
+  ADD COLUMN IF NOT EXISTS esaalat_order_id uuid,
+  ADD COLUMN IF NOT EXISTS esaalat_payment_code text,
+  ADD COLUMN IF NOT EXISTS receipt_number text,
+  ADD COLUMN IF NOT EXISTS esaalat_wallet_id uuid,
+  ADD COLUMN IF NOT EXISTS esaalat_provider text;
+
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS registration_paid boolean NOT NULL DEFAULT false;
+
+-- Existing accounts are grandfathered in; do not lock them out.
+UPDATE public.profiles
+SET registration_paid = true
+WHERE registration_paid = false;
+
+-- Keep the existing UUID signature used by earlier policies, but prevent a
+-- normal authenticated user from probing another account's payment state.
+CREATE OR REPLACE FUNCTION public.has_paid_registration(p_user_id uuid DEFAULT auth.uid())
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT CASE
+    WHEN p_user_id IS NULL THEN false
+    WHEN p_user_id = auth.uid()
+      OR COALESCE(auth.role(), '') = 'service_role'
+      OR public.is_admin()
+    THEN COALESCE((
+      SELECT p.registration_paid
+      FROM public.profiles p
+      WHERE p.id = p_user_id
+    ), false)
+    ELSE false
+  END;
+$$;
+
+REVOKE ALL ON FUNCTION public.has_paid_registration(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.has_paid_registration(uuid) TO authenticated, service_role;
+
+-- Registration is a one-time account fee, not a reason to prevent users from
+-- maintaining their own basic profile while they complete registration.
+DROP POLICY IF EXISTS "users update own profile" ON public.profiles;
+DROP POLICY IF EXISTS "paid users update own profile" ON public.profiles;
+CREATE POLICY "users update own profile"
+  ON public.profiles FOR UPDATE TO authenticated
+  USING (id = auth.uid() OR public.is_admin())
+  WITH CHECK (id = auth.uid() OR public.is_admin());
+
+-- Employer users may edit only unsubmitted/rejected verification records.
+-- They cannot set verification_status to verified themselves.
+DROP POLICY IF EXISTS "employers submit own verification profile" ON public.employer_profiles;
+DROP POLICY IF EXISTS "paid employers submit own verification profile" ON public.employer_profiles;
+CREATE POLICY "paid employers submit own verification profile"
+  ON public.employer_profiles FOR INSERT TO authenticated
+  WITH CHECK (
+    user_id = auth.uid()
+    AND public.has_paid_registration()
+    AND verification_status = 'not_submitted'
+    AND verified_at IS NULL
+  );
+
+DROP POLICY IF EXISTS "employers update own unverified profile" ON public.employer_profiles;
+DROP POLICY IF EXISTS "paid employers update own unverified profile" ON public.employer_profiles;
+CREATE POLICY "paid employers update own unverified profile"
+  ON public.employer_profiles FOR UPDATE TO authenticated
+  USING (
+    (user_id = auth.uid()
+      AND public.has_paid_registration()
+      AND verification_status IN ('not_submitted', 'rejected'))
+    OR public.is_admin()
+  )
+  WITH CHECK (
+    (user_id = auth.uid()
+      AND public.has_paid_registration()
+      AND verification_status IN ('not_submitted', 'rejected'))
+    OR public.is_admin()
+  );
+
+-- Require paid registration for editing jobs as well as creating them.
+DROP POLICY IF EXISTS "employers update own jobs" ON public.jobs;
+CREATE POLICY "paid employers update own jobs"
+  ON public.jobs FOR UPDATE TO authenticated
+  USING (
+    (employer_id = auth.uid() AND public.has_paid_registration())
+    OR public.is_admin()
+  )
+  WITH CHECK (
+    (employer_id = auth.uid() AND public.has_paid_registration())
+    OR public.is_admin()
+  );
+
+-- Lock Esaalat identifiers, wallet metadata and receipt numbers to trusted
+-- server-side functions. The application may still submit ordinary/manual
+-- pending payment rows under the existing RLS policy.
+CREATE OR REPLACE FUNCTION public.guard_esaalat_payment_metadata()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF COALESCE(auth.role(), '') = 'service_role' THEN
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.provider = 'esaalat'
+       OR NEW.esaalat_intent_id IS NOT NULL
+       OR NEW.esaalat_order_id IS NOT NULL
+       OR NEW.esaalat_payment_code IS NOT NULL
+       OR NEW.receipt_number IS NOT NULL
+       OR NEW.esaalat_wallet_id IS NOT NULL
+       OR NEW.esaalat_provider IS NOT NULL THEN
+      RAISE EXCEPTION 'Esaalat payment metadata is server-managed';
+    END IF;
+  ELSE
+    IF NEW.esaalat_intent_id IS DISTINCT FROM OLD.esaalat_intent_id
+       OR NEW.esaalat_order_id IS DISTINCT FROM OLD.esaalat_order_id
+       OR NEW.esaalat_payment_code IS DISTINCT FROM OLD.esaalat_payment_code
+       OR NEW.receipt_number IS DISTINCT FROM OLD.receipt_number
+       OR NEW.esaalat_wallet_id IS DISTINCT FROM OLD.esaalat_wallet_id
+       OR NEW.esaalat_provider IS DISTINCT FROM OLD.esaalat_provider THEN
+      RAISE EXCEPTION 'Esaalat payment metadata is server-managed';
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS guard_esaalat_payment_metadata_before_write
+  ON public.payment_transactions;
+CREATE TRIGGER guard_esaalat_payment_metadata_before_write
+  BEFORE INSERT OR UPDATE ON public.payment_transactions
+  FOR EACH ROW EXECUTE FUNCTION public.guard_esaalat_payment_metadata();
+
+-- Preserve the pre-existing cumulative 1000-word conversation trigger.
+-- This additional trigger checks that the conversation is open and the sender
+-- is a member; it deliberately does not introduce a per-message word limit.
+CREATE OR REPLACE FUNCTION public.enforce_conversation_sender_membership()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_is_open boolean;
+BEGIN
+  SELECT c.is_open
+    INTO v_is_open
+  FROM public.conversations c
+  WHERE c.id = NEW.conversation_id
+  FOR UPDATE;
+
+  IF NOT FOUND OR NOT v_is_open THEN
+    RAISE EXCEPTION 'This conversation is not open';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.conversation_members cm
+    WHERE cm.conversation_id = NEW.conversation_id
+      AND cm.user_id = NEW.sender_id
+  ) THEN
+    RAISE EXCEPTION 'Sender is not a member of this conversation';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS enforce_conversation_sender_membership_before_insert
+  ON public.messages;
+CREATE TRIGGER enforce_conversation_sender_membership_before_insert
+  BEFORE INSERT ON public.messages
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_conversation_sender_membership();
+
+COMMENT ON FUNCTION public.guard_esaalat_payment_metadata() IS
+  'Prevents client-side insertion or modification of Esaalat identifiers and receipts.';
+COMMENT ON FUNCTION public.enforce_conversation_sender_membership() IS
+  'Checks open conversation membership while preserving the existing cumulative word-limit trigger.';
