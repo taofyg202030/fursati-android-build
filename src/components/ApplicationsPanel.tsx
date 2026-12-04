@@ -28,7 +28,6 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
   const [notice,setNotice]=useState("");
   const [checkout,setCheckout]=useState<Checkout|null>(null);
   const [reference,setReference]=useState("");
-  const [payingUnlock,setPayingUnlock]=useState<string|null>(null);
 
   const load=useCallback(async()=>{
     if(!supabase||!session){setRows([]);setUnlocks([]);return;}
@@ -103,7 +102,6 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
       }
       setNotice("تم إرسال طلب العمل للباحث. أصبحت رسوم الربط متاحة للطرفين: 200 ريال لكل طرف أو 400 ريال يدفعها طرف واحد.");
       await load();
-      setPayingUnlock(unlockId);
     }catch(cause){setError(cause instanceof Error?cause.message:"تعذر إرسال طلب العمل.");}
     finally{setBusy(false);}
   };
@@ -182,7 +180,6 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
             <small>الموافقة: {u.requester_approved&&u.target_approved?"موافقة الطرفين": "بانتظار موافقة الطرفين"}</small></div>
           <span className={"application-status "+(u.status==="available"?"status-accepted":"")}>{u.status==="available"?"التواصل متاح": "مقفل حتى اكتمال الشروط"}</span>
           {u.status!=="available"&&<div className="application-actions">
-            <button className="text-button" disabled={busy} onClick={()=>void createContactPayment(u.id,false)}>ادفع 200 ريال</button>
             {!minePaid&&<button className="text-button" disabled={busy} onClick={()=>void createContactPayment(u.id,false)}>ادفع 200 ريال</button>}
             {!u.requester_paid&&!u.target_paid&&<button className="text-button" disabled={busy} onClick={()=>void createContactPayment(u.id,true)}>ادفع 400 ريال عن الطرفين</button>}
             {!(u.requester_id===session.user.id?u.requester_approved:u.target_approved)&&<button className="text-button" disabled={busy} onClick={()=>void approveContactRequest(u.id)}>أوافق على فتح التواصل</button>}
