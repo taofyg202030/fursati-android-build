@@ -4,7 +4,7 @@ import { supabase } from "./lib/supabase";
 import ProfileEditor from "./components/ProfileEditor";
 import AdminDashboard from "./components/AdminDashboard";
 import JobsBoard from "./components/JobsBoard";
-import { Bell, ChevronLeft, CircleUserRound, ClipboardList, Home, Sparkles, WalletCards } from "lucide-react";
+import { Bell, BriefcaseBusiness, ChevronLeft, CircleUserRound, ClipboardList, Home, Search, Sparkles, WalletCards } from "lucide-react";
 import "./style.css";
 
 type Tab = "home" | "search" | "requests" | "alerts" | "account";
@@ -141,6 +141,6 @@ export default function App() {
       <div className="settings-list"><div><WalletCards size={18}/> المدفوعات والرسوم <span>قريباً</span></div><div><Bell size={18}/> إعدادات الإشعارات <span>قريباً</span></div></div></>}
     </main>
     <nav className="bottom-nav">{tabs.map(t => { const Icon = t.icon; return <button key={t.id} className={tab === t.id ? "nav-item active" : "nav-item"} onClick={() => setTab(t.id)}><Icon size={20}/><span>{t.label}</span></button>; })}</nav>
-    <footer className="prototype-note">نسخة تأسيسية قيد التطوير — بيانات الوظائف المعروضة تجريبية وليست إعلانات حقيقية.</footer>
+    <footer className="prototype-note">نسخة قيد التطوير — إعلانات الوظائف المنشورة تُحمّل من قاعدة البيانات.</footer>
   </div>;
 }
