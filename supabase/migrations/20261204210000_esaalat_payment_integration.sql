@@ -229,3 +229,73 @@ $$;
 
 revoke all on function public.finalize_esaalat_payment(uuid, text, text, timestamptz) from public, anon, authenticated;
 grant execute on function public.finalize_esaalat_payment(uuid, text, text, timestamptz) to service_role;
+
+
+-- A single 400 YER payment may cover both participants; two 200 YER
+-- payments continue to set only the paying participant's flag each.
+create or replace function public.finalize_esaalat_payment(
+  p_payment_id uuid,
+  p_provider_reference text,
+  p_receipt_number text,
+  p_verified_at timestamptz
+) returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_payment public.payment_transactions%rowtype;
+begin
+  update public.payment_transactions
+  set status = 'verified',
+      provider_reference = p_provider_reference,
+      receipt_number = p_receipt_number,
+      verified_at = p_verified_at,
+      updated_at = p_verified_at,
+      review_note = null
+  where id = p_payment_id
+    and status in ('pending', 'under_review')
+  returning * into v_payment;
+
+  if not found then
+    return false;
+  end if;
+
+  if v_payment.purpose = 'contact_unlock' then
+    if v_payment.contact_unlock_id is null then
+      raise exception 'Contact unlock payment has no request id';
+    end if;
+
+    if v_payment.amount_yer = 400 then
+      update public.contact_unlocks
+      set requester_paid = true,
+          target_paid = true,
+          updated_at = p_verified_at
+      where id = v_payment.contact_unlock_id;
+    elsif exists (
+      select 1 from public.contact_unlocks
+      where id = v_payment.contact_unlock_id
+        and requester_id = v_payment.payer_id
+    ) then
+      update public.contact_unlocks
+      set requester_paid = true, updated_at = p_verified_at
+      where id = v_payment.contact_unlock_id;
+    elsif exists (
+      select 1 from public.contact_unlocks
+      where id = v_payment.contact_unlock_id
+        and target_user_id = v_payment.payer_id
+    ) then
+      update public.contact_unlocks
+      set target_paid = true, updated_at = p_verified_at
+      where id = v_payment.contact_unlock_id;
+    else
+      raise exception 'Payment payer is not a participant in the contact request';
+    end if;
+  end if;
+
+  return true;
+end;
+$$;
+
+revoke all on function public.finalize_esaalat_payment(uuid, text, text, timestamptz) from public, anon, authenticated;
+grant execute on function public.finalize_esaalat_payment(uuid, text, text, timestamptz) to service_role;
