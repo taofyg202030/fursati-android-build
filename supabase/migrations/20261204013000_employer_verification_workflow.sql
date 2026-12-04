@@ -56,6 +56,41 @@ begin
   return new;
 end;
 $guard$;
+
+drop trigger if exists guard_employer_profile_write_before_write on public.employer_profiles;
+create trigger guard_employer_profile_write_before_write
+before insert or update on public.employer_profiles
+for each row execute procedure public.guard_employer_profile_write();
+
+-- Only verified employers and administrators can browse the seeker directory.
+create or replace function public.is_verified_employer(p_user_id uuid)
+returns boolean
+language sql stable security definer
+set search_path = public
+as $
+  select exists (
+    select 1 from public.profiles p
+    join public.employer_profiles ep on ep.user_id = p.id
+    where p.id = p_user_id and p.role = 'employer' and p.is_active
+      and ep.verification_status = 'verified'
+  );
+$;
+
+create or replace view public.public_job_seekers
+with (security_barrier = true)
+as
+  select p.id as user_id,
+         case when jsp.hide_name then 'باحث عن عمل' else p.display_name end as display_name,
+         p.city, p.avatar_url, jsp.profession, jsp.age, jsp.experience_years,
+         jsp.work_shift, jsp.employment_type, jsp.skills, jsp.bio, jsp.profession_fields
+  from public.profiles p
+  join public.job_seeker_profiles jsp on jsp.user_id = p.id
+  where p.is_active = true
+    and (public.is_admin() or public.is_verified_employer(auth.uid()));
+
+revoke all on public.public_job_seekers from anon;
+grant select on public.public_job_seekers to authenticated;
+
 create or replace function public.submit_employer_verification()
 returns void
 language plpgsql
