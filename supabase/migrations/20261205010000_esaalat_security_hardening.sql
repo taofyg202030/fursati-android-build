@@ -126,7 +126,8 @@ CREATE POLICY "paid employers update own unverified profile"
   WITH CHECK (
     (user_id = auth.uid()
       AND public.has_paid_registration()
-      AND verification_status IN ('not_submitted', 'rejected'))
+      AND verification_status IN ('not_submitted', 'rejected')
+      AND verified_at IS NULL)
     OR public.is_admin()
   );
 
