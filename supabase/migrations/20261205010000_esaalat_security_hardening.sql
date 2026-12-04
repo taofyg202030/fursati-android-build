@@ -50,7 +50,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $$
 BEGIN
   IF NEW.registration_paid IS DISTINCT FROM OLD.registration_paid
      AND COALESCE(auth.role(), '') <> 'service_role'
@@ -59,7 +59,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS protect_registration_paid_before_update ON public.profiles;
 CREATE TRIGGER protect_registration_paid_before_update
@@ -72,7 +72,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $$
 BEGIN
   IF NEW.purpose = 'registration'
      AND NEW.status = 'verified'
@@ -83,7 +83,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS mark_registration_payment_paid_after_verification
   ON public.payment_transactions;
@@ -251,7 +251,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $$
 BEGIN
   IF COALESCE(auth.role(), '') <> 'service_role'
      AND NOT public.is_admin()
@@ -264,7 +264,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS protect_application_identity_before_update
   ON public.applications;
