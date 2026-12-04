@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 import { LogOut, Save, UserRound, BriefcaseBusiness } from "lucide-react";
+import EmployerVerificationForm from "./EmployerVerificationForm";
 
 type Role = "job_seeker" | "employer";
 type SeekerProfile = {
@@ -201,6 +202,8 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
       <label className="auth-field"><span>نبذة عن المؤسسة</span><textarea rows={4} value={employer.description} onChange={e => setEmployer(s => ({...s, description: e.target.value}))}/></label>
       <p className="profile-hint">حفظ هذه البيانات لا يعني توثيق المؤسسة أو السماح بنشر الوظائف. التوثيق ومراجعة المستندات مرحلة منفصلة.</p>
       <p className="profile-status">حالة التوثيق: {employer.verification_status === "verified" ? "موثّق" : employer.verification_status === "pending" ? "قيد المراجعة" : employer.verification_status === "rejected" ? "مرفوض — يحتاج إلى تعديل" : "لم يُقدّم للتوثيق"}</p>
+      {employer.verification_status === "rejected" && <p className="profile-hint">ملاحظة الإدارة: راجع سبب الرفض من إشعاراتك قبل إعادة الإرسال.</p>}
+      <EmployerVerificationForm session={session} status={employer.verification_status} onSubmitted={() => setEmployer(s => ({...s, verification_status: "pending"}))}/>
     </div>}
 
     {error && <p className="auth-error" role="alert">{error}</p>}
