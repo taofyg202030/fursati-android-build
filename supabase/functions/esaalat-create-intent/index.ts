@@ -43,6 +43,7 @@ Deno.serve(async (req) => {
   }
   const amount = purpose === "registration" ? 200 : (body.pay_for_both === true ? 400 : 200);
   let contactUnlockId: string | null = null;
+  let reservedPayment: { id: string; orderId: string; amount: number } | null = null;
 
   const { data: profile, error: profileError } = await admin.from("profiles")
     .select("registration_paid").eq("id", user.id).maybeSingle();
@@ -89,7 +90,7 @@ Deno.serve(async (req) => {
     }
 
     const { data: existing, error: existingError } = await admin.from("payment_transactions")
-      .select("id,status,provider,esaalat_intent_id").eq("payer_id", user.id).eq("purpose", "registration")
+      .select("id,status,provider,esaalat_intent_id,esaalat_order_id,amount_yer").eq("payer_id", user.id).eq("purpose", "registration")
       .in("status", ["pending", "under_review", "verified"]).limit(1).maybeSingle();
     if (existingError) return json({ error: "Could not check existing registration payments." }, 500);
     if (existing?.status === "verified") return json({ error: "Registration has already been paid." }, 409);
@@ -110,6 +111,15 @@ Deno.serve(async (req) => {
             provider_status: providerStatus || "UNKNOWN",
           }, 409);
         }
+      } else if (existing.provider === "esaalat" && existing.esaalat_order_id) {
+        if (Number(existing.amount_yer) !== amount) {
+          return json({ error: "An existing registration attempt has a different amount and needs review." }, 409);
+        }
+        reservedPayment = {
+          id: existing.id,
+          orderId: existing.esaalat_order_id,
+          amount: Number(existing.amount_yer),
+        };
       } else {
         return json({ error: "There is already an active registration payment.", payment_id: existing.id }, 409);
       }
@@ -132,12 +142,26 @@ Deno.serve(async (req) => {
       return json({ error: "The full 400 YER option is available only before either participant has paid." }, 409);
     }
     const { data: activeRows, error: activeError } = await admin.from("payment_transactions")
-      .select("id,payer_id,amount_yer,provider,esaalat_intent_id").eq("contact_unlock_id", contactUnlockId)
-      .eq("purpose", "contact_unlock").in("status", ["pending", "under_review"]);
+      .select("id,payer_id,amount_yer,provider,esaalat_intent_id,esaalat_order_id").eq("contact_unlock_id", contactUnlockId)
+      .eq("payer_id", user.id).eq("purpose", "contact_unlock").in("status", ["pending", "under_review"]);
     if (activeError) return json({ error: "Could not verify active contact payment requests." }, 500);
     for (const active of activeRows ?? []) {
-      if (active.provider !== "esaalat" || !active.esaalat_intent_id) {
+      if (active.provider !== "esaalat") {
         return json({ error: "There is already an active payment request for this contact link." }, 409);
+      }
+      if (!active.esaalat_intent_id && active.esaalat_order_id) {
+        if (Number(active.amount_yer) !== amount) {
+          return json({ error: "An existing contact payment attempt has a different amount and needs review." }, 409);
+        }
+        reservedPayment = {
+          id: active.id,
+          orderId: active.esaalat_order_id,
+          amount: Number(active.amount_yer),
+        };
+        continue;
+      }
+      if (!active.esaalat_intent_id) {
+        return json({ error: "An active payment attempt is missing its Esaalat identifiers." }, 409);
       }
       let providerStatus: string;
       try { providerStatus = await readIntentStatus(active.esaalat_intent_id); }
@@ -167,7 +191,60 @@ Deno.serve(async (req) => {
   }
 
 
-  const paymentId = crypto.randomUUID();
+  // Reserve the local payment row before calling Esaalat. The unique active-payment
+  // indexes serialize concurrent requests; esaalat_order_id is also the stable
+  // Esaalat idempotency key, so an interrupted request can safely resume.
+  let paymentId: string;
+  let localPaymentId: string;
+  if (reservedPayment) {
+    paymentId = reservedPayment.orderId;
+    localPaymentId = reservedPayment.id;
+  } else {
+    paymentId = crypto.randomUUID();
+    const { data: reservation, error: reservationError } = await admin.from("payment_transactions")
+      .insert({
+        payer_id: user.id,
+        purpose,
+        amount_yer: amount,
+        provider: "esaalat",
+        esaalat_order_id: paymentId,
+        esaalat_wallet_id: walletId,
+        esaalat_provider: "jaib",
+        contact_unlock_id: contactUnlockId,
+        status: "pending",
+      })
+      .select("id")
+      .single();
+
+    if (reservationError || !reservation) {
+      let existingQuery = admin.from("payment_transactions")
+        .select("id,amount_yer,esaalat_order_id,esaalat_intent_id")
+        .eq("payer_id", user.id).eq("purpose", purpose)
+        .in("status", ["pending", "under_review"]);
+      if (purpose === "contact_unlock") {
+        existingQuery = existingQuery.eq("contact_unlock_id", contactUnlockId);
+      }
+      const { data: concurrent, error: concurrentError } = await existingQuery
+        .order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (concurrentError || !concurrent || !concurrent.esaalat_order_id) {
+        return json({ error: "Could not reserve this payment safely. No Esaalat request was sent." }, 409);
+      }
+      if (Number(concurrent.amount_yer) !== amount) {
+        return json({ error: "Another payment attempt is already active with a different amount." }, 409);
+      }
+      if (concurrent.esaalat_intent_id) {
+        return json({
+          error: "A payment request is already active.",
+          payment_id: concurrent.id,
+        }, 409);
+      }
+      localPaymentId = concurrent.id;
+      paymentId = concurrent.esaalat_order_id;
+    } else {
+      localPaymentId = reservation.id;
+    }
+  }
+
   const intentResponse = await fetch("https://api.esaalat.com/api/v1/merchant/intents/", {
     method: "POST",
     headers: {
@@ -183,26 +260,42 @@ Deno.serve(async (req) => {
       notes: purpose === "registration" ? "رسوم تسجيل حساب فرصتي للعمل" : "رسوم فتح التواصل - حصة طرف واحد",
     }),
   });
-  const intent = await intentResponse.json();
-  if (!intentResponse.ok) return json({ error: "Esaalat could not create the payment request.", details: intent }, 502);
+  let intent: Record<string, unknown>;
+  try {
+    intent = await intentResponse.json();
+  } catch {
+    return json({ error: "Esaalat returned an unreadable response. Retry will reuse the same payment key.", order_id: paymentId }, 502);
+  }
+  if (!intentResponse.ok) {
+    // A validation/authentication rejection is definitive. For rate limits and
+    // server errors, keep the reservation so a retry reuses the same idempotency key.
+    if ([400, 401, 403, 404].includes(intentResponse.status)) {
+      await admin.from("payment_transactions").update({
+        status: "failed",
+        review_note: `Esaalat rejected intent creation (HTTP ${intentResponse.status}).`,
+        updated_at: new Date().toISOString(),
+      }).eq("id", localPaymentId).eq("status", "pending");
+    }
+    return json({ error: "Esaalat could not create the payment request.", details: intent, order_id: paymentId }, 502);
+  }
 
-  const { data: payment, error: insertError } = await admin.from("payment_transactions").insert({
-    payer_id: user.id,
-    purpose,
-    amount_yer: amount,
-    provider: "esaalat",
-    esaalat_intent_id: intent.id,
-    esaalat_order_id: paymentId,
-    esaalat_payment_code: intent.code ?? null,
-    esaalat_wallet_id: walletId,
-    esaalat_provider: "jaib",
-    contact_unlock_id: contactUnlockId,
-    status: "pending",
-  }).select("id,amount_yer,purpose,created_at,esaalat_payment_code").single();
+  const { data: payment, error: saveError } = await admin.from("payment_transactions")
+    .update({
+      esaalat_intent_id: intent.id,
+      esaalat_payment_code: intent.code ?? null,
+      esaalat_wallet_id: walletId,
+      esaalat_provider: "jaib",
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", localPaymentId)
+    .eq("status", "pending")
+    .select("id,amount_yer,purpose,created_at,esaalat_payment_code")
+    .single();
 
-  if (insertError) {
-    // Intent remains safely identifiable by external_order_id for reconciliation.
-    return json({ error: "Payment intent was created but could not be saved locally.", order_id: paymentId }, 500);
+  if (saveError || !payment) {
+    // The local reservation remains pending with its stable order/idempotency key.
+    // A subsequent request can replay the same Esaalat create call without duplication.
+    return json({ error: "Payment intent exists but its local record needs reconciliation.", order_id: paymentId }, 500);
   }
 
   return json({
