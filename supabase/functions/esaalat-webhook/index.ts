@@ -56,7 +56,7 @@ Deno.serve(async (req) => {
 
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
   const { data: payment, error: findError } = await admin.from("payment_transactions")
-    .select("*").eq("esaalat_intent_id", intentId).maybeSingle();
+    .select("*").eq("esaalat_intent_id", intentId).eq("esaalat_order_id", orderId).maybeSingle();
   if (findError || !payment) return json({ error: "Matching payment not found." }, 404);
   if (payment.status === "verified") return json({ received: true, duplicate: true });
 
@@ -72,30 +72,15 @@ Deno.serve(async (req) => {
   }
 
   const receiptNumber = makeReceiptNumber();
-  const { data: updated, error: updateError } = await admin.from("payment_transactions").update({
-    status: "verified",
-    provider_reference: String(event.reference ?? ""),
-    receipt_number: receiptNumber,
-    verified_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-    review_note: null,
-  }).eq("id", payment.id).neq("status", "verified")
-    .select("id").maybeSingle();
-  if (updateError) return json({ error: "Could not finalize payment." }, 500);
-  if (!updated) return json({ received: true, duplicate: true });
-
-  if (payment.purpose === "contact_unlock" && payment.contact_unlock_id) {
-    const { data: unlock, error: unlockError } = await admin.from("contact_unlocks")
-      .select("*").eq("id", payment.contact_unlock_id).single();
-    if (unlockError || !unlock) return json({ error: "Payment verified; contact request requires reconciliation." }, 202);
-    const patch = unlock.requester_id === payment.payer_id
-      ? { requester_paid: true }
-      : unlock.target_user_id === payment.payer_id ? { target_paid: true } : null;
-    if (!patch) return json({ error: "Payment verified; payer does not match request." }, 202);
-    const { error: patchError } = await admin.from("contact_unlocks")
-      .update({ ...patch, updated_at: new Date().toISOString() }).eq("id", unlock.id);
-    if (patchError) return json({ error: "Payment verified; contact unlock update is pending reconciliation." }, 202);
-  }
+  const verifiedAt = new Date().toISOString();
+  const { data: finalized, error: finalizeError } = await admin.rpc("finalize_esaalat_payment", {
+    p_payment_id: payment.id,
+    p_provider_reference: String(event.reference ?? ""),
+    p_receipt_number: receiptNumber,
+    p_verified_at: verifiedAt,
+  });
+  if (finalizeError) return json({ error: "Could not atomically finalize payment.", detail: finalizeError.message }, 500);
+  if (finalized !== true) return json({ received: true, duplicate: true });
 
   await admin.from("notifications").insert({
     user_id: payment.payer_id,
