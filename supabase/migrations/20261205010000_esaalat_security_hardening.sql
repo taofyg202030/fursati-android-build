@@ -185,6 +185,12 @@ CREATE POLICY "paid seekers apply to published jobs"
     applicant_id = auth.uid()
     AND public.has_paid_registration()
     AND EXISTS (
+      SELECT 1 FROM public.profiles p
+      WHERE p.id = auth.uid()
+        AND p.role = 'job_seeker'
+        AND p.is_active = true
+    )
+    AND EXISTS (
       SELECT 1 FROM public.jobs j
       WHERE j.id = applications.job_id
         AND j.status = 'published'
