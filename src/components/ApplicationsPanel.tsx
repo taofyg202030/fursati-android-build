@@ -92,13 +92,11 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
       const {data:existing,error:lookupError}=await supabase.from("contact_unlocks").select("id")
         .eq("requester_id",session.user.id).eq("target_user_id",row.applicant_id).eq("related_job_id",row.job_id).maybeSingle();
       if(lookupError)throw lookupError;
-      let unlockId=existing?.id;
-      if(!unlockId){
-        const {data:created,error:createError}=await supabase.from("contact_unlocks").insert({
+      if(!existing){
+        const {error:createError}=await supabase.from("contact_unlocks").insert({
           requester_id:session.user.id,target_user_id:row.applicant_id,related_job_id:row.job_id,status:"locked"
-        }).select("id").single();
+        });
         if(createError)throw createError;
-        unlockId=created.id;
       }
       setNotice("تم إرسال طلب العمل للباحث. أصبحت رسوم الربط متاحة للطرفين: 200 ريال لكل طرف أو 400 ريال يدفعها طرف واحد.");
       await load();
