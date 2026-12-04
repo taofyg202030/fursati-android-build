@@ -335,7 +335,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $$
 DECLARE
   v_reserved_total numeric(12,2);
 BEGIN
@@ -370,7 +370,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS enforce_contact_payment_reserved_total_before_write
   ON public.payment_transactions;
