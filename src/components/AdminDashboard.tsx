@@ -78,7 +78,7 @@ export default function AdminDashboard() {
     {notice && <p className="auth-success" role="status">{notice}</p>}
     <div className="admin-count">طلبات قيد المراجعة: <strong>{rows.length}</strong></div>
     {rows.length === 0 ? <div className="empty-state">لا توجد طلبات توثيق معلّقة حالياً.</div> : rows.map(row => <button className="verification-row" key={row.user_id} onClick={() => { setSelected(row); setLinks({}); setNote(""); }}>
-      <strong>{row.organization_name}</strong><span>{row.profiles?.display_name || "بدون اسم"} — {row.profiles?.city || "لم تحدد المدينة"}</span><small>{row.submitted_at ? new Date(row.submitted_at).toLocaleString("ar-YE") : "وقت الإرسال غير متوفر"}</small>
+      <strong>المؤسسة: {row.organization_name}</strong><span>المسؤول: {row.profiles?.display_name || "بدون اسم"}</span><span>البريد الإلكتروني: {row.profiles?.email || "غير مسجل"}</span><small>{row.submitted_at ? new Date(row.submitted_at).toLocaleString("ar-YE") : "وقت الإرسال غير متوفر"}</small>
     </button>)}
     {selected && <div className="verification-detail">
       <h4>{selected.organization_name}</h4>
@@ -93,8 +93,8 @@ export default function AdminDashboard() {
         )}
       </div>
       <label className="auth-field"><span>ملاحظة المراجعة (إلزامية عند الرفض)</span><textarea rows={3} value={note} onChange={e => setNote(e.target.value)} placeholder="سبب الرفض أو المستند الناقص"/></label>
-      <div className="admin-actions"><button className="primary-button" disabled={busy} onClick={() => void review("verified")}><CheckCircle2 size={17}/> قبول التوثيق</button>
-        <button className="secondary-button" disabled={busy} onClick={() => void review("rejected")}><XCircle size={17}/> رفض / استكمال</button></div>
+      <div className="admin-actions"><button className="primary-button" disabled={busy} onClick={() => void review("verified")}><CheckCircle2 size={17}/> اعتماد المؤسسة</button>
+        <button className="secondary-button" disabled={busy} onClick={() => void review("rejected")}><XCircle size={17}/> رفض</button></div>
     </div>}
   </section>;
 }
