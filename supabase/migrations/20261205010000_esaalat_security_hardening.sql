@@ -379,7 +379,12 @@ CREATE TRIGGER enforce_contact_payment_reserved_total_before_write
   ON public.payment_transactions
   FOR EACH ROW EXECUTE FUNCTION public.enforce_contact_payment_reserved_total();
 
--- Preserve the pre-existing cumulative 1000-word conversation trigger.
+-- Preserve the cumulative 1000-word conversation trigger. The earlier
+-- conversation migration also installed a separate per-message limit trigger;
+-- remove that trigger so the intended limit remains cumulative across the chat.
+DROP TRIGGER IF EXISTS enforce_conversation_message_rules_before_insert
+  ON public.messages;
+
 -- This additional trigger checks that the conversation is open and the sender
 -- is a member; it deliberately does not introduce a per-message word limit.
 CREATE OR REPLACE FUNCTION public.enforce_conversation_sender_membership()
