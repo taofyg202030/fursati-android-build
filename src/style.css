@@ -170,3 +170,14 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .chat-compose .primary-button{min-height:44px}
 @media(min-width:700px){.chat-layout{grid-template-columns:minmax(190px, .7fr) minmax(0,1.6fr)}.chat-window{min-height:520px}}
 @media(max-width:390px){.bottom-nav .nav-item{min-width:0;padding-inline:4px}.bottom-nav .nav-item span{font-size:9px}}
+
+
+/* Notifications inbox */
+.notifications-panel{display:grid;gap:11px;margin:8px 0 28px}
+.notification-card{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:13px;border:1px solid #e5ece6;border-radius:14px;background:#fff}
+.notification-card.unread{border-color:#b9d9c4;background:#f6fbf7}
+.notification-card>div{display:grid;gap:5px}
+.notification-card strong{font-size:13px;color:#244c3b}
+.notification-card p{margin:0;font-size:12px;line-height:1.7;color:#63736a}
+.notification-card small{font-size:10px;color:#87938b}
+.notification-card .text-button{font-size:10px;white-space:nowrap}
