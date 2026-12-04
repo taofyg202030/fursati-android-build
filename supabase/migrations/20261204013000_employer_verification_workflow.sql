@@ -67,14 +67,14 @@ create or replace function public.is_verified_employer(p_user_id uuid)
 returns boolean
 language sql stable security definer
 set search_path = public
-as $
+as $$
   select exists (
     select 1 from public.profiles p
     join public.employer_profiles ep on ep.user_id = p.id
     where p.id = p_user_id and p.role = 'employer' and p.is_active
       and ep.verification_status = 'verified'
   );
-$;
+$$;
 
 create or replace view public.public_job_seekers
 with (security_barrier = true)
