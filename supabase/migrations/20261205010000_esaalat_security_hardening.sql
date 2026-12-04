@@ -1,8 +1,12 @@
 -- Security hardening for the existing Esaalat integration.
 -- Additive/corrective migration. Does not delete application data or existing payment history.
--- Prerequisites: the existing schema/business-rule migrations and
--- 20261204210000_esaalat_payment_integration.sql must already be applied.
--- This migration is not a standalone initial-schema migration.
+-- Prerequisites: the existing schema/business-rule, payment-integrity,
+-- contact-unlock, conversation, registration-payment-gate and Esaalat integration
+-- migrations must already be applied. This is not a standalone initial migration.
+--
+-- The registration-payment-gate migration already grandfathered profiles that
+-- existed at that time. Do not repeat that backfill here: doing so would wrongly
+-- mark accounts created after that migration as paid.
 
 -- Reassert the Esaalat metadata columns introduced by the prerequisite migration.
 ALTER TABLE public.payment_transactions
@@ -16,10 +20,8 @@ ALTER TABLE public.payment_transactions
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS registration_paid boolean NOT NULL DEFAULT false;
 
--- Existing accounts are grandfathered in; do not lock them out.
-UPDATE public.profiles
-SET registration_paid = true
-WHERE registration_paid = false;
+-- Existing-account grandfathering was performed by the prerequisite
+-- registration-payment-gate migration. Keep subsequent unpaid profiles false.
 
 -- Keep the existing UUID signature used by earlier policies, but prevent a
 -- normal authenticated user from probing another account's payment state.
