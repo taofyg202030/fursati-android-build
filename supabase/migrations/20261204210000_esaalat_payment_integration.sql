@@ -9,7 +9,7 @@ alter table public.payment_transactions
   add column if not exists esaalat_provider text;
 
 -- Replace whichever existing CHECK constraint actually governs provider.
-do $
+do $provider_check$
 declare
   provider_check record;
 begin
@@ -23,7 +23,7 @@ begin
     execute format('alter table public.payment_transactions drop constraint %I', provider_check.conname);
   end loop;
 end;
-$;
+$provider_check$;
 
 alter table public.payment_transactions
   add constraint payment_transactions_provider_check
