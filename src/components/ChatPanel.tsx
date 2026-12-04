@@ -31,7 +31,6 @@ export default function ChatPanel({ session }: { session: Session | null }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
 
   const loadConversations = useCallback(async () => {
     if (!supabase || !session) { setConversations([]); return; }
@@ -110,7 +109,6 @@ export default function ChatPanel({ session }: { session: Session | null }) {
     <div className="jobs-board-heading"><div><span className="section-kicker">التواصل الآمن</span><h2>محادثاتي</h2></div>
       <button className="text-button" onClick={() => { void loadConversations(); void loadMessages(); }} disabled={busy}><RefreshCw size={15}/> تحديث</button></div>
     {error && <p className="auth-error" role="alert">{error}</p>}
-    {notice && <p className="auth-success" role="status">{notice}</p>}
     {!conversations.length ? <div className="empty-state">{busy ? "جارٍ تحميل المحادثات..." : "لا توجد محادثات مفتوحة حتى الآن. تظهر المحادثة بعد اكتمال الدفع وموافقة الطرفين."}</div> :
       <div className="chat-layout">
         <div className="chat-list">{conversations.map(item => <button key={item.id}
