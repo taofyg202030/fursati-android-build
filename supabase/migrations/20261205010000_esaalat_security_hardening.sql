@@ -1,7 +1,10 @@
 -- Security hardening for the existing Esaalat integration.
 -- Additive/corrective migration. Does not delete application data or existing payment history.
+-- Prerequisites: the existing schema/business-rule migrations and
+-- 20261204210000_esaalat_payment_integration.sql must already be applied.
+-- This migration is not a standalone initial-schema migration.
 
--- Ensure the columns exist even if this corrective migration is cherry-picked independently.
+-- Reassert the Esaalat metadata columns introduced by the prerequisite migration.
 ALTER TABLE public.payment_transactions
   ADD COLUMN IF NOT EXISTS esaalat_intent_id uuid,
   ADD COLUMN IF NOT EXISTS esaalat_order_id uuid,
