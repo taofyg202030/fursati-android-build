@@ -4,6 +4,7 @@ import { supabase } from "./lib/supabase";
 import ProfileEditor from "./components/ProfileEditor";
 import AdminDashboard from "./components/AdminDashboard";
 import JobsBoard from "./components/JobsBoard";
+import ApplicationsPanel from "./components/ApplicationsPanel";
 import { Bell, BriefcaseBusiness, ChevronLeft, CircleUserRound, ClipboardList, Home, Search, Sparkles, WalletCards } from "lucide-react";
 import "./style.css";
 
@@ -122,7 +123,7 @@ export default function App() {
         <JobsBoard session={session} view="home"/>
       </>}
       {tab === "search" && <JobsBoard session={session} view="search"/>}
-      {tab === "requests" && <div className="empty-panel"><ClipboardList size={34}/><h2>طلباتك</h2><p>ستظهر هنا طلبات التقديم وحالة كل طلب بعد ربط حسابك.</p><button className="primary-button" onClick={() => setTab("search")}>تصفح الوظائف</button></div>}
+      {tab === "requests" && <ApplicationsPanel session={session}/>}
       {tab === "alerts" && <div className="empty-panel"><Bell size={34}/><h2>الإشعارات</h2><p>لا توجد إشعارات حالياً في النسخة الأولية.</p></div>}
       {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>تسجيل آمن برمز تحقق لمرة واحدة.</p></div>
       {session ? <><AdminDashboard/><ProfileEditor session={session} onSignOut={signOut}/></> : <>
