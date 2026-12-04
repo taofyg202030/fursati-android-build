@@ -95,7 +95,20 @@ export default function PaymentCenter({ session }: { session: Session }) {
     } finally { setBusy(false); }
   };
 
-  const printReceipt = (id: string) => {\n    document.body.dataset.printReceipt = id;\n    const reset = () => { delete document.body.dataset.printReceipt; };\n    window.addEventListener("afterprint", reset, { once: true });\n    window.print();\n  };\n\n  const refresh = async () => {
+  const printReceipt = (id: string) => {
+    const receipt = document.getElementById(id);
+    if (!receipt) return;
+    document.body.dataset.printReceipt = id;
+    receipt.classList.add("print-target");
+    const reset = () => {
+      delete document.body.dataset.printReceipt;
+      receipt.classList.remove("print-target");
+    };
+    window.addEventListener("afterprint", reset, { once: true });
+    window.print();
+  };
+
+  const refresh = async () => {
     setBusy(true); setError("");
     try { await loadPayments(); setNotice("تم تحديث سجل المدفوعات."); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر تحديث السجل."); }
