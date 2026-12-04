@@ -286,9 +286,23 @@ Deno.serve(async (req) => {
     return json({ error: "Esaalat could not create the payment request.", details: intent, order_id: paymentId }, 502);
   }
 
+  const returnedIntentId = typeof intent.id === "string" ? intent.id : "";
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(returnedIntentId)) {
+    return json({
+      error: "Esaalat returned an invalid intent identifier. The local reservation was kept for safe reconciliation.",
+      order_id: paymentId,
+    }, 502);
+  }
+  if (intent.external_order_id !== undefined && intent.external_order_id !== paymentId) {
+    return json({
+      error: "Esaalat returned an order identifier that does not match the local payment reservation.",
+      order_id: paymentId,
+    }, 502);
+  }
+
   const { data: payment, error: saveError } = await admin.from("payment_transactions")
     .update({
-      esaalat_intent_id: intent.id,
+      esaalat_intent_id: returnedIntentId,
       esaalat_payment_code: intent.code ?? null,
       esaalat_wallet_id: walletId,
       esaalat_provider: "jaib",
