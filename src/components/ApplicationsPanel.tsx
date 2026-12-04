@@ -124,6 +124,18 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
     finally{setBusy(false);}
   };
 
+  const approveContactRequest=async(unlockId:string)=>{
+    if(!supabase)return;
+    setBusy(true);setError("");setNotice("");
+    try{
+      const {error}=await supabase.rpc("approve_contact_unlock",{p_unlock_id:unlockId});
+      if(error)throw error;
+      setNotice("تم تسجيل موافقتك. لن يُفتح التواصل إلا بعد دفع 400 ريال وموافقة الطرفين.");
+      await load();
+    }catch(cause){setError(cause instanceof Error?cause.message:"تعذر تسجيل الموافقة.");}
+    finally{setBusy(false);}
+  };
+
   const submitReference=async()=>{
     if(!supabase||!checkout)return;
     if(!reference.trim()){setError("أدخل مرجع التحويل أولاً.");return;}
@@ -169,9 +181,11 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
             <small>الدفع: {bothPaid?"اكتمل 400 ريال":minePaid?"دفعت حصتك 200 ريال": "200 ريال لكل طرف"}</small>
             <small>الموافقة: {u.requester_approved&&u.target_approved?"موافقة الطرفين": "بانتظار موافقة الطرفين"}</small></div>
           <span className={"application-status "+(u.status==="available"?"status-accepted":"")}>{u.status==="available"?"التواصل متاح": "مقفل حتى اكتمال الشروط"}</span>
-          {!minePaid&&u.status!=="available"&&<div className="application-actions">
+          {u.status!=="available"&&<div className="application-actions">
             <button className="text-button" disabled={busy} onClick={()=>void createContactPayment(u.id,false)}>ادفع 200 ريال</button>
+            {!minePaid&&<button className="text-button" disabled={busy} onClick={()=>void createContactPayment(u.id,false)}>ادفع 200 ريال</button>}
             {!u.requester_paid&&!u.target_paid&&<button className="text-button" disabled={busy} onClick={()=>void createContactPayment(u.id,true)}>ادفع 400 ريال عن الطرفين</button>}
+            {!(u.requester_id===session.user.id?u.requester_approved:u.target_approved)&&<button className="text-button" disabled={busy} onClick={()=>void approveContactRequest(u.id)}>أوافق على فتح التواصل</button>}
           </div>}
         </article>;
       })}
