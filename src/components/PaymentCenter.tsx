@@ -36,7 +36,7 @@ const statusLabel = (status: string) =>
   status === "under_review" ? "قيد المراجعة" :
   status === "failed" ? "تعذر تأكيد الدفع" : status;
 
-export default function PaymentCenter({ session }: { session: Session }) {
+export default function PaymentCenter({ session, onRegistrationPaid }: { session: Session; onRegistrationPaid?: () => void }) {
   const [payments, setPayments] = useState<PaymentRow[]>([]);
   const [checkout, setCheckout] = useState<Checkout | null>(null);
   const [reference, setReference] = useState("");
@@ -59,6 +59,12 @@ export default function PaymentCenter({ session }: { session: Session }) {
   useEffect(() => {
     void loadPayments().catch((cause) => setError(cause instanceof Error ? cause.message : "تعذر تحميل سجل المدفوعات."));
   }, [loadPayments]);
+
+  useEffect(() => {
+    if (payments.some(payment => payment.purpose === "registration" && payment.status === "verified")) {
+      onRegistrationPaid?.();
+    }
+  }, [payments, onRegistrationPaid]);
 
   useEffect(() => {
     if (!checkout || checkout.receipt_status === "verified") return;
