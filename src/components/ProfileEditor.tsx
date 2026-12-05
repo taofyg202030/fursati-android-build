@@ -121,7 +121,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
 
   const uploadAvatar = async (file?: File) => {
     if (!supabase || !file) return;
-    if (!file.type.startsWith("image/")) { setError("اختر ملف صورة صالحًا."); return; }
+    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) { setError("اختر صورة بصيغة JPG أو PNG أو WEBP أو GIF."); return; }
     if (file.size > 5 * 1024 * 1024) { setError("حجم صورة الملف الشخصي يجب ألا يتجاوز 5 ميجابايت."); return; }
     setAvatarUploading(true); setError(""); setMessage("");
     try {
