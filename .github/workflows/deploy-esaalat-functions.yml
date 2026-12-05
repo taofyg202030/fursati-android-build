@@ -1,0 +1,54 @@
+name: Deploy Esaalat Edge Functions
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-esaalat-edge-functions-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/esaalat-payment-integration
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check payment functions
+        run: |
+          deno check supabase/functions/esaalat-create-intent/index.ts
+          deno check supabase/functions/esaalat-submit-reference/index.ts
+          deno check supabase/functions/esaalat-webhook/index.ts
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Verify deployment credentials
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          test -n "$SUPABASE_ACCESS_TOKEN" || {
+            echo "Missing GitHub Actions secret: SUPABASE_ACCESS_TOKEN"
+            exit 1
+          }
+
+      - name: Deploy Esaalat functions to production
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          supabase functions deploy esaalat-create-intent --project-ref hjgfanngpczyuwbtdkvf
+          supabase functions deploy esaalat-submit-reference --project-ref hjgfanngpczyuwbtdkvf
+          supabase functions deploy esaalat-webhook --project-ref hjgfanngpczyuwbtdkvf
