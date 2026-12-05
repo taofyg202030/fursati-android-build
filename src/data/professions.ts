@@ -36,12 +36,7 @@ const fieldSets: Record<string, [string, string][]> = {
     [
       "software_tools",
       "البرامج والأدوات"
-    ],
-    [
-      "experience_years",
-      "سنوات الخبرة"
-    ]
-  ],
+    ],],
   "education": [
     [
       "subject",
@@ -174,12 +169,7 @@ const fieldSets: Record<string, [string, string][]> = {
     [
       "shift",
       "فترة العمل"
-    ],
-    [
-      "experience_years",
-      "سنوات الخبرة"
-    ]
-  ],
+    ],],
   "agri": [
     [
       "specialty",
