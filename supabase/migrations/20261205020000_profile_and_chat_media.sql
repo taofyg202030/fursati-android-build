@@ -1,0 +1,107 @@
+-- Profile avatars and private chat media (images + voice notes).
+-- Apply after the existing conversation and registration/payment migrations.
+
+alter table public.messages
+  add column if not exists message_type text not null default 'text',
+  add column if not exists media_path text,
+  add column if not exists media_mime_type text,
+  add column if not exists media_size_bytes bigint;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'messages_message_type_allowed') then
+    alter table public.messages add constraint messages_message_type_allowed
+      check (message_type in ('text', 'image', 'audio'));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'messages_media_shape_valid') then
+    alter table public.messages add constraint messages_media_shape_valid check (
+      (message_type = 'text' and media_path is null and media_mime_type is null)
+      or
+      (message_type in ('image', 'audio') and media_path is not null and media_mime_type is not null)
+    );
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'messages_media_size_valid') then
+    alter table public.messages add constraint messages_media_size_valid
+      check (media_size_bytes is null or media_size_bytes between 1 and 15728640);
+  end if;
+end $$;
+
+-- Avatars are intentionally public because they appear in public profile cards
+-- and conversation headers. Each user may write only inside their own folder.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('profile-avatars', 'profile-avatars', true, 5242880,
+        array['image/jpeg','image/png','image/webp','image/gif'])
+on conflict (id) do update set
+  public = true,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "profile avatars are publicly readable" on storage.objects;
+create policy "profile avatars are publicly readable"
+  on storage.objects for select
+  using (bucket_id = 'profile-avatars');
+
+drop policy if exists "users upload own profile avatar" on storage.objects;
+create policy "users upload own profile avatar"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'profile-avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "users update own profile avatar" on storage.objects;
+create policy "users update own profile avatar"
+  on storage.objects for update to authenticated
+  using (bucket_id = 'profile-avatars' and (storage.foldername(name))[1] = auth.uid()::text)
+  with check (bucket_id = 'profile-avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists "users delete own profile avatar" on storage.objects;
+create policy "users delete own profile avatar"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'profile-avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Chat media is private. Members can read media in their conversations only.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('chat-media', 'chat-media', false, 15728640,
+        array['image/jpeg','image/png','image/webp','image/gif',
+              'audio/webm','audio/ogg','audio/mp4','audio/mpeg','audio/aac','audio/wav'])
+on conflict (id) do update set
+  public = false,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "conversation members read private chat media" on storage.objects;
+create policy "conversation members read private chat media"
+  on storage.objects for select to authenticated
+  using (
+    bucket_id = 'chat-media'
+    and exists (
+      select 1 from public.conversation_members cm
+      where cm.conversation_id::text = split_part(name, '/', 1)
+        and cm.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "participants upload media to open paid conversations" on storage.objects;
+create policy "participants upload media to open paid conversations"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'chat-media'
+    and split_part(name, '/', 2) = auth.uid()::text
+    and exists (
+      select 1
+      from public.conversations c
+      join public.conversation_members cm on cm.conversation_id = c.id
+      join public.contact_unlocks cu on cu.id = c.contact_unlock_id
+      where c.id::text = split_part(name, '/', 1)
+        and c.is_open = true
+        and cm.user_id = auth.uid()
+        and cu.requester_paid = true
+        and cu.target_paid = true
+        and cu.requester_approved = true
+        and cu.target_approved = true
+        and cu.status = 'available'
+    )
+  );
+
+-- No client-side updates or deletes: message media remains immutable after sending.
