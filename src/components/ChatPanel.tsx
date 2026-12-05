@@ -61,21 +61,19 @@ export default function ChatPanel({ session }: { session: Session | null }) {
         .select("id,requester_id,target_user_id,related_job_id,requester_paid,target_paid,requester_approved,target_approved,status")
         .in("id", unlockIds);
       if (unlockError) throw unlockError;
-      const userIds = [...new Set((unlocks ?? []).flatMap(u => [u.requester_id, u.target_user_id]).filter(id => id !== session.user.id))];
       const jobIds = [...new Set((unlocks ?? []).map(u => u.related_job_id).filter(Boolean))];
-      const [{ data: profiles, error: profilesError }, { data: jobs, error: jobsError }] = await Promise.all([
-        userIds.length ? supabase.from("public_profiles").select("id,display_name,avatar_url").in("id", userIds) : Promise.resolve({ data: [], error: null }),
+      const [{ data: participants, error: participantsError }, { data: jobs, error: jobsError }] = await Promise.all([
+        supabase.rpc("get_conversation_participant_profiles", { p_conversation_ids: ids }),
         jobIds.length ? supabase.from("jobs").select("id,title").in("id", jobIds) : Promise.resolve({ data: [], error: null })
       ]);
-      if (profilesError) throw profilesError;
+      if (participantsError) throw participantsError;
       if (jobsError) throw jobsError;
       const unlockMap = new Map((unlocks ?? []).map(u => [u.id, u]));
-      const profileMap = new Map((profiles ?? []).map(p => [p.id, p]));
+      const participantMap = new Map((participants ?? []).map(person => [person.conversation_id, person]));
       const jobMap = new Map((jobs ?? []).map(j => [j.id, j.title]));
       const mapped = (rows ?? []).map(row => {
         const unlock = unlockMap.get(row.contact_unlock_id) ?? null;
-        const otherId = unlock ? (unlock.requester_id === session.user.id ? unlock.target_user_id : unlock.requester_id) : "";
-        const profile = profileMap.get(otherId);
+        const profile = participantMap.get(row.id);
         return { ...row, contact_unlock: unlock, other_name: profile?.display_name || "مستخدم",
           other_avatar: profile?.avatar_url || "", job_title: unlock ? jobMap.get(unlock.related_job_id) || "طلب عمل" : "محادثة" };
       });
