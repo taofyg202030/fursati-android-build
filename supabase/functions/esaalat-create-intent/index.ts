@@ -59,15 +59,29 @@ Deno.serve(async (req) => {
   const accessToken = tokenData.access ?? tokenData.access_token ?? tokenData.token;
   if (!accessToken) return json({ error: "Esaalat did not return an access token." }, 502);
 
-  const readIntentStatus = async (intentId: string) => {
+  const readIntent = async (intentId: string): Promise<Record<string, unknown>> => {
     const response = await fetch(
       `https://api.esaalat.com/api/v1/merchant/intents/${encodeURIComponent(intentId)}/`,
       { headers: { Authorization: `Bearer ${accessToken}` } },
     );
     if (!response.ok) throw new Error(`Esaalat intent lookup failed (${response.status}).`);
-    const result = await response.json();
-    return String(result.status ?? "").toUpperCase();
+    return await response.json();
   };
+
+  const resumeCheckout = (row: { id: string; amount_yer: number }, paymentPurpose: string, intent: Record<string, unknown>) =>
+    json({
+      payment: {
+        id: row.id,
+        amount_yer: Number(row.amount_yer),
+        purpose: paymentPurpose,
+        receipt_status: "pending",
+        payment_code: typeof intent.code === "string" ? intent.code : null,
+        pay_url: typeof intent.pay_url === "string" ? intent.pay_url : null,
+        expires_at: typeof intent.expires_at === "string" ? intent.expires_at : null,
+      },
+      resumed: true,
+      provider_status: String(intent.status ?? "UNKNOWN").toUpperCase(),
+    });
 
   const expireLocalPayment = async (paymentId: string, providerStatus: string) => {
     const { error } = await admin.from("payment_transactions")
@@ -96,20 +110,15 @@ Deno.serve(async (req) => {
     if (existing?.status === "verified") return json({ error: "Registration has already been paid." }, 409);
     if (existing) {
       if (existing.provider === "esaalat" && existing.esaalat_intent_id) {
-        let providerStatus: string;
-        try { providerStatus = await readIntentStatus(existing.esaalat_intent_id); }
+        let existingIntent: Record<string, unknown>;
+        try { existingIntent = await readIntent(existing.esaalat_intent_id); }
         catch { return json({ error: "Could not verify the previous payment status with Esaalat. No new request was created." }, 502); }
+        const providerStatus = String(existingIntent.status ?? "").toUpperCase();
         if (isTerminalIntent(providerStatus)) {
           try { await expireLocalPayment(existing.id, providerStatus); }
           catch { return json({ error: "The previous expired payment could not be closed locally." }, 500); }
         } else {
-          return json({
-            error: providerStatus === "VERIFIED"
-              ? "Payment is verified by Esaalat and awaiting the signed webhook."
-              : "There is already an active registration payment.",
-            payment_id: existing.id,
-            provider_status: providerStatus || "UNKNOWN",
-          }, 409);
+          return resumeCheckout(existing, "registration", existingIntent);
         }
       } else if (existing.provider === "esaalat" && existing.esaalat_order_id) {
         if (Number(existing.amount_yer) !== amount) {
@@ -163,20 +172,15 @@ Deno.serve(async (req) => {
       if (!active.esaalat_intent_id) {
         return json({ error: "An active payment attempt is missing its Esaalat identifiers." }, 409);
       }
-      let providerStatus: string;
-      try { providerStatus = await readIntentStatus(active.esaalat_intent_id); }
+      let existingIntent: Record<string, unknown>;
+      try { existingIntent = await readIntent(active.esaalat_intent_id); }
       catch { return json({ error: "Could not verify an existing contact payment with Esaalat. No new request was created." }, 502); }
+      const providerStatus = String(existingIntent.status ?? "").toUpperCase();
       if (isTerminalIntent(providerStatus)) {
         try { await expireLocalPayment(active.id, providerStatus); }
         catch { return json({ error: "An expired contact payment could not be closed locally." }, 500); }
       } else {
-        return json({
-          error: providerStatus === "VERIFIED"
-            ? "A contact payment is verified by Esaalat and awaiting the signed webhook."
-            : "There is already an active payment request for this contact link.",
-          payment_id: active.id,
-          provider_status: providerStatus || "UNKNOWN",
-        }, 409);
+        return resumeCheckout(active, "contact_unlock", existingIntent);
       }
     }
 
