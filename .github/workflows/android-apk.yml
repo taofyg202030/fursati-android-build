@@ -88,6 +88,9 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
+      - name: Make Gradle wrapper executable
+        run: chmod +x android/gradlew
+
       - name: Configure release signing when credentials are available
         id: signing
         env:
