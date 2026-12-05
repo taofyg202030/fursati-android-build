@@ -7,24 +7,88 @@ alter table public.messages
   add column if not exists media_mime_type text,
   add column if not exists media_size_bytes bigint;
 
-do $$
+do $
 begin
-  if not exists (select 1 from pg_constraint where conname = 'messages_message_type_allowed') then
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'messages_message_type_allowed'
+      and conrelid = 'public.messages'::regclass
+  ) then
     alter table public.messages add constraint messages_message_type_allowed
       check (message_type in ('text', 'image', 'audio'));
   end if;
-  if not exists (select 1 from pg_constraint where conname = 'messages_media_shape_valid') then
+
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'messages_media_shape_valid'
+      and conrelid = 'public.messages'::regclass
+  ) then
     alter table public.messages add constraint messages_media_shape_valid check (
-      (message_type = 'text' and media_path is null and media_mime_type is null)
+      (
+        message_type = 'text'
+        and media_path is null
+        and media_mime_type is null
+        and media_size_bytes is null
+      )
       or
-      (message_type in ('image', 'audio') and media_path is not null and media_mime_type is not null)
+      (
+        message_type = 'image'
+        and media_path is not null
+        and media_mime_type in ('image/jpeg', 'image/png', 'image/webp', 'image/gif')
+        and media_size_bytes between 1 and 15728640
+      )
+      or
+      (
+        message_type = 'audio'
+        and media_path is not null
+        and media_mime_type in (
+          'audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg',
+          'audio/aac', 'audio/wav'
+        )
+        and media_size_bytes between 1 and 15728640
+      )
     );
   end if;
-  if not exists (select 1 from pg_constraint where conname = 'messages_media_size_valid') then
+
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'messages_media_size_valid'
+      and conrelid = 'public.messages'::regclass
+  ) then
     alter table public.messages add constraint messages_media_size_valid
       check (media_size_bytes is null or media_size_bytes between 1 and 15728640);
   end if;
-end $$;
+end $;
+
+-- Ensure a media message can reference only an object uploaded by its sender
+-- into that exact conversation's folder: conversation_id/user_id/filename.
+create or replace function public.validate_message_media_path()
+returns trigger
+language plpgsql
+set search_path = public
+as $
+declare
+  v_parts text[];
+begin
+  if new.message_type in ('image', 'audio') then
+    v_parts := string_to_array(new.media_path, '/');
+
+    if cardinality(v_parts) <> 3
+       or v_parts[1] <> new.conversation_id::text
+       or v_parts[2] <> new.sender_id::text
+       or coalesce(v_parts[3], '') = '' then
+      raise exception 'Media path must belong to the sender and conversation';
+    end if;
+  end if;
+
+  return new;
+end;
+$;
+
+drop trigger if exists validate_message_media_path_before_insert on public.messages;
+create trigger validate_message_media_path_before_insert
+  before insert on public.messages
+  for each row execute function public.validate_message_media_path();
 
 -- Avatars are intentionally public because they appear in public profile cards
 -- and conversation headers. Each user may write only inside their own folder.
