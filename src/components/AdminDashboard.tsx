@@ -68,8 +68,7 @@ export default function AdminDashboard() {
     setBusy(false);
   };
 
-  if (!checked) return <section className="admin-panel"><p>جارٍ التحقق من صلاحية الحساب...</p></section>;
-  if (!allowed) return null;
+  if (!checked || !allowed) return null;
 
   return <section className="admin-panel">
     <div className="admin-heading"><div><span className="section-kicker">إدارة المنصة</span><h3><ShieldCheck size={21}/> طلبات توثيق المؤسسات</h3></div>
