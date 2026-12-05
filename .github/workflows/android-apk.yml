@@ -65,6 +65,9 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
+      - name: Declare Android microphone permission for voice notes
+        run: sed -i '/<application/i\\    <uses-permission android:name="android.permission.RECORD_AUDIO" />' android/app/src/main/AndroidManifest.xml
+
       - name: Sync Capacitor
         run: npx cap sync android
 
