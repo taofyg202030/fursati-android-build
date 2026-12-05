@@ -107,7 +107,7 @@ export default function JobsBoard({ session, view }: Props) {
     if (!supabase || !session) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      if (role !== "employer" || verification !== "verified") throw new Error("نشر الوظائف متاح للمؤسسات الموثقة فقط.");
+      if ((role !== "employer" && role !== "admin") || verification !== "verified") throw new Error("نشر الوظائف متاح للمؤسسات الموثقة وحساب مالك المنصة المعتمد فقط.");
       if (!form.category_id) throw new Error("اختر المهنة أو التصنيف الوظيفي أولاً.");
       if (form.title.trim().length < 4 || form.description.trim().length < 20 || form.city.trim().length < 2) {
         throw new Error("أكمل المسمى والوصف (20 حرفاً على الأقل) والمدينة.");
@@ -170,9 +170,9 @@ export default function JobsBoard({ session, view }: Props) {
       <button className="text-button" onClick={() => void load()} disabled={busy}><RefreshCw size={15}/> تحديث</button>
     </div>
 
-    {role === "employer" && (verification === "verified" ?
+    {(role === "employer" || role === "admin") && (verification === "verified" ?
       <button className="primary-button jobs-create-button" onClick={() => { setShowForm(v => !v); setError(""); }}><PlusCircle size={17}/> {showForm ? "إغلاق نموذج الإعلان" : "إضافة وظيفة جديدة"}</button> :
-      <p className="profile-hint jobs-verification-hint">حساب المؤسسة غير موثق بعد. بعد اعتماد الإدارة ستتمكن من نشر الوظائف.</p>)}
+      <p className="profile-hint jobs-verification-hint">{role === "admin" ? "يلزم اعتماد جهة العمل التابعة لمالك المنصة قبل إظهار إعلاناته للعامة." : "حساب المؤسسة غير موثق بعد. بعد اعتماد الإدارة ستتمكن من نشر الوظائف."}</p>)}
 
     {showForm && <div className="job-publish-form">
       <div className="job-form-heading"><h3>إعلان وظيفة جديدة</h3><button className="icon-button" onClick={() => setShowForm(false)} aria-label="إغلاق"><X size={18}/></button></div>
