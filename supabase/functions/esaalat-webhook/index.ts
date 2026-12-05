@@ -84,10 +84,13 @@ Deno.serve(async (req) => {
   const receivedAmount = Number(event.amount);
   if (!Number.isFinite(receivedAmount) || receivedAmount !== expectedAmount) {
     await admin.from("payment_transactions").update({
-      status: "failed",
-      review_note: "Esaalat amount mismatch; payment was not activated.",
+      // Keep the reservation active: the provider may have received a real
+      // transfer for the wrong amount, which requires reconciliation rather
+      // than allowing an automatic replacement payment.
+      status: "under_review",
+      review_note: "Esaalat amount mismatch; manual reconciliation is required.",
       updated_at: new Date().toISOString(),
-    }).eq("id", payment.id);
+    }).eq("id", payment.id).in("status", ["pending", "under_review"]);
     return json({ error: "Payment amount mismatch." }, 409);
   }
 
