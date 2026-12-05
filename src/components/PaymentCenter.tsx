@@ -78,6 +78,10 @@ export default function PaymentCenter({ session, onRegistrationPaid }: { session
             if (data?.status === "verified") {
               setCheckout((current) => current ? { ...current, receipt_status: "verified" } : current);
               setNotice("تم تأكيد الدفع. أصبح الإيصال متاحاً في سجل المدفوعات.");
+            } else if (data?.status === "under_review") {
+              setCheckout((current) => current && current.receipt_status === "pending"
+                ? { ...current, receipt_status: "under_review" }
+                : current);
             }
           });
       }).catch(() => undefined);
@@ -153,12 +157,12 @@ export default function PaymentCenter({ session, onRegistrationPaid }: { session
       </button>
     </div>
     {checkout && <div className="checkout-card">
-      <div className="checkout-status"><ShieldCheck size={18}/><strong>{checkout.receipt_status === "verified" ? "تم تأكيد الدفع" : "طلب الدفع بانتظار التأكيد"}</strong></div>
+      <div className="checkout-status"><ShieldCheck size={18}/><strong>{checkout.receipt_status === "verified" ? "تم تأكيد الدفع" : checkout.receipt_status === "under_review" ? "مرجع التحويل قيد المراجعة" : "طلب الدفع بانتظار التأكيد"}</strong></div>
       <p>المبلغ: <strong>{checkout.amount_yer} ريال يمني</strong></p>
       {checkout.payment_code && <p>كود عملية إيصالات: <strong dir="ltr">{checkout.payment_code}</strong></p>}
       {checkout.expires_at && <p>ينتهي الطلب: {new Date(checkout.expires_at).toLocaleString("ar-YE")}</p>}
       {checkout.pay_url && <a className="payment-link" href={checkout.pay_url} target="_blank" rel="noreferrer">فتح صفحة الدفع <ExternalLink size={15}/></a>}
-      {checkout.receipt_status !== "verified" && <>
+      {checkout.receipt_status === "pending" && <>
         <label htmlFor="esaalat-reference">مرجع التحويل الظاهر في محفظتك</label>
         <input id="esaalat-reference" value={reference} onChange={(event) => setReference(event.target.value)} maxLength={128} autoComplete="off" placeholder="اكتب مرجع العملية بعد التحويل" />
         <button className="primary-button" disabled={busy || !reference.trim()} onClick={() => void submitReference()}>
@@ -166,6 +170,7 @@ export default function PaymentCenter({ session, onRegistrationPaid }: { session
         </button>
         <small>أدخل المرجع بعد تنفيذ التحويل فقط. لا يُعتمد الدفع ولا يصدر إيصال مؤكد إلا بعد مطابقة إيصالات للمحفظة والمرجع والمبلغ.</small>
       </>}
+      {checkout.receipt_status === "under_review" && <p>تم إرسال المرجع إلى إيصالات، والطلب قيد المراجعة. لا تعِد إرسال المرجع؛ انتظر نتيجة التحقق.</p>}
     </div>}
     {error && <p className="auth-error" role="alert">{error}</p>}
     {notice && <p className="auth-success" role="status">{notice}</p>}
