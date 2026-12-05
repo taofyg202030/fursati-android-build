@@ -3,7 +3,7 @@ name: Android APK build
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/esaalat-payment-integration]
   pull_request:
     branches: [main, feature/esaalat-payment-integration, fix/esaalat-security-hardening]
 
