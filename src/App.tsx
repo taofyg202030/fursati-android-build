@@ -136,7 +136,7 @@ export default function App() {
   return <div className="app-shell">
     <header className="topbar"><div><div className="brand-kicker">منصة الفرص الموثوقة</div><h1>فرصتي <span>للعمل</span></h1></div><button className="profile-chip" onClick={() => setTab("account")}><CircleUserRound size={21}/></button></header>
     <main>
-      {session && registrationPaid !== true ? (
+      {session && registrationPaid === null ? (
         registrationPaid === null
           ? <div className="registration-gate"><h2>جارٍ التحقق من حالة التسجيل</h2><p>نراجع حالة رسوم التسجيل قبل فتح خدمات الحساب.</p></div>
           : <section className="registration-gate"><span className="section-kicker">خطوة مطلوبة قبل المتابعة</span><h2>أكمل رسوم التسجيل</h2><p>رسوم التسجيل 200 ريال يمني لمرة واحدة. ستُفتح خدمات الحساب بعد تأكيد إيصالات للدفع.</p><PaymentCenter session={session} onRegistrationPaid={handleRegistrationPaid}/><button className="text-button" onClick={() => void signOut()}>تسجيل الخروج</button></section>
