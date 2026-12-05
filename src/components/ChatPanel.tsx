@@ -132,8 +132,14 @@ export default function ChatPanel({ session }: { session: Session | null }) {
     const maxBytes = kind === "image" ? 8 * 1024 * 1024 : 15 * 1024 * 1024;
     if (file.size > maxBytes) throw new Error(kind === "image" ? "حجم الصورة يتجاوز 8 ميجابايت." : "حجم التسجيل الصوتي يتجاوز 15 ميجابايت.");
     const mime = (file.type || (kind === "audio" ? "audio/webm" : "image/jpeg")).split(";")[0].trim();
-    if (kind === "image" && !mime.startsWith("image/")) throw new Error("نوع ملف الصورة غير مدعوم.");
-    if (kind === "audio" && !mime.startsWith("audio/")) throw new Error("صيغة التسجيل الصوتي غير مدعومة.");
+    const allowedImageTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+    const allowedAudioTypes = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/aac", "audio/wav"];
+    if (kind === "image" && !allowedImageTypes.includes(mime)) {
+      throw new Error("صيغة الصورة غير مدعومة. استخدم JPG أو PNG أو WEBP أو GIF.");
+    }
+    if (kind === "audio" && !allowedAudioTypes.includes(mime)) {
+      throw new Error("صيغة التسجيل الصوتي غير مدعومة على الخادم.");
+    }
     const extension = mime.split("/")[1]?.split(";")[0]?.replace(/[^a-z0-9]/gi, "") || (kind === "audio" ? "webm" : "jpg");
     const path = `${selected}/${session.user.id}/${crypto.randomUUID()}.${extension}`;
     setBusy(true); setError("");
