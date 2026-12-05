@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
-import { MessageCircle, RefreshCw, Send, LockKeyhole, ImagePlus, Mic, Square, Play, Pause } from "lucide-react";
+import { MessageCircle, RefreshCw, Send, LockKeyhole, ImagePlus, Mic, Square } from "lucide-react";
 
 type Conversation = {
   id: string;
