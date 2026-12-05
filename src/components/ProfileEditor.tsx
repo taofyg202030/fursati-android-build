@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
-import { LogOut, Save, UserRound, BriefcaseBusiness } from "lucide-react";
+import { LogOut, Save, UserRound, BriefcaseBusiness, Camera } from "lucide-react";
 import EmployerVerificationForm from "./EmployerVerificationForm";
 import { professionCategories } from "../data/professions";
 
@@ -54,6 +54,8 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
   const [role, setRole] = useState<Role>("job_seeker");
   const [displayName, setDisplayName] = useState(String(user.user_metadata?.display_name ?? ""));
   const [city, setCity] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [avatarUploading, setAvatarUploading] = useState(false);
   const [seeker, setSeeker] = useState<SeekerProfile>(emptySeeker);
   const [employer, setEmployer] = useState<EmployerProfile>(emptyEmployer);
   const [loading, setLoading] = useState(true);
@@ -70,13 +72,14 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
       }
       try {
         const { data: base, error: baseError } = await supabase
-          .from("profiles").select("role, display_name, city").eq("id", user.id).single();
+          .from("profiles").select("role, display_name, city, avatar_url").eq("id", user.id).single();
         if (baseError) throw baseError;
         if (!active) return;
         const accountRole: Role = base.role === "employer" ? "employer" : "job_seeker";
         setRole(accountRole);
         setDisplayName(base.display_name ?? "");
         setCity(base.city ?? "");
+        setAvatarUrl(base.avatar_url ?? "");
 
         if (accountRole === "job_seeker") {
           const { data, error: profileError } = await supabase
@@ -115,6 +118,29 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
     void load();
     return () => { active = false; };
   }, [user.id]);
+
+  const uploadAvatar = async (file?: File) => {
+    if (!supabase || !file) return;
+    if (!file.type.startsWith("image/")) { setError("اختر ملف صورة صالحًا."); return; }
+    if (file.size > 5 * 1024 * 1024) { setError("حجم صورة الملف الشخصي يجب ألا يتجاوز 5 ميجابايت."); return; }
+    setAvatarUploading(true); setError(""); setMessage("");
+    try {
+      const extension = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+      const path = `${user.id}/avatar-${Date.now()}.${extension}`;
+      const { error: uploadError } = await supabase.storage.from("profile-avatars").upload(path, file, {
+        contentType: file.type, upsert: true, cacheControl: "3600"
+      });
+      if (uploadError) throw uploadError;
+      const { data } = supabase.storage.from("profile-avatars").getPublicUrl(path);
+      const { error: profileError } = await supabase.from("profiles")
+        .update({ avatar_url: data.publicUrl, updated_at: new Date().toISOString() }).eq("id", user.id);
+      if (profileError) throw profileError;
+      setAvatarUrl(data.publicUrl);
+      setMessage("تم تحديث صورة الملف الشخصي.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر رفع الصورة.");
+    } finally { setAvatarUploading(false); }
+  };
 
   const save = async () => {
     if (!supabase) return;
@@ -169,14 +195,19 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
 
   return <section className="profile-editor">
     <div className="profile-user-heading">
-      {role === "employer" ? <BriefcaseBusiness size={30}/> : <UserRound size={30}/>}
+      {avatarUrl ? <img className="profile-avatar" src={avatarUrl} alt="الصورة الشخصية"/> :
+        <div className="profile-avatar-placeholder">{role === "employer" ? <BriefcaseBusiness size={30}/> : <UserRound size={30}/>}</div>}
       <div><h3>{role === "employer" ? "ملف صاحب العمل" : "ملف الباحث عن عمل"}</h3>
-        <p>{user.email || user.phone || "حسابك المسجل"}</p></div>
+        <p>{user.email || user.phone || "حسابك المسجل"}</p>
+        <label className="avatar-upload-button"><Camera size={14}/>{avatarUploading ? "جارٍ رفع الصورة..." : "إضافة / تغيير الصورة"}
+          <input type="file" accept="image/*" disabled={avatarUploading} onChange={e => { void uploadAvatar(e.target.files?.[0]); e.currentTarget.value = ""; }}/>
+        </label>
+      </div>
     </div>
 
     <div className="profile-form-section">
       <h4>البيانات الأساسية</h4>
-      <label className="auth-field"><span>الاسم الظاهر</span><input value={displayName} onChange={e => setDisplayName(e.target.value)} maxLength={120}/></label>
+      <label className="auth-field"><span>الاسم الظاهر (يظهر للمشاركين في المحادثة)</span><input value={displayName} onChange={e => setDisplayName(e.target.value)} maxLength={120}/></label>
       <label className="auth-field"><span>المدينة / المحافظة</span><input value={city} onChange={e => setCity(e.target.value)} placeholder="مثلاً: صنعاء"/></label>
     </div>
 
