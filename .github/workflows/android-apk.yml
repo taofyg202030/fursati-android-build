@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, feature/esaalat-payment-integration]
+    branches: [main, feature/esaalat-payment-integration, fix/esaalat-security-hardening]
 
 permissions:
   contents: read
