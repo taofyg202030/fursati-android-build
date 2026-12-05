@@ -68,5 +68,32 @@ Deno.serve(async (req) => {
   if (!response.ok) {
     return json({ error: "Esaalat rejected the wallet reference.", details: result }, 422);
   }
+
+  // Persist that the reference was submitted. The webhook accepts both pending
+  // and under_review, and subsequent client retries are rejected by the state guard.
+  const { data: updatedPayment, error: updateError } = await admin.from("payment_transactions")
+    .update({
+      status: "under_review",
+      review_note: "Wallet reference submitted to Esaalat; awaiting verified webhook.",
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", payment.id)
+    .eq("status", "pending")
+    .select("id")
+    .maybeSingle();
+  if (updateError) return json({ error: "Reference was accepted by Esaalat but its local status could not be updated." }, 500);
+
+  if (!updatedPayment) {
+    const { data: currentPayment, error: currentError } = await admin.from("payment_transactions")
+      .select("status")
+      .eq("id", payment.id)
+      .eq("payer_id", user.id)
+      .maybeSingle();
+    if (currentError || !currentPayment || !["under_review", "verified"].includes(currentPayment.status)) {
+      return json({ error: "Payment status changed; refresh the payment record before retrying." }, 409);
+    }
+    return json({ received: true, verified: currentPayment.status === "verified", status: currentPayment.status });
+  }
+
   return json({ received: true, status: result.status ?? "submitted" });
 });
