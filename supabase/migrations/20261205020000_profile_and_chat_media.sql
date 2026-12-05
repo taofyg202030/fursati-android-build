@@ -105,3 +105,31 @@ create policy "participants upload media to open paid conversations"
   );
 
 -- No client-side updates or deletes: message media remains immutable after sending.
+
+
+-- Return only the other participant's chat identity to an authenticated member.
+-- This avoids exposing hidden profile names through the general public directory view.
+create or replace function public.get_conversation_participant_profiles(p_conversation_ids uuid[])
+returns table (
+  conversation_id uuid,
+  user_id uuid,
+  display_name text,
+  avatar_url text
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select cm.conversation_id, p.id, p.display_name, p.avatar_url
+  from public.conversation_members mine
+  join public.conversation_members cm
+    on cm.conversation_id = mine.conversation_id
+   and cm.user_id <> auth.uid()
+  join public.profiles p on p.id = cm.user_id
+  where mine.user_id = auth.uid()
+    and mine.conversation_id = any(coalesce(p_conversation_ids, array[]::uuid[]));
+$$;
+
+revoke all on function public.get_conversation_participant_profiles(uuid[]) from public, anon;
+grant execute on function public.get_conversation_participant_profiles(uuid[]) to authenticated;
