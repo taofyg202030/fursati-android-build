@@ -1,0 +1,5 @@
+# Supabase Edge Function settings.
+# Esaalat calls this endpoint directly and authenticates requests with its
+# HMAC signature, so the platform JWT gate must be disabled for this function.
+[functions.esaalat-webhook]
+verify_jwt = false
