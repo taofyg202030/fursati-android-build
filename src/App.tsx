@@ -1,18 +1,22 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import ProfileEditor from "./components/ProfileEditor";
 import AdminDashboard from "./components/AdminDashboard";
 import JobsBoard from "./components/JobsBoard";
 import ApplicationsPanel from "./components/ApplicationsPanel";
-import { Bell, BriefcaseBusiness, ChevronLeft, CircleUserRound, ClipboardList, Home, Search, Sparkles, WalletCards } from "lucide-react";
+import ChatPanel from "./components/ChatPanel";
+import NotificationsPanel from "./components/NotificationsPanel";
+import PaymentCenter from "./components/PaymentCenter";
+import { Bell, BriefcaseBusiness, ChevronLeft, CircleUserRound, ClipboardList, Home, Search, Sparkles, MessageCircle } from "lucide-react";
 import "./style.css";
 
-type Tab = "home" | "search" | "requests" | "alerts" | "account";
+type Tab = "home" | "search" | "requests" | "messages" | "alerts" | "account";
 const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
   { id: "home", label: "الرئيسية", icon: Home },
   { id: "search", label: "البحث", icon: Search },
   { id: "requests", label: "الطلبات", icon: ClipboardList },
+  { id: "messages", label: "المحادثات", icon: MessageCircle },
   { id: "alerts", label: "الإشعارات", icon: Bell },
   { id: "account", label: "حسابي", icon: CircleUserRound },
 ];
@@ -21,6 +25,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("home");
   const [role, setRole] = useState<"باحث عن عمل" | "صاحب عمل">("باحث عن عمل");
   const [session, setSession] = useState<Session | null>(null);
+  const [registrationPaid, setRegistrationPaid] = useState<boolean | null>(null);
   const [authMode, setAuthMode] = useState<"signup" | "login">("signup");
   const [authIdentifier, setAuthIdentifier] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -36,6 +41,21 @@ export default function App() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
     return () => subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (!session) { setRegistrationPaid(null); return; }
+    if (!supabase) { setRegistrationPaid(false); return; }
+    let active = true;
+    setRegistrationPaid(null);
+    supabase.from("profiles").select("registration_paid").eq("id", session.user.id).single()
+      .then(({ data, error }) => {
+        if (!active) return;
+        setRegistrationPaid(!error && data?.registration_paid === true);
+      });
+    return () => { active = false; };
+  }, [session]);
+
+  const handleRegistrationPaid = useCallback(() => setRegistrationPaid(true), []);
 
   const sendOtp = async () => {
     setAuthError("");
@@ -82,8 +102,8 @@ export default function App() {
     if (!supabase) return;
     const identifier = authIdentifier.trim();
     const isEmail = identifier.includes("@");
-    if (!/^\d{6}$/.test(otp.trim())) {
-      setAuthError("أدخل رمز التحقق المكوّن من 6 أرقام.");
+    if (!/^\d{8}$/.test(otp.trim())) {
+      setAuthError("أدخل رمز التحقق المكوّن من 8 أرقام.");
       return;
     }
     setAuthBusy(true);
@@ -116,6 +136,11 @@ export default function App() {
   return <div className="app-shell">
     <header className="topbar"><div><div className="brand-kicker">منصة الفرص الموثوقة</div><h1>فرصتي <span>للعمل</span></h1></div><button className="profile-chip" onClick={() => setTab("account")}><CircleUserRound size={21}/></button></header>
     <main>
+      {session && registrationPaid === null ? (
+        <div className="registration-gate"><h2>جارٍ التحقق من حالة التسجيل</h2><p>نراجع حالة رسوم التسجيل قبل فتح خدمات الحساب.</p></div>
+      ) : session && registrationPaid === false ? (
+        <section className="registration-gate"><span className="section-kicker">خطوة مطلوبة قبل المتابعة</span><h2>أكمل رسوم التسجيل</h2><p>رسوم التسجيل 200 ريال يمني لمرة واحدة. ستُفتح خدمات الحساب بعد تأكيد إيصالات للدفع.</p><PaymentCenter session={session} onRegistrationPaid={handleRegistrationPaid}/><button className="text-button" onClick={() => void signOut()}>تسجيل الخروج</button></section>
+      ) : <>
       {tab === "home" && <>
         <section className="hero"><div className="hero-copy"><span className="eyebrow"><Sparkles size={14}/> مستقبلك يبدأ بخطوة</span><h2>خطوتك نحو<br/>فرصة أفضل</h2><p>اكتشف فرص العمل المناسبة لمهاراتك وطموحك.</p><button className="primary-button" onClick={() => setTab("search")}>استكشف الوظائف <ChevronLeft size={17}/></button></div><div className="hero-art"><div className="art-circle"><BriefcaseBusiness size={58}/></div><span className="art-dot dot-one"/><span className="art-dot dot-two"/></div></section>
         <section className="stats"><div><strong>فرص جديدة</strong><span>تُضاف باستمرار</span></div><div><strong>بحث أسهل</strong><span>حسب مهنتك وموقعك</span></div><div><strong>تواصل موثوق</strong><span>بخطوات واضحة</span></div></section>
@@ -124,22 +149,24 @@ export default function App() {
       </>}
       {tab === "search" && <JobsBoard session={session} view="search"/>}
       {tab === "requests" && <ApplicationsPanel session={session}/>}
-      {tab === "alerts" && <div className="empty-panel"><Bell size={34}/><h2>الإشعارات</h2><p>لا توجد إشعارات حالياً في النسخة الأولية.</p></div>}
+      {tab === "messages" && <ChatPanel session={session}/>}
+      {tab === "alerts" && <NotificationsPanel session={session}/>}
       {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>تسجيل آمن برمز تحقق لمرة واحدة.</p></div>
-      {session ? <><AdminDashboard/><ProfileEditor session={session} onSignOut={signOut}/></> : <>
+      {session ? <><AdminDashboard/><ProfileEditor session={session} onSignOut={signOut}/><PaymentCenter session={session} onRegistrationPaid={handleRegistrationPaid}/></> : <>
         <div className="auth-card">
           <div className="auth-mode"><button className={authMode === "signup" ? "selected" : ""} onClick={() => {setAuthMode("signup");setOtpSent(false);setAuthError("");}}>إنشاء حساب</button><button className={authMode === "login" ? "selected" : ""} onClick={() => {setAuthMode("login");setOtpSent(false);setAuthError("");}}>تسجيل الدخول</button></div>
           <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>
           {authMode === "signup" && <label className="auth-field"><span>الاسم الظاهر</span><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="اكتب اسمك" autoComplete="name"/></label>}
           <label className="auth-field"><span>البريد الإلكتروني أو الهاتف</span><input value={authIdentifier} onChange={e => {setAuthIdentifier(e.target.value);setOtpSent(false);}} placeholder="name@example.com أو +9677XXXXXXXX" autoComplete="username" dir="ltr"/></label>
-          {otpSent && <label className="auth-field"><span>رمز التحقق</span><input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, "").slice(0,6))} placeholder="000000" inputMode="numeric" autoComplete="one-time-code" dir="ltr"/></label>}
+          {otpSent && <label className="auth-field"><span>رمز التحقق</span><input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, "").slice(0,8))} placeholder="00000000" inputMode="numeric" autoComplete="one-time-code" dir="ltr"/></label>}
           {authError && <p className="auth-error" role="alert">{authError}</p>}
           {authMessage && <p className="auth-success" role="status">{authMessage}</p>}
           {!otpSent ? <button className="primary-button auth-submit" disabled={authBusy} onClick={sendOtp}>{authBusy ? "جارٍ الإرسال..." : authMode === "signup" ? "إنشاء الحساب وإرسال الرمز" : "إرسال رمز تسجيل الدخول"}</button> : <div className="auth-actions"><button className="primary-button" disabled={authBusy} onClick={verifyOtp}>{authBusy ? "جارٍ التحقق..." : "تأكيد الرمز"}</button><button className="text-button" disabled={authBusy} onClick={sendOtp}>إعادة إرسال الرمز</button></div>}
           <p className="auth-footnote">لا تُطلب رسوم التسجيل أثناء التحقق. أي رسوم تُعالج لاحقاً عبر مسار دفع مستقل وآمن.</p>
         </div>
       </>}
-      <div className="settings-list"><div><WalletCards size={18}/> المدفوعات والرسوم <span>قريباً</span></div><div><Bell size={18}/> إعدادات الإشعارات <span>قريباً</span></div></div></>}
+      <div className="settings-list"><div><Bell size={18}/> إعدادات الإشعارات <span>قريباً</span></div></div></>}
+      </>}
     </main>
     <nav className="bottom-nav">{tabs.map(t => { const Icon = t.icon; return <button key={t.id} className={tab === t.id ? "nav-item active" : "nav-item"} onClick={() => setTab(t.id)}><Icon size={20}/><span>{t.label}</span></button>; })}</nav>
     <footer className="prototype-note">نسخة قيد التطوير — إعلانات الوظائف المنشورة تُحمّل من قاعدة البيانات.</footer>
