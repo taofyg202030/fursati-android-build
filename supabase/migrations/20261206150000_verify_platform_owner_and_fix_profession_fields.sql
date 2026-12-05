@@ -15,7 +15,7 @@ begin
 end
 $$;
 
-insert into public.employer_profiles (
+insert into public.employer_profiles as current (
   user_id, organization_name, organization_type, description,
   verification_status, verified_at, updated_at
 )
@@ -30,14 +30,14 @@ values (
 )
 on conflict (user_id) do update
 set organization_name = case
-      when nullif(btrim(public.employer_profiles.organization_name), '') is null
+      when nullif(btrim(current.organization_name), '') is null
         then excluded.organization_name
-      else public.employer_profiles.organization_name
+      else current.organization_name
     end,
-    organization_type = coalesce(nullif(btrim(public.employer_profiles.organization_type), ''), excluded.organization_type),
-    description = coalesce(nullif(btrim(public.employer_profiles.description), ''), excluded.description),
+    organization_type = coalesce(nullif(btrim(current.organization_type), ''), excluded.organization_type),
+    description = coalesce(nullif(btrim(current.description), ''), excluded.description),
     verification_status = 'verified',
-    verified_at = coalesce(public.employer_profiles.verified_at, now()),
+    verified_at = coalesce(current.verified_at, now()),
     updated_at = now();
 
 insert into public.audit_logs(actor_id, action, entity_type, entity_id, metadata)
