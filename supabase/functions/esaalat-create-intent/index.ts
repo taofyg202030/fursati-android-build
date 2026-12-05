@@ -216,7 +216,7 @@ Deno.serve(async (req) => {
         provider: "esaalat",
         esaalat_order_id: paymentId,
         esaalat_wallet_id: walletId,
-        esaalat_provider: "jaib",
+        esaalat_provider: null,
         contact_unlock_id: contactUnlockId,
         status: "pending",
       })
