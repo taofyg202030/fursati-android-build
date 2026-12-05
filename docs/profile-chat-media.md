@@ -4,7 +4,7 @@
 - Users upload JPG, PNG, WEBP, or GIF images up to 5 MiB.
 - The image is stored in the public `profile-avatars` bucket under the user's UUID folder.
 - The profile's `avatar_url` is updated after a successful upload.
-- The existing `public_profiles` view supplies display names and avatar URLs to chat participants.
+- A member-authorized database function returns only the other participant's display name and avatar for conversations the current user belongs to; hidden names are not fetched through the public directory.
 
 ## Conversation attachments
 - Images are limited to 8 MiB.
