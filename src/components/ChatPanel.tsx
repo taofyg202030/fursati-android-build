@@ -124,7 +124,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
     if (!supabase || !session || !selected) return;
     const maxBytes = kind === "image" ? 8 * 1024 * 1024 : 15 * 1024 * 1024;
     if (file.size > maxBytes) throw new Error(kind === "image" ? "حجم الصورة يتجاوز 8 ميجابايت." : "حجم التسجيل الصوتي يتجاوز 15 ميجابايت.");
-    const mime = file.type || (kind === "audio" ? "audio/webm" : "image/jpeg");
+    const mime = (file.type || (kind === "audio" ? "audio/webm" : "image/jpeg")).split(";")[0].trim();
     if (kind === "image" && !mime.startsWith("image/")) throw new Error("نوع ملف الصورة غير مدعوم.");
     if (kind === "audio" && !mime.startsWith("audio/")) throw new Error("صيغة التسجيل الصوتي غير مدعومة.");
     const extension = mime.split("/")[1]?.split(";")[0]?.replace(/[^a-z0-9]/gi, "") || (kind === "audio" ? "webm" : "jpg");
@@ -138,7 +138,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
       const { error: messageError } = await supabase.from("messages").insert({
         conversation_id: selected, sender_id: session.user.id,
         body: kind === "image" ? "أرسل صورة" : "أرسل رسالة صوتية",
-        message_type: kind, media_path: path, media_mime_type: mime
+        message_type: kind, media_path: path, media_mime_type: mime, media_size_bytes: file.size
       });
       if (messageError) {
         await supabase.storage.from("chat-media").remove([path]);
