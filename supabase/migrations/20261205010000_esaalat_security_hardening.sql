@@ -85,7 +85,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $protect_registration_paid_insert$
 BEGIN
   IF NEW.registration_paid IS DISTINCT FROM false
      AND COALESCE(auth.role(), '') <> 'service_role' THEN
@@ -93,7 +93,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$protect_registration_paid_insert$;
 
 DROP TRIGGER IF EXISTS protect_registration_paid_before_insert ON public.profiles;
 CREATE TRIGGER protect_registration_paid_before_insert
