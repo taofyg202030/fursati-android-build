@@ -34,6 +34,8 @@ begin
       (
         message_type = 'image'
         and media_path is not null
+        and media_mime_type is not null
+        and media_size_bytes is not null
         and media_mime_type in ('image/jpeg', 'image/png', 'image/webp', 'image/gif')
         and media_size_bytes between 1 and 15728640
       )
@@ -41,6 +43,8 @@ begin
       (
         message_type = 'audio'
         and media_path is not null
+        and media_mime_type is not null
+        and media_size_bytes is not null
         and media_mime_type in (
           'audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg',
           'audio/aac', 'audio/wav'
