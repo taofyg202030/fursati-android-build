@@ -5,7 +5,7 @@ import { LogOut, Save, UserRound, BriefcaseBusiness } from "lucide-react";
 import EmployerVerificationForm from "./EmployerVerificationForm";
 import { professionCategories } from "../data/professions";
 
-type Role = "job_seeker" | "employer";
+type Role = "job_seeker" | "employer" | "admin";
 type SeekerProfile = {
   profession: string;
   age: string;
@@ -73,7 +73,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
           .from("profiles").select("role, display_name, city").eq("id", user.id).single();
         if (baseError) throw baseError;
         if (!active) return;
-        const accountRole: Role = base.role === "employer" ? "employer" : "job_seeker";
+        const accountRole: Role = base.role === "admin" ? "admin" : base.role === "employer" ? "employer" : "job_seeker";
         setRole(accountRole);
         setDisplayName(base.display_name ?? "");
         setCity(base.city ?? "");
@@ -94,7 +94,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
             hide_name: Boolean(data.hide_name),
             profession_fields: (data.profession_fields ?? {}) as Record<string, string>
           });
-        } else {
+        } else if (accountRole === "employer") {
           const { data, error: profileError } = await supabase
             .from("employer_profiles").select("organization_name, organization_type, description, verification_status")
             .eq("user_id", user.id).maybeSingle();
@@ -146,7 +146,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
           updated_at: new Date().toISOString()
         }, { onConflict: "user_id" });
         if (seekerError) throw seekerError;
-      } else {
+      } else if (role === "employer") {
         if (!employer.organization_name.trim()) throw new Error("أدخل اسم المؤسسة أو جهة العمل.");
         const { error: employerError } = await supabase.from("employer_profiles").upsert({
           user_id: user.id,
@@ -170,7 +170,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
   return <section className="profile-editor">
     <div className="profile-user-heading">
       {role === "employer" ? <BriefcaseBusiness size={30}/> : <UserRound size={30}/>}
-      <div><h3>{role === "employer" ? "ملف صاحب العمل" : "ملف الباحث عن عمل"}</h3>
+      <div><h3>{role === "admin" ? "ملف مدير المنصة" : role === "employer" ? "ملف صاحب العمل" : "ملف الباحث عن عمل"}</h3>
         <p>{user.email || user.phone || "حسابك المسجل"}</p></div>
     </div>
 
@@ -180,7 +180,10 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
       <label className="auth-field"><span>المدينة / المحافظة</span><input value={city} onChange={e => setCity(e.target.value)} placeholder="مثلاً: صنعاء"/></label>
     </div>
 
-    {role === "job_seeker" ? <>
+    {role === "admin" ? <div className="profile-form-section">
+      <h4>حساب إدارة المنصة</h4>
+      <p className="profile-hint">هذا حساب إداري؛ لا يُعامل كحساب باحث عن عمل أو صاحب عمل. تظهر أدوات الإدارة حصراً للحسابات المخوّلة.</p>
+    </div> : role === "job_seeker" ? <>
       <div className="profile-form-section">
         <h4>المعلومات المهنية</h4>
         <label className="auth-field"><span>المهنة أو التخصص</span><select value={seeker.profession} onChange={e => setSeeker(s => ({...s, profession: e.target.value, profession_fields: {}}))}><option value="">اختر مهنتك من التصنيفات</option>{Array.from(new Set(professionCategories.map(item => item.groupAr))).map(group => <optgroup key={group} label={group}>{professionCategories.filter(item => item.groupAr === group).map(item => <option key={item.slug} value={item.nameAr}>{item.nameAr}</option>)}</optgroup>)}</select></label>
