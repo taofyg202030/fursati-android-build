@@ -221,7 +221,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
           <div className="chat-window-heading"><div className="chat-contact">
             <span className="chat-avatar">{active.other_avatar ? <img src={active.other_avatar} alt=""/> : active.other_name.slice(0,1)}</span>
             <span><strong>{active.other_name}</strong><small>{active.job_title}</small></span>
-          </div><small>{active.word_limit} كلمة لكل رسالة</small></div>
+          </div><small>{active.word_limit} كلمة للمحادثة كاملة</small></div>
           {!canSend && <div className="chat-locked"><LockKeyhole size={18}/> المحادثة مقفلة حتى تأكيد دفع الطرفين وموافقتهما.</div>}
           <div className="chat-messages">{messages.length ? messages.map(message => <div key={message.id} className={message.sender_id === session.user.id ? "chat-bubble mine" : "chat-bubble"}>
             {message.message_type === "image" && mediaUrls[message.id] ? <a href={mediaUrls[message.id]} target="_blank" rel="noreferrer"><img className="chat-image" src={mediaUrls[message.id]} alt="صورة مرسلة"/></a> :
