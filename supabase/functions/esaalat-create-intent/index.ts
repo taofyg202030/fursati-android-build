@@ -68,13 +68,13 @@ Deno.serve(async (req) => {
     return await response.json();
   };
 
-  const resumeCheckout = (row: { id: string; amount_yer: number }, paymentPurpose: string, intent: Record<string, unknown>) =>
+  const resumeCheckout = (row: { id: string; amount_yer: number; status?: string }, paymentPurpose: string, intent: Record<string, unknown>) =>
     json({
       payment: {
         id: row.id,
         amount_yer: Number(row.amount_yer),
         purpose: paymentPurpose,
-        receipt_status: "pending",
+        receipt_status: row.status === "under_review" ? "under_review" : "pending",
         payment_code: typeof intent.code === "string" ? intent.code : null,
         pay_url: typeof intent.pay_url === "string" ? intent.pay_url : null,
         expires_at: typeof intent.expires_at === "string" ? intent.expires_at : null,
@@ -151,7 +151,7 @@ Deno.serve(async (req) => {
       return json({ error: "The full 400 YER option is available only before either participant has paid." }, 409);
     }
     const { data: activeRows, error: activeError } = await admin.from("payment_transactions")
-      .select("id,payer_id,amount_yer,provider,esaalat_intent_id,esaalat_order_id").eq("contact_unlock_id", contactUnlockId)
+      .select("id,payer_id,amount_yer,status,provider,esaalat_intent_id,esaalat_order_id").eq("contact_unlock_id", contactUnlockId)
       .eq("payer_id", user.id).eq("purpose", "contact_unlock").in("status", ["pending", "under_review"]);
     if (activeError) return json({ error: "Could not verify active contact payment requests." }, 500);
     for (const active of activeRows ?? []) {
