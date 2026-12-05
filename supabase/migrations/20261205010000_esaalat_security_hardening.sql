@@ -78,6 +78,28 @@ CREATE TRIGGER protect_registration_paid_before_update
   BEFORE UPDATE ON public.profiles
   FOR EACH ROW EXECUTE FUNCTION public.protect_registration_paid();
 
+-- A client must not create a profile that starts with a paid registration flag.
+-- New accounts remain unpaid; only the trusted service role may seed this flag.
+CREATE OR REPLACE FUNCTION public.protect_registration_paid_on_insert()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $
+BEGIN
+  IF NEW.registration_paid IS DISTINCT FROM false
+     AND COALESCE(auth.role(), '') <> 'service_role' THEN
+    RAISE EXCEPTION 'Registration payment status is managed by the trusted payment service';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS protect_registration_paid_before_insert ON public.profiles;
+CREATE TRIGGER protect_registration_paid_before_insert
+  BEFORE INSERT ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public.protect_registration_paid_on_insert();
+
 -- Ensure verified registration payments activate the account exactly once.
 CREATE OR REPLACE FUNCTION public.mark_registration_payment_paid()
 RETURNS trigger
