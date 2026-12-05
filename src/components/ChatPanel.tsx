@@ -29,6 +29,12 @@ type Message = {
   media_path?: string | null;
   media_mime_type?: string | null;
 };
+type ConversationParticipantProfile = {
+  conversation_id: string;
+  user_id: string;
+  display_name: string | null;
+  avatar_url: string | null;
+};
 
 export default function ChatPanel({ session }: { session: Session | null }) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -69,7 +75,10 @@ export default function ChatPanel({ session }: { session: Session | null }) {
       if (participantsError) throw participantsError;
       if (jobsError) throw jobsError;
       const unlockMap = new Map((unlocks ?? []).map(u => [u.id, u]));
-      const participantMap = new Map((participants ?? []).map(person => [person.conversation_id, person]));
+      const participantProfiles = (participants ?? []) as ConversationParticipantProfile[];
+      const participantMap = new Map<string, ConversationParticipantProfile>(
+        participantProfiles.map((person): [string, ConversationParticipantProfile] => [person.conversation_id, person])
+      );
       const jobMap = new Map((jobs ?? []).map(j => [j.id, j.title]));
       const mapped = (rows ?? []).map(row => {
         const unlock = unlockMap.get(row.contact_unlock_id) ?? null;
