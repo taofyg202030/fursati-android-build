@@ -305,7 +305,7 @@ Deno.serve(async (req) => {
       esaalat_intent_id: returnedIntentId,
       esaalat_payment_code: intent.code ?? null,
       esaalat_wallet_id: walletId,
-      esaalat_provider: "jaib",
+      esaalat_provider: null,
       updated_at: new Date().toISOString(),
     })
     .eq("id", localPaymentId)
