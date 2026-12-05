@@ -7,7 +7,7 @@ alter table public.messages
   add column if not exists media_mime_type text,
   add column if not exists media_size_bytes bigint;
 
-do $
+DO $$
 begin
   if not exists (
     select 1 from pg_constraint
@@ -34,21 +34,17 @@ begin
       (
         message_type = 'image'
         and media_path is not null
-        and media_mime_type is not null
         and media_mime_type in ('image/jpeg', 'image/png', 'image/webp', 'image/gif')
-        and media_size_bytes is not null
         and media_size_bytes between 1 and 15728640
       )
       or
       (
         message_type = 'audio'
         and media_path is not null
-        and media_mime_type is not null
         and media_mime_type in (
           'audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg',
           'audio/aac', 'audio/wav'
         )
-        and media_size_bytes is not null
         and media_size_bytes between 1 and 15728640
       )
     );
@@ -62,36 +58,51 @@ begin
     alter table public.messages add constraint messages_media_size_valid
       check (media_size_bytes is null or media_size_bytes between 1 and 15728640);
   end if;
-end $;
+end;
+$$;
 
--- Ensure a media message can reference only an object uploaded by its sender
--- into that exact conversation's folder: conversation_id/user_id/filename.
+-- A media object must use exactly: conversation_id/sender_id/filename.
+-- Validate inserts and changes to the message's media identity.
 create or replace function public.validate_message_media_path()
 returns trigger
 language plpgsql
 set search_path = public
-as $
+as $$
 declare
   v_parts text[];
 begin
   if new.message_type in ('image', 'audio') then
+    if new.media_path is null then
+      raise exception 'Media path is required for image and audio messages';
+    end if;
+
     v_parts := string_to_array(new.media_path, '/');
 
     if cardinality(v_parts) <> 3
        or v_parts[1] <> new.conversation_id::text
        or v_parts[2] <> new.sender_id::text
-       or coalesce(v_parts[3], '') = '' then
+       or coalesce(v_parts[3], '') in ('', '.', '..')
+       or position(chr(92) in v_parts[3]) > 0 then
       raise exception 'Media path must belong to the sender and conversation';
+    end if;
+  elsif new.message_type = 'text' then
+    if new.media_path is not null
+       or new.media_mime_type is not null
+       or new.media_size_bytes is not null then
+      raise exception 'Text messages cannot contain media metadata';
     end if;
   end if;
 
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists validate_message_media_path_before_insert on public.messages;
-create trigger validate_message_media_path_before_insert
-  before insert on public.messages
+drop trigger if exists validate_message_media_path_before_write on public.messages;
+create trigger validate_message_media_path_before_write
+  before insert or update of message_type, media_path, media_mime_type, media_size_bytes,
+    conversation_id, sender_id
+  on public.messages
   for each row execute function public.validate_message_media_path();
 
 -- Avatars are intentionally public because they appear in public profile cards
@@ -119,14 +130,24 @@ create policy "users upload own profile avatar"
 
 drop policy if exists "users update own profile avatar" on storage.objects;
 create policy "users update own profile avatar"
-  on storage.objects for update to authenticated
-  using (bucket_id = 'profile-avatars' and (storage.foldername(name))[1] = auth.uid()::text)
-  with check (bucket_id = 'profile-avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+  on storage.objects for update
+  to authenticated
+  using (
+    bucket_id = 'profile-avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'profile-avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
 
 drop policy if exists "users delete own profile avatar" on storage.objects;
 create policy "users delete own profile avatar"
   on storage.objects for delete to authenticated
-  using (bucket_id = 'profile-avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+  using (
+    bucket_id = 'profile-avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
 
 -- Chat media is private. Members can read media in their conversations only.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -143,6 +164,7 @@ create policy "conversation members read private chat media"
   on storage.objects for select to authenticated
   using (
     bucket_id = 'chat-media'
+    and cardinality(string_to_array(name, '/')) = 3
     and exists (
       select 1 from public.conversation_members cm
       where cm.conversation_id::text = split_part(name, '/', 1)
@@ -155,7 +177,9 @@ create policy "participants upload media to open paid conversations"
   on storage.objects for insert to authenticated
   with check (
     bucket_id = 'chat-media'
+    and cardinality(string_to_array(name, '/')) = 3
     and split_part(name, '/', 2) = auth.uid()::text
+    and coalesce(split_part(name, '/', 3), '') not in ('', '.', '..')
     and exists (
       select 1
       from public.conversations c
@@ -173,7 +197,6 @@ create policy "participants upload media to open paid conversations"
   );
 
 -- No client-side updates or deletes: message media remains immutable after sending.
-
 
 -- Return only the other participant's chat identity to an authenticated member.
 -- This avoids exposing hidden profile names through the general public directory view.
