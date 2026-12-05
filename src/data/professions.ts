@@ -51,8 +51,6 @@ const fieldSets: Record<string, [string, string][]> = {
       "المؤهل العلمي"
     ],
     [
-    ],
-    [
       "curriculum",
       "المنهج"
     ]
@@ -105,8 +103,6 @@ const fieldSets: Record<string, [string, string][]> = {
     [
       "license_expiry",
       "انتهاء الرخصة"
-    ],
-    [
     ],
     [
       "route_experience",
