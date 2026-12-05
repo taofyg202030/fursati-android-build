@@ -16,10 +16,6 @@ const fieldSets: Record<string, [string, string][]> = {
       "رقم الترخيص المهني"
     ],
     [
-      "experience_years",
-      "سنوات الخبرة"
-    ],
-    [
       "shift",
       "فترة العمل"
     ]
@@ -82,10 +78,6 @@ const fieldSets: Record<string, [string, string][]> = {
       "نماذج أعمال"
     ],
     [
-      "experience_years",
-      "سنوات الخبرة"
-    ],
-    [
       "can_work_site",
       "العمل في الموقع"
     ]
@@ -102,10 +94,6 @@ const fieldSets: Record<string, [string, string][]> = {
     [
       "portfolio_url",
       "رابط معرض الأعمال"
-    ],
-    [
-      "experience_years",
-      "سنوات الخبرة"
     ],
     [
       "work_mode",
@@ -144,10 +132,6 @@ const fieldSets: Record<string, [string, string][]> = {
       "شهادة صحة وسلامة"
     ],
     [
-      "experience_years",
-      "سنوات الخبرة"
-    ],
-    [
       "shift",
       "فترة العمل"
     ],
@@ -168,10 +152,6 @@ const fieldSets: Record<string, [string, string][]> = {
     [
       "software_skills",
       "البرامج المكتبية"
-    ],
-    [
-      "experience_years",
-      "سنوات الخبرة"
     ],
     [
       "language_skills",
@@ -212,10 +192,6 @@ const fieldSets: Record<string, [string, string][]> = {
     [
       "safety_training",
       "تدريب السلامة"
-    ],
-    [
-      "experience_years",
-      "سنوات الخبرة"
     ],
     [
       "work_location",
