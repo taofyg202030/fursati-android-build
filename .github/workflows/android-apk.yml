@@ -66,8 +66,16 @@ jobs:
         run: npx cap add android
 
       - name: Declare Android microphone permission for voice notes
-        run: sed -i '/<application/i\\    <uses-permission android:name="android.permission.RECORD_AUDIO" />' android/app/src/main/AndroidManifest.xml
-
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text()
+          permission = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />'
+          if "android.permission.RECORD_AUDIO" not in content:
+              content = content.replace("    <application", permission + "\\n    <application", 1)
+              manifest.write_text(content)
+          PY
       - name: Sync Capacitor
         run: npx cap sync android
 
