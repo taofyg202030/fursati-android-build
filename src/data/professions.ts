@@ -51,8 +51,6 @@ const fieldSets: Record<string, [string, string][]> = {
       "المؤهل العلمي"
     ],
     [
-      "teaching_experience",
-      "سنوات التدريس"
     ],
     [
       "curriculum",
@@ -109,8 +107,6 @@ const fieldSets: Record<string, [string, string][]> = {
       "انتهاء الرخصة"
     ],
     [
-      "years_driving",
-      "سنوات القيادة"
     ],
     [
       "route_experience",
@@ -872,7 +868,22 @@ export const professionCategories: ProfessionCategory[] = [
   }
 ].map((item, index) => {
   const fieldSetKeys = ["health","health","health","health","health","health","health","health","health","health","health","health","health","health","engineering","engineering","engineering","engineering","engineering","engineering","engineering","engineering","engineering","engineering","education","education","education","education","education","education","education","education","education","education","trade","trade","trade","trade","trade","trade","trade","trade","trade","trade","trade","trade","trade","trade","trade","digital","digital","digital","digital","digital","digital","digital","digital","digital","digital","digital","digital","driver","driver","driver","driver","driver","driver","driver","driver","driver","driver","hospitality","hospitality","hospitality","hospitality","hospitality","hospitality","hospitality","hospitality","hospitality","hospitality","office","office","office","office","office","office","office","office","office","office","retail","retail","retail","retail","retail","retail","retail","retail","retail","retail","retail","retail","agri","agri","agri","agri","agri","agri","agri","agri","agri","agri"];
-  return { ...item, fields: fieldSets[fieldSetKeys[index]].map(([key, label]) => ({ key, label })) };
+  const sharedFields = fieldSets[fieldSetKeys[index]].map(([key, label]) => ({ key, label }));
+  const technicalFields: Record<string, ProfessionField[]> = {
+    "technology-01": [{ key: "programming_languages", label: "لغات البرمجة" }, { key: "platforms", label: "منصات تطوير التطبيقات" }, { key: "frameworks", label: "الأطر والمكتبات" }, { key: "portfolio_url", label: "رابط نماذج التطبيقات" }],
+    "technology-02": [{ key: "programming_languages", label: "لغات البرمجة" }, { key: "frontend_backend", label: "تخصص الواجهات أو الخوادم" }, { key: "frameworks", label: "الأطر وأنظمة إدارة المحتوى" }, { key: "portfolio_url", label: "رابط المواقع المنفذة" }],
+    "technology-03": [{ key: "design_tools", label: "برامج التصميم" }, { key: "design_specialty", label: "مجال التصميم" }, { key: "portfolio_url", label: "رابط معرض التصاميم" }],
+    "technology-04": [{ key: "design_tools", label: "أدوات UI/UX" }, { key: "prototyping_tools", label: "أدوات النماذج الأولية" }, { key: "portfolio_url", label: "رابط نماذج الواجهات" }],
+    "technology-05": [{ key: "database_systems", label: "أنظمة قواعد البيانات" }, { key: "query_languages", label: "لغات الاستعلام" }, { key: "data_tools", label: "أدوات إدارة وتحليل البيانات" }],
+    "technology-06": [{ key: "security_specialty", label: "مجال أمن المعلومات" }, { key: "security_tools", label: "أدوات الحماية والاختبار" }, { key: "certifications", label: "الشهادات المهنية" }],
+    "technology-07": [{ key: "hardware_skills", label: "صيانة مكونات الحاسوب" }, { key: "operating_systems", label: "أنظمة التشغيل" }, { key: "network_skills", label: "الشبكات والدعم الفني" }],
+    "technology-08": [{ key: "phone_brands", label: "ماركات الهواتف التي تتقن صيانتها" }, { key: "repair_specialty", label: "تخصص الصيانة" }, { key: "repair_tools", label: "أجهزة وأدوات الصيانة" }],
+    "technology-09": [{ key: "photography_type", label: "أنواع التصوير" }, { key: "camera_equipment", label: "الكاميرات ومعدات التصوير" }, { key: "editing_software", label: "برامج معالجة الصور" }, { key: "portfolio_url", label: "رابط معرض الصور" }],
+    "technology-10": [{ key: "editing_software", label: "برامج المونتاج" }, { key: "video_specialty", label: "نوع إنتاج الفيديو" }, { key: "motion_graphics", label: "الموشن جرافيك والمؤثرات" }, { key: "portfolio_url", label: "رابط نماذج الفيديو" }],
+    "technology-11": [{ key: "content_types", label: "أنواع المحتوى" }, { key: "writing_languages", label: "لغات الكتابة" }, { key: "seo_skills", label: "تحسين محركات البحث" }, { key: "portfolio_url", label: "رابط نماذج الكتابة" }],
+    "technology-12": [{ key: "marketing_channels", label: "قنوات التسويق" }, { key: "marketing_tools", label: "أدوات التسويق والتحليل" }, { key: "campaign_types", label: "أنواع الحملات" }, { key: "portfolio_url", label: "رابط نماذج الحملات" }]
+  };
+  return { ...item, fields: technicalFields[item.slug] ?? sharedFields };
 });
 
 export const professionGroups = [...new Set(professionCategories.map(item => item.groupAr))];
