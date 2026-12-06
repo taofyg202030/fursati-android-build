@@ -53,6 +53,7 @@ jobs:
       - name: Type-check payment Edge Functions
         run: |
           deno check supabase/functions/esaalat-create-intent/index.ts
+          deno check supabase/functions/esaalat-create-renewal-intent/index.ts
           deno check supabase/functions/esaalat-submit-reference/index.ts
           deno check supabase/functions/esaalat-webhook/index.ts
 
