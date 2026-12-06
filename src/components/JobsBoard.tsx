@@ -109,10 +109,11 @@ export default function JobsBoard({ session, view, onRequireAuth }: Props) {
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
-    if (!checkout || checkout.receipt_status === "verified" || !supabase || !session) return;
+    const client = supabase;
+    if (!checkout || checkout.receipt_status === "verified" || !client || !session) return;
     let active = true;
     const timer = window.setInterval(async () => {
-      const { data, error: paymentError } = await supabase
+      const { data, error: paymentError } = await client
         .from("payment_transactions").select("status,receipt_number")
         .eq("id", checkout.id).eq("payer_id", session.user.id).maybeSingle();
       if (!active || paymentError || !data) return;
