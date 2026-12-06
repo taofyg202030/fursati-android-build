@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
+import { toArabicError } from "../lib/errorMessages";
 import { MessageCircle, RefreshCw, Send, LockKeyhole, ImagePlus, Mic, Square } from "lucide-react";
 
 type Conversation = {
@@ -88,7 +89,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
       });
       setConversations(mapped);
       setSelected(current => mapped.some(row => row.id === current) ? current : mapped[0]?.id ?? "");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر تحميل المحادثات."); }
+    } catch (cause) { setError(toArabicError(cause, "تعذر تحميل المحادثات.")); }
     finally { setBusy(false); }
   }, [session]);
 
@@ -97,7 +98,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
     const { data, error } = await supabase.from("messages")
       .select("id,conversation_id,sender_id,body,created_at,message_type,media_path,media_mime_type")
       .eq("conversation_id", selected).order("created_at", { ascending: true }).limit(300);
-    if (error) { setError(error.message); return; }
+    if (error) { setError(toArabicError(error, "تعذر تنفيذ العملية.")); return; }
     const rows = (data ?? []) as Message[];
     setMessages(rows);
     const mediaRows = rows.filter(item => item.media_path);
@@ -123,7 +124,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
       if (error) throw error;
       setDraft("");
       await loadMessages();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر إرسال الرسالة."); }
+    } catch (cause) { setError(toArabicError(cause, "تعذر إرسال الرسالة.")); }
     finally { setBusy(false); }
   };
 
@@ -164,7 +165,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
   const chooseImage = async (file?: File) => {
     if (!file) return;
     try { await uploadMedia(file, "image"); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر إرسال الصورة."); }
+    catch (cause) { setError(toArabicError(cause, "تعذر إرسال الصورة.")); }
   };
 
   const startRecording = async () => {
@@ -182,13 +183,13 @@ export default function ChatPanel({ session }: { session: Session | null }) {
         const blob = new Blob(audioChunks.current, { type: mediaRecorder.mimeType || "audio/webm" });
         if (blob.size) {
           try { await uploadMedia(blob, "audio"); }
-          catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر إرسال التسجيل الصوتي."); }
+          catch (cause) { setError(toArabicError(cause, "تعذر إرسال التسجيل الصوتي.")); }
         }
       };
       recorder.current = mediaRecorder;
       mediaRecorder.start();
       setRecording(true); setError("");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر الوصول إلى الميكروفون. تحقق من الإذن."); }
+    } catch (cause) { setError(toArabicError(cause, "تعذر الوصول إلى الميكروفون. تحقق من الإذن.")); }
   };
 
   const stopRecording = () => {
