@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import { toArabicError } from "../lib/errorMessages";
 import { CheckCircle2, FileText, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 
 type RequestRow = {
@@ -42,7 +43,7 @@ export default function AdminDashboard() {
       if (listError) throw listError;
       setRows((data ?? []) as unknown as RequestRow[]);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر تحميل طلبات التوثيق.");
+      setError(toArabicError(cause, "تعذر تحميل طلبات التوثيق."));
       setChecked(true);
     } finally { setBusy(false); }
   }, []);
@@ -52,7 +53,7 @@ export default function AdminDashboard() {
   const openDocument = async (path: string | null, label: string) => {
     if (!supabase || !path) return;
     const { data, error: linkError } = await supabase.storage.from("employer-verification").createSignedUrl(path, 300);
-    if (linkError) { setError("تعذر فتح " + label + ": " + linkError.message); return; }
+    if (linkError) { setError("تعذر فتح " + label + ": " + toArabicError(linkError, "تعذر الوصول إلى المستند.")); return; }
     setLinks(current => ({ ...current, [label]: data.signedUrl }));
   };
 
@@ -63,7 +64,7 @@ export default function AdminDashboard() {
     const { error: reviewError } = await supabase.rpc("review_employer_verification", {
       p_user_id: selected.user_id, p_decision: decision, p_note: note.trim() || null
     });
-    if (reviewError) setError(reviewError.message);
+    if (reviewError) setError(toArabicError(reviewError, "تعذر حفظ قرار المراجعة."));
     else { setNotice(decision === "verified" ? "تم اعتماد المؤسسة وإشعار صاحبها." : "تم رفض الطلب وإشعار صاحبه بالملاحظة."); setSelected(null); setNote(""); await load(); }
     setBusy(false);
   };
