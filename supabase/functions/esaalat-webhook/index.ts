@@ -61,7 +61,49 @@ Deno.serve(async (req) => {
     .eq("esaalat_intent_id", intentId)
     .eq("esaalat_order_id", orderId)
     .maybeSingle();
-  if (findError || !payment) return json({ error: "Matching Esaalat payment not found." }, 404);
+  if (findError) return json({ error: "Could not look up the payment." }, 500);
+  if (!payment) {
+    const { data: renewalPayment, error: renewalFindError } = await admin.from("conversation_renewal_payments")
+      .select("*").eq("esaalat_intent_id", intentId).eq("esaalat_order_id", orderId).maybeSingle();
+    if (renewalFindError || !renewalPayment) return json({ error: "Matching Esaalat payment not found." }, 404);
+    if (renewalPayment.status === "verified") return json({ received: true, duplicate: true });
+    if (renewalPayment.status !== "pending" && renewalPayment.status !== "under_review") {
+      return json({ error: "Renewal payment is not in a verifiable state." }, 409);
+    }
+    if (String(event.wallet_id ?? "") !== String(renewalPayment.esaalat_wallet_id)) {
+      return json({ error: "Payment wallet mismatch." }, 409);
+    }
+    const expectedRenewalAmount = Number(renewalPayment.amount_yer);
+    const receivedRenewalAmount = Number(event.amount);
+    if (!Number.isFinite(receivedRenewalAmount) || receivedRenewalAmount !== expectedRenewalAmount) {
+      await admin.from("conversation_renewal_payments").update({
+        status: "under_review", review_note: "Esaalat amount mismatch; manual reconciliation is required.",
+      }).eq("id", renewalPayment.id).in("status", ["pending", "under_review"]);
+      return json({ error: "Payment amount mismatch." }, 409);
+    }
+    const renewalReference = String(event.reference ?? "").trim();
+    if (!renewalReference || renewalReference.length > 128) {
+      return json({ error: "Verified payment event has no valid provider reference." }, 400);
+    }
+    const renewalReceipt = makeReceiptNumber();
+    const renewalVerifiedAt = new Date().toISOString();
+    const { data: renewalFinalized, error: renewalFinalizeError } = await admin.rpc("finalize_conversation_renewal_payment", {
+      p_payment_id: renewalPayment.id,
+      p_provider_reference: renewalReference,
+      p_receipt_number: renewalReceipt,
+      p_verified_at: renewalVerifiedAt,
+    });
+    if (renewalFinalizeError) return json({ error: "Could not atomically finalize conversation renewal.", detail: renewalFinalizeError.message }, 500);
+    if (renewalFinalized !== true) return json({ received: true, duplicate: true });
+    await admin.from("notifications").insert({
+      user_id: renewalPayment.payer_id,
+      title: "تم تأكيد دفعة تجديد المحادثة",
+      body: `تم تأكيد مبلغ ${expectedRenewalAmount} ريال يمني. رقم الإيصال: ${renewalReceipt}`,
+      kind: "conversation_renewal_payment",
+      related_id: renewalPayment.renewal_id,
+    });
+    return json({ received: true, verified: true, receipt_number: renewalReceipt, renewal: true });
+  }
   if (payment.status === "verified") return json({ received: true, duplicate: true });
   if (payment.status !== "pending" && payment.status !== "under_review") {
     return json({ error: "Payment is not in a verifiable state." }, 409);
