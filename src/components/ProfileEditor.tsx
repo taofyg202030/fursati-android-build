@@ -149,6 +149,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
     setSaving(true); setError(""); setMessage("");
     try {
       if (displayName.trim().length < 2) throw new Error("اكتب اسماً لا يقل عن حرفين.");
+      if (role === "job_seeker" && seeker.profession === "__other__" && seeker.other_profession.trim().length < 2) throw new Error("اكتب اسم المهنة الأخرى قبل حفظ الملف.");
       const { data: savedBase, error: baseError } = await supabase.from("profiles")
         .update({ display_name: displayName.trim(), city: city.trim() || null, updated_at: new Date().toISOString() })
         .eq("id", user.id).select("id").single();
