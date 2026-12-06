@@ -265,7 +265,31 @@ export default function ChatPanel({ session }: { session: Session | null }) {
             <span className="chat-avatar">{active.other_avatar ? <img src={active.other_avatar} alt=""/> : active.other_name.slice(0,1)}</span>
             <span><strong>{active.other_name}</strong><small>{active.job_title}</small></span>
           </div><small>{active.word_limit} كلمة للمحادثة كاملة</small></div>
-          {!canSend && <div className="chat-locked"><LockKeyhole size={18}/> المحادثة مقفلة حتى تأكيد دفع الطرفين وموافقتهما.</div>}
+          <div className="chat-quota" aria-live="polite">
+            <strong>الرصيد المشترك: {active.words_used} من {active.word_limit} كلمة</strong>
+            <span>المتبقي: {wordsRemaining} كلمة</span>
+          </div>
+          {!canSend && <div className="chat-locked"><LockKeyhole size={18}/> {exhausted ? "انتهى رصيد المحادثة. يلزم تجديد الرسوم لبدء 1000 كلمة جديدة." : "المحادثة مقفلة حتى تأكيد دفع الطرفين وموافقتهما."}</div>}
+          {exhausted && <div className="chat-renewal">
+            <h3>تجديد رصيد المحادثة</h3>
+            <p>يظهر التجديد للطرفين. لا تُفتح المحادثة إلا بعد تأكيد سداد الطرفين، أو دفع أحدهما 400 ريال عنهما.</p>
+            {renewal && <div className="renewal-progress">
+              <span>حصة الطرف الأول: {renewal.requester_paid ? "تم التأكيد" : "بانتظار 200 ريال"}</span>
+              <span>حصة الطرف الثاني: {renewal.target_paid ? "تم التأكيد" : "بانتظار 200 ريال"}</span>
+              {renewalPayments.map(payment => <small key={payment.id}>دفع {payment.payer_id === session.user.id ? "أنت" : "الطرف الآخر"}: {payment.amount_yer} ريال — {payment.status === "verified" ? "مؤكد" : payment.status === "under_review" ? "قيد المراجعة" : payment.status === "failed" ? "فشل" : "بانتظار تأكيد إيصالات"}</small>)}
+            </div>}
+            <div className="chat-renewal-actions">
+              <button className="secondary-button" disabled={busy || (!!renewal && (renewal.requester_id === session.user.id ? renewal.requester_paid : renewal.target_paid))} onClick={() => void startRenewal(false)}>200 ريال — تجديد حصتي</button>
+              <button className="primary-button" disabled={busy || (!!renewal && (renewal.requester_paid || renewal.target_paid))} onClick={() => void startRenewal(true)}>400 ريال — التجديد للطرفين</button>
+              <button className="text-button" disabled={busy} onClick={() => void loadRenewal()}><RefreshCw size={14}/> تحديث حالة الدفع</button>
+            </div>
+            {renewalCheckout && <div className="renewal-checkout">
+              <strong>طلب الدفع: {renewalCheckout.amount_yer} ريال</strong>
+              {renewalCheckout.payment_code && <p>رمز الدفع: <b dir="ltr">{renewalCheckout.payment_code}</b></p>}
+              {renewalCheckout.pay_url && <a href={renewalCheckout.pay_url} target="_blank" rel="noreferrer">فتح صفحة الدفع</a>}
+              <small>ستُفتح المحادثة تلقائياً بعد وصول تأكيد الدفع الموثق من إيصالات واكتمال حصة الطرف الآخر.</small>
+            </div>}
+          </div>}
           <div className="chat-messages">{messages.length ? messages.map(message => <div key={message.id} className={message.sender_id === session.user.id ? "chat-bubble mine" : "chat-bubble"}>
             {message.message_type === "image" && mediaUrls[message.id] ? <a href={mediaUrls[message.id]} target="_blank" rel="noreferrer"><img className="chat-image" src={mediaUrls[message.id]} alt="صورة مرسلة"/></a> :
               message.message_type === "audio" && mediaUrls[message.id] ? <audio className="chat-audio" controls preload="metadata" src={mediaUrls[message.id]}/> :
