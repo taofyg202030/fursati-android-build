@@ -894,7 +894,7 @@ export const professionCategories: ProfessionCategory[] = [
     work_location: ["موقع زراعي", "مصنع", "ورشة", "ميداني", "حسب الاتفاق"]
   };
   const optionalKeys = new Set(["portfolio_url", "work_samples", "license_expiry", "route_experience", "uniform_required"]);
-  const baseFields: ProfessionField[] = technicalFields[item.slug] ?? sharedFields.map(([key, label]) => ({ key, label }));
+  const baseFields: ProfessionField[] = technicalFields[item.slug] ?? sharedFields;
   const fields = baseFields.map(field => {
     const { key, label } = field;
     return {
