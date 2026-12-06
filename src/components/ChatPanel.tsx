@@ -7,6 +7,8 @@ type Conversation = {
   id: string;
   contact_unlock_id: string;
   word_limit: number;
+  words_used: number;
+  renewal_cycle: number;
   is_open: boolean;
   created_at: string;
   contact_unlock: {
@@ -29,6 +31,9 @@ type Message = {
   media_path?: string | null;
   media_mime_type?: string | null;
 };
+type Renewal = { id: string; cycle_no: number; requester_id: string; target_user_id: string; requester_paid: boolean; target_paid: boolean; status: string };
+type RenewalPayment = { id: string; payer_id: string; amount_yer: number; status: string; payment_code: string | null };
+type RenewalCheckout = { payment_code?: string | null; pay_url?: string | null; amount_yer?: number };
 type ConversationParticipantProfile = {
   conversation_id: string;
   user_id: string;
@@ -45,6 +50,9 @@ export default function ChatPanel({ session }: { session: Session | null }) {
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
+  const [renewal, setRenewal] = useState<Renewal | null>(null);
+  const [renewalPayments, setRenewalPayments] = useState<RenewalPayment[]>([]);
+  const [renewalCheckout, setRenewalCheckout] = useState<RenewalCheckout | null>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const audioChunks = useRef<Blob[]>([]);
@@ -59,7 +67,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
       const ids = (memberships ?? []).map(item => item.conversation_id);
       if (!ids.length) { setConversations([]); setSelected(""); return; }
       const { data: rows, error: conversationError } = await supabase
-        .from("conversations").select("id,contact_unlock_id,word_limit,is_open,created_at")
+        .from("conversations").select("id,contact_unlock_id,word_limit,words_used,renewal_cycle,is_open,created_at")
         .in("id", ids).order("created_at", { ascending: false });
       if (conversationError) throw conversationError;
       const unlockIds = (rows ?? []).map(row => row.contact_unlock_id);
@@ -109,8 +117,41 @@ export default function ChatPanel({ session }: { session: Session | null }) {
     setMediaUrls(Object.fromEntries(signed.filter((item): item is readonly [string, string] => !!item)));
   }, [selected]);
 
+  const loadRenewal = useCallback(async () => {
+    if (!supabase || !selected) { setRenewal(null); setRenewalPayments([]); return; }
+    const { data, error: renewalError } = await supabase.from("conversation_renewals")
+      .select("id,cycle_no,requester_id,target_user_id,requester_paid,target_paid,status")
+      .eq("conversation_id", selected).eq("status", "pending").maybeSingle();
+    if (renewalError) { setError(renewalError.message); return; }
+    setRenewal(data as Renewal | null);
+    if (data) {
+      const { data: payments, error: paymentsError } = await supabase.from("conversation_renewal_payments")
+        .select("id,payer_id,amount_yer,status,payment_code").eq("renewal_id", data.id)
+        .order("created_at", { ascending: false });
+      if (paymentsError) { setError(paymentsError.message); return; }
+      setRenewalPayments((payments ?? []) as RenewalPayment[]);
+    } else setRenewalPayments([]);
+  }, [selected]);
+
+  const startRenewal = async (payForBoth: boolean) => {
+    if (!supabase || !selected) return;
+    setBusy(true); setError(""); setRenewalCheckout(null);
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("esaalat-create-renewal-intent", {
+        body: { conversation_id: selected, pay_for_both: payForBoth },
+      });
+      if (invokeError) throw invokeError;
+      if (data?.error) throw new Error(data.error);
+      setRenewalCheckout(data?.payment ?? null);
+      await loadRenewal();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر إنشاء طلب تجديد المحادثة.");
+    } finally { setBusy(false); }
+  };
+
   useEffect(() => { void loadConversations(); }, [loadConversations]);
   useEffect(() => { void loadMessages(); }, [loadMessages]);
+  useEffect(() => { void loadRenewal(); setRenewalCheckout(null); }, [loadRenewal]);
   useEffect(() => () => { if (recorder.current?.state === "recording") recorder.current.stop(); }, []);
 
   const sendText = async () => {
@@ -201,7 +242,9 @@ export default function ChatPanel({ session }: { session: Session | null }) {
   if (!session) return <div className="empty-panel"><MessageCircle size={34}/><h2>المحادثات</h2><p>سجّل الدخول لعرض محادثاتك.</p></div>;
 
   const active = conversations.find(item => item.id === selected);
-  const canSend = !!active?.is_open && !!active.contact_unlock?.requester_paid &&
+  const wordsRemaining = active ? Math.max(0, active.word_limit - active.words_used) : 0;
+  const exhausted = !!active && wordsRemaining <= 0;
+  const canSend = !!active?.is_open && !exhausted && !!active.contact_unlock?.requester_paid &&
     !!active.contact_unlock?.target_paid && !!active.contact_unlock?.requester_approved &&
     !!active.contact_unlock?.target_approved;
 
