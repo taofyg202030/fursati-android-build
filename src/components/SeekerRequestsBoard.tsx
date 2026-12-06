@@ -28,7 +28,7 @@ type Checkout = {
   receipt_status: string;
 };
 
-export default function SeekerRequestsBoard({ session, initialQuery = "" }: { session: Session | null; initialQuery?: string }) {
+export default function SeekerRequestsBoard({ session, initialQuery = "", initialProfessionName = "" }: { session: Session | null; initialQuery?: string; initialProfessionName?: string }) {
   const [rows, setRows] = useState<WorkRequest[]>([]);
   const [drafts, setDrafts] = useState<DraftWorkRequest[]>([]);
   const [role, setRole] = useState("");
@@ -81,6 +81,17 @@ export default function SeekerRequestsBoard({ session, initialQuery = "" }: { se
   }, [session]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    if (!initialProfessionName || role !== "job_seeker") return;
+    const match = professionCategories.find(item => item.nameAr === initialProfessionName);
+    if (!match) return;
+    setProfession(match.slug);
+    setFields({});
+    setShowForm(true);
+    setError("");
+  }, [initialProfessionName, role]);
+
 
   useEffect(() => {
     if (!checkout || checkout.receipt_status === "verified" || checkout.receipt_status === "failed" || !supabase || !session) return;
