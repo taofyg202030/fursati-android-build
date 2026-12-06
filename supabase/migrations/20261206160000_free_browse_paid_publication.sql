@@ -240,8 +240,9 @@ BEGIN
         RAISE EXCEPTION 'Contact unlock payments cannot exceed 400 YER';
       END IF;
     ELSIF NEW.purpose = 'job_publish' THEN
-      IF NEW.amount_yer <> 200 OR NEW.job_id IS NULL OR NEW.contact_unlock_id IS NOT NULL THEN
-        RAISE EXCEPTION 'Job publication payment must be exactly 200 YER and reference one job';
+      IF NEW.amount_yer <> 200 OR NEW.job_id IS NULL OR NEW.contact_unlock_id IS NOT NULL
+         OR NEW.provider <> 'esaalat' OR NOT v_service_role THEN
+        RAISE EXCEPTION 'Job publication payment must be a trusted Esaalat reservation for exactly 200 YER and one job';
       END IF;
       SELECT * INTO v_job FROM public.jobs WHERE id = NEW.job_id FOR UPDATE;
       IF NOT FOUND OR v_job.employer_id <> NEW.payer_id OR v_job.status <> 'draft' THEN
