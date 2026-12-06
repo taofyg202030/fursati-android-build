@@ -57,6 +57,7 @@ function salaryText(job: Job) {
 
 export default function JobsBoard({ session, view, onRequireAuth }: Props) {
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [draftJobs, setDraftJobs] = useState<{ id: string; title: string }[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [applied, setApplied] = useState<string[]>([]);
   const [role, setRole] = useState("");
@@ -100,7 +101,16 @@ export default function JobsBoard({ session, view, onRequireAuth }: Props) {
         setRole(profile?.role ?? "");
         setVerification(employer?.verification_status ?? "not_submitted");
         setApplied((apps ?? []).map(item => item.job_id));
-      } else { setRole(""); setVerification("not_submitted"); setApplied([]); }
+        if (profile?.role === "employer") {
+          const { data: drafts, error: draftsError } = await supabase.from("jobs")
+            .select("id,title").eq("employer_id", session.user.id).eq("status", "draft")
+            .order("created_at", { ascending: false }).limit(20);
+          if (draftsError) throw draftsError;
+          setDraftJobs(drafts ?? []);
+        } else {
+          setDraftJobs([]);
+        }
+      } else { setRole(""); setVerification("not_submitted"); setApplied([]); setDraftJobs([]); }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذر تحميل الوظائف.");
     } finally { setBusy(false); }
@@ -149,10 +159,13 @@ export default function JobsBoard({ session, view, onRequireAuth }: Props) {
     setNotice("لن يُنشر الإعلان قبل تأكيد رسوم النشر البالغة 200 ريال يمني من إيصالات.");
   };
 
-  const retryPublicationCheckout = async () => {
-    if (!pendingJobId) return;
+  const retryPublicationCheckout = async (draftId?: string) => {
+    const targetJobId = draftId ?? pendingJobId;
+    if (!targetJobId) return;
+    setPendingJobId(targetJobId);
+    setCheckout(null);
     setBusy(true); setError(""); setNotice("");
-    try { await startPublicationCheckout(pendingJobId); }
+    try { await startPublicationCheckout(targetJobId); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر استكمال طلب الدفع."); }
     finally { setBusy(false); }
   };
@@ -267,6 +280,14 @@ export default function JobsBoard({ session, view, onRequireAuth }: Props) {
       <button className="primary-button" disabled={busy} onClick={() => void publish()}>{busy ? "جارٍ التجهيز..." : "متابعة ودفع رسوم النشر (200 ريال)"}</button>
     </div>}
 
+    {draftJobs.filter(draft => draft.id !== pendingJobId).length > 0 && <div className="checkout-card">
+      <strong>إعلانات محفوظة كمسودات — لم تُنشر بعد</strong>
+      <p>كل إعلان يحتاج رسوم نشر مستقلة بقيمة 200 ريال يمني.</p>
+      {draftJobs.filter(draft => draft.id !== pendingJobId).map(draft => <div className="job-bottom" key={draft.id}>
+        <span>{draft.title}</span>
+        <button className="text-button" disabled={busy} onClick={() => void retryPublicationCheckout(draft.id)}>استكمال دفع 200 ريال</button>
+      </div>)}
+    </div>}
     {pendingJobId && !checkout && <div className="checkout-card">
       <strong>الإعلان محفوظ كمسودة ولم يُنشر بعد</strong><p>يلزم دفع 200 ريال يمني لتفعيل النشر.</p>
       <button className="primary-button" disabled={busy} onClick={() => void retryPublicationCheckout()}>{busy ? "جارٍ التجهيز..." : "استكمال دفع رسوم النشر 200 ريال"}</button>
