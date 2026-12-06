@@ -35,6 +35,12 @@ type Category = {
 
 type Props = { session: Session | null; view: "home" | "search" };
 
+type PublishCheckout = {
+  id: string; amount_yer: number; purpose: string; receipt_status: string;
+  payment_code: string | null; pay_url: string | null; expires_at: string | null;
+  receipt_number?: string | null;
+};
+
 const emptyForm = {
   title: "", description: "", city: "", district: "",
   employment_type: "دوام كامل", work_shift: "صباحي",
@@ -63,6 +69,9 @@ export default function JobsBoard({ session, view }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [pendingJobId, setPendingJobId] = useState<string | null>(null);
+  const [checkout, setCheckout] = useState<PublishCheckout | null>(null);
+  const [reference, setReference] = useState("");
 
   const load = useCallback(async () => {
     if (!supabase) { setError("الاتصال بقاعدة البيانات غير مهيأ."); return; }
@@ -98,16 +107,76 @@ export default function JobsBoard({ session, view }: Props) {
 
   useEffect(() => { void load(); }, [load]);
 
+  useEffect(() => {
+    if (!checkout || checkout.receipt_status === "verified" || !supabase || !session) return;
+    let active = true;
+    const timer = window.setInterval(async () => {
+      const { data, error: paymentError } = await supabase
+        .from("payment_transactions").select("status,receipt_number")
+        .eq("id", checkout.id).eq("payer_id", session.user.id).maybeSingle();
+      if (!active || paymentError || !data) return;
+      if (data.status === "verified") {
+        setCheckout(current => current ? { ...current, receipt_status: "verified", receipt_number: data.receipt_number } : current);
+        setPendingJobId(null); setShowForm(false); setForm(emptyForm);
+        setNotice(data.receipt_number ? `تم تأكيد رسوم النشر وإصدار الإيصال رقم ${data.receipt_number}. أصبح الإعلان منشوراً.` : "تم تأكيد رسوم النشر وأصبح الإعلان منشوراً.");
+        await load();
+      } else if (data.status === "under_review") {
+        setCheckout(current => current && current.receipt_status === "pending" ? { ...current, receipt_status: "under_review" } : current);
+      } else if (data.status === "failed") {
+        setCheckout(current => current ? { ...current, receipt_status: "failed" } : current);
+        setError("تعذر تأكيد رسوم النشر. راجع سجل الدفع قبل المحاولة مجدداً.");
+      }
+    }, 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [checkout, session, load]);
+
   const filtered = useMemo(() => jobs.filter(job => {
     const haystack = [job.title, job.organization_name, job.city, job.description, job.employment_type, job.category_name, job.category_group].join(" ").toLowerCase();
     return haystack.includes(query.trim().toLowerCase()) && job.city.toLowerCase().includes(cityFilter.trim().toLowerCase());
   }), [jobs, query, cityFilter]);
 
+  const startPublicationCheckout = async (jobId: string) => {
+    if (!supabase) return;
+    const { data, error: invokeError } = await supabase.functions.invoke("esaalat-create-intent", {
+      body: { purpose: "job_publish", job_id: jobId }
+    });
+    if (invokeError) throw invokeError;
+    if (!data?.payment) throw new Error(data?.error || "تم حفظ الإعلان كمسودة، لكن تعذر إنشاء طلب الدفع. يمكنك استكمال الدفع لاحقاً.");
+    setCheckout(data.payment as PublishCheckout);
+    setReference("");
+    setNotice("لن يُنشر الإعلان قبل تأكيد رسوم النشر البالغة 200 ريال يمني من إيصالات.");
+  };
+
+  const retryPublicationCheckout = async () => {
+    if (!pendingJobId) return;
+    setBusy(true); setError(""); setNotice("");
+    try { await startPublicationCheckout(pendingJobId); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر استكمال طلب الدفع."); }
+    finally { setBusy(false); }
+  };
+
+  const submitPublicationReference = async () => {
+    if (!supabase || !checkout) return;
+    if (!reference.trim()) { setError("أدخل مرجع التحويل أولاً."); return; }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("esaalat-submit-reference", {
+        body: { payment_id: checkout.id, reference: reference.trim() }
+      });
+      if (invokeError) throw invokeError;
+      if (!data?.received) throw new Error(data?.error || "تعذر إرسال مرجع التحويل.");
+      setCheckout(current => current ? { ...current, receipt_status: data.status === "verified" ? "verified" : "under_review" } : current);
+      setNotice("تم إرسال المرجع إلى إيصالات. سيبقى الإعلان مسودة حتى يصل تأكيد الدفع الموثق.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر إرسال مرجع التحويل.");
+    } finally { setBusy(false); }
+  };
+
   const publish = async () => {
     if (!supabase || !session) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      if (role !== "employer" || verification !== "verified") throw new Error("نشر الوظائف متاح للمؤسسات الموثقة فقط.");
+      if (role !== "employer" || verification !== "verified") throw new Error("نشر الإعلانات متاح للمؤسسات الموثقة فقط.");
       if (!form.category_id) throw new Error("اختر المهنة أو التصنيف الوظيفي أولاً.");
       if (form.title.trim().length < 4 || form.description.trim().length < 20 || form.city.trim().length < 2) {
         throw new Error("أكمل المسمى والوصف (20 حرفاً على الأقل) والمدينة.");
@@ -117,7 +186,7 @@ export default function JobsBoard({ session, view }: Props) {
       if ((min !== null && (!Number.isFinite(min) || min < 0)) || (max !== null && (!Number.isFinite(max) || max < 0)) || (min !== null && max !== null && min > max)) {
         throw new Error("تحقق من نطاق الراتب.");
       }
-      const { error: insertError } = await supabase.from("jobs").insert({
+      const { data: draft, error: insertError } = await supabase.from("jobs").insert({
         employer_id: session.user.id,
         category_id: form.category_id || null,
         profession_fields: form.profession_fields,
@@ -129,16 +198,15 @@ export default function JobsBoard({ session, view }: Props) {
         work_shift: form.work_shift,
         salary_min: min,
         salary_max: max,
-        requirements: form.requirements.split(/[،,\n]/).map(value => value.trim()).filter(Boolean),
-        status: "published",
-        published_at: new Date().toISOString()
-      });
+        requirements: form.requirements.split(/[،,\\n]/).map(value => value.trim()).filter(Boolean),
+        status: "draft"
+      }).select("id").single();
       if (insertError) throw insertError;
-      setForm(emptyForm); setShowForm(false);
-      setNotice("تم نشر الوظيفة بنجاح.");
-      await load();
+      if (!draft?.id) throw new Error("تم حفظ الإعلان لكن لم نستلم معرف المسودة.");
+      setPendingJobId(draft.id);
+      await startPublicationCheckout(draft.id);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر نشر الوظيفة.");
+      setError(cause instanceof Error ? cause.message : "تعذر إنشاء طلب النشر.");
     } finally { setBusy(false); }
   };
 
@@ -193,7 +261,27 @@ export default function JobsBoard({ session, view }: Props) {
         <label className="auth-field"><span>أعلى راتب (ريال يمني)</span><input type="number" min="0" value={form.salary_max} onChange={e => setForm(s => ({...s, salary_max:e.target.value}))}/></label>
       </div>
       <label className="auth-field"><span>المتطلبات (افصل بينها بفاصلة)</span><textarea rows={3} value={form.requirements} onChange={e => setForm(s => ({...s, requirements:e.target.value}))}/></label>
-      <button className="primary-button" disabled={busy} onClick={() => void publish()}>{busy ? "جارٍ النشر..." : "نشر الوظيفة"}</button>
+      <button className="primary-button" disabled={busy} onClick={() => void publish()}>{busy ? "جارٍ التجهيز..." : "متابعة ودفع رسوم النشر (200 ريال)"}</button>
+    </div>}
+
+    {pendingJobId && !checkout && <div className="checkout-card">
+      <strong>الإعلان محفوظ كمسودة ولم يُنشر بعد</strong><p>يلزم دفع 200 ريال يمني لتفعيل النشر.</p>
+      <button className="primary-button" disabled={busy} onClick={() => void retryPublicationCheckout()}>{busy ? "جارٍ التجهيز..." : "استكمال دفع رسوم النشر 200 ريال"}</button>
+    </div>}
+    {checkout && <div className="checkout-card">
+      <div className="checkout-status"><strong>{checkout.receipt_status === "verified" ? "تم تأكيد الدفع ونشر الإعلان" : checkout.receipt_status === "under_review" ? "مرجع التحويل قيد التحقق" : checkout.receipt_status === "failed" ? "تعذر تأكيد الدفع" : "بانتظار تأكيد رسوم النشر"}</strong></div>
+      <p>رسوم نشر الإعلان: <strong>{checkout.amount_yer} ريال يمني</strong></p>
+      {checkout.payment_code && <p>كود إيصالات: <strong dir="ltr">{checkout.payment_code}</strong></p>}
+      {checkout.pay_url && <p><a className="payment-link" href={checkout.pay_url} target="_blank" rel="noreferrer">فتح صفحة الدفع</a></p>}
+      {checkout.expires_at && <small>ينتهي الطلب: {new Date(checkout.expires_at).toLocaleString("ar-YE")}</small>}
+      {checkout.receipt_status === "pending" && <>
+        <label htmlFor="job-publish-reference">مرجع التحويل من محفظتك</label>
+        <input id="job-publish-reference" value={reference} onChange={event => setReference(event.target.value)} placeholder="أدخل مرجع العملية بعد التحويل" dir="ltr" maxLength={128}/>
+        <button className="primary-button" disabled={busy || !reference.trim()} onClick={() => void submitPublicationReference()}>{busy ? "جارٍ الإرسال..." : "إرسال المرجع للتحقق"}</button>
+        <small>لا يُنشر الإعلان عند إرسال المرجع؛ ينتظر تأكيد إيصالات الموثق.</small>
+      </>}
+      {checkout.receipt_status === "under_review" && <p>تم إرسال المرجع. انتظر إشعار تأكيد الدفع؛ لا تعِد إرسال المرجع.</p>}
+      {checkout.receipt_status === "verified" && checkout.receipt_number && <p>رقم الإيصال: <strong dir="ltr">{checkout.receipt_number}</strong></p>}
     </div>}
 
     {view === "search" && <div className="jobs-filters">
