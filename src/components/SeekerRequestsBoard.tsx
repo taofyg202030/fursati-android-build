@@ -6,7 +6,6 @@ import { professionCategories } from "../data/professions";
 
 type WorkRequest = {
   id: string;
-  user_id: string;
   profession_name: string;
   profession_slug: string | null;
   city: string;
@@ -19,6 +18,7 @@ type WorkRequest = {
   status: "draft" | "published" | "closed";
   published_at: string | null;
 };
+type DraftWorkRequest = { id: string; user_id: string; profession_name: string };
 type Checkout = {
   id: string;
   amount_yer: number;
@@ -30,6 +30,7 @@ type Checkout = {
 
 export default function SeekerRequestsBoard({ session, initialQuery = "" }: { session: Session | null; initialQuery?: string }) {
   const [rows, setRows] = useState<WorkRequest[]>([]);
+  const [drafts, setDrafts] = useState<DraftWorkRequest[]>([]);
   const [role, setRole] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [profession, setProfession] = useState("");
@@ -64,11 +65,18 @@ export default function SeekerRequestsBoard({ session, initialQuery = "" }: { se
         setRole(profile.role ?? "");
       } else setRole("");
       const { data, error: rowsError } = await supabase.from("job_seeker_requests")
-        .select("id,user_id,profession_name,profession_slug,city,experience_years,work_shift,employment_type,skills,bio,profession_fields,status,published_at")
-        .in("status", session ? ["published", "draft"] : ["published"])
+        .select("id,profession_name,profession_slug,city,experience_years,work_shift,employment_type,skills,bio,profession_fields,status,published_at")
+        .eq("status", "published")
         .order("published_at", { ascending: false, nullsFirst: false }).limit(200);
       if (rowsError) throw rowsError;
       setRows((data ?? []) as WorkRequest[]);
+      if (session) {
+        const { data: ownDrafts, error: draftError } = await supabase.from("job_seeker_requests")
+          .select("id,user_id,profession_name").eq("user_id", session.user.id).eq("status", "draft")
+          .order("created_at", { ascending: false });
+        if (draftError) throw draftError;
+        setDrafts((ownDrafts ?? []) as DraftWorkRequest[]);
+      } else setDrafts([]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذر تحميل طلبات الباحثين عن عمل.");
     } finally { setBusy(false); }
@@ -152,23 +160,10 @@ export default function SeekerRequestsBoard({ session, initialQuery = "" }: { se
         .select("verification_status").eq("user_id", session.user.id).maybeSingle();
       if (employerError) throw employerError;
       if (employer?.verification_status !== "verified") throw new Error("يجب توثيق المؤسسة قبل إرسال طلب مقابلة.");
-      const { data: existing, error: lookupError } = await supabase.from("contact_unlocks")
-        .select("id").eq("related_seeker_request_id", row.id)
-        .eq("requester_id", session.user.id).eq("target_user_id", row.user_id).maybeSingle();
-      if (lookupError) throw lookupError;
-      if (existing) {
-        setNotice("سبق إرسال طلب مقابلة لهذا الباحث. افتح قسم الطلبات لمتابعة الدفع والموافقة.");
-        return;
-      }
-      const { data: unlock, error: insertError } = await supabase.from("contact_unlocks").insert({
-        requester_id: session.user.id,
-        target_user_id: row.user_id,
-        related_job_id: null,
-        related_seeker_request_id: row.id,
-        status: "locked"
-      }).select("id").single();
-      if (insertError) throw insertError;
-      const { error: approveError } = await supabase.rpc("approve_contact_unlock", { p_unlock_id: unlock.id });
+      const { data: unlockId, error: requestError } = await supabase.rpc("request_seeker_interview", { p_request_id: row.id });
+      if (requestError) throw requestError;
+      if (!unlockId) throw new Error("لم يتم إنشاء طلب المقابلة.");
+      const { error: approveError } = await supabase.rpc("approve_contact_unlock", { p_unlock_id: unlockId });
       if (approveError) throw approveError;
       setNotice("تم إرسال طلب المقابلة إلى الباحث. انتقل إلى قسم «الطلبات» لإكمال دفع 200 ريال أو دفع 400 ريال عن الطرفين. لن يُفتح التواصل قبل موافقته.");
     } catch (cause) {
@@ -261,7 +256,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "" }: { se
         <button className="primary-button" disabled={busy || !reference.trim()} onClick={() => void submitReference()}>{busy ? "جارٍ الإرسال..." : "إرسال المرجع للتحقق"}</button>
       </>}
     </div>}
-    {session && rows.filter(row => row.user_id === session.user.id && row.status === "draft").map(row => <article className="checkout-card" key={row.id}>
+    {session && drafts.map(row => <article className="checkout-card" key={row.id}>
       <strong>طلب عمل محفوظ كمسودة: {row.profession_name}</strong>
       <p>لم يظهر طلبك في القوائم بعد. يلزم تأكيد رسوم النشر البالغة 200 ريال.</p>
       <button className="primary-button" disabled={busy} onClick={() => void resumeDraftPayment(row.id)}>استكمال دفع 200 ريال ونشر الطلب</button>
@@ -276,7 +271,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "" }: { se
           {Object.entries(row.profession_fields ?? {}).filter(([, value]) => value).map(([key, value]) => <small key={key}>{professionCategories.find(item => item.slug === row.profession_slug)?.fields.find(field => field.key === key)?.label ?? key}: {value}</small>)}
         </div>
         <span className="application-status status-accepted">طلب عمل منشور</span>
-        {session && role === "employer" && row.user_id !== session.user.id && <button className="primary-button" disabled={busy} onClick={() => void requestInterview(row)}><BriefcaseBusiness size={15}/> طلب مقابلة العمل — 200 ريال</button>}
+        {session && role === "employer" && <button className="primary-button" disabled={busy} onClick={() => void requestInterview(row)}><BriefcaseBusiness size={15}/> طلب مقابلة العمل — 200 ريال</button>}
       </article>)}
   </section>;
 }
