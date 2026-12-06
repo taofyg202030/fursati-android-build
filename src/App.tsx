@@ -34,6 +34,7 @@ export default function App() {
   const [role, setRole] = useState<"باحث عن عمل" | "صاحب عمل">("باحث عن عمل");
   const [session, setSession] = useState<Session | null>(null);
   const [authMode, setAuthMode] = useState<"signup" | "login">("signup");
+  const [recoveryMode, setRecoveryMode] = useState(false);
   const [authIdentifier, setAuthIdentifier] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [otp, setOtp] = useState("");
@@ -116,6 +117,25 @@ export default function App() {
     }
   };
 
+  const sendPasswordRecovery = async () => {
+    setAuthError("");
+    setAuthMessage("");
+    if (!supabase) { setAuthError("إعداد الاتصال بقاعدة البيانات غير مكتمل."); return; }
+    const email = authIdentifier.trim();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+      setAuthError("استعادة كلمة المرور متاحة حالياً عبر البريد الإلكتروني. أدخل البريد المرتبط بحسابك.");
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset-password` });
+      if (error) throw error;
+      setAuthMessage("إذا كان البريد مرتبطاً بحساب، فستصلك رسالة لاستعادة كلمة المرور. افحص الوارد والبريد غير المرغوب فيه.");
+    } catch (cause) {
+      setAuthError(toArabicError(cause, "تعذر إرسال رابط استعادة كلمة المرور."));
+    } finally { setAuthBusy(false); }
+  };
+
   const signOut = async () => {
     if (!supabase) return;
     const { error } = await supabase.auth.signOut();
@@ -148,14 +168,15 @@ export default function App() {
       {session ? <><AdminDashboard/><ProfileEditor session={session} onSignOut={signOut}/><PaymentCenter session={session}/></> : <>
         <div className="auth-card">
           <div className="auth-mode"><button className={authMode === "signup" ? "selected" : ""} onClick={() => {setAuthMode("signup");setOtpSent(false);setAuthError("");}}>إنشاء حساب</button><button className={authMode === "login" ? "selected" : ""} onClick={() => {setAuthMode("login");setOtpSent(false);setAuthError("");}}>تسجيل الدخول</button></div>
-          {authMode === "signup" && <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>}
-          {authMode === "signup" && <label className="auth-field"><span>الاسم الظاهر</span><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="اكتب اسمك" autoComplete="name"/></label>}
+          {!recoveryMode && authMode === "signup" && <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>}
+          {!recoveryMode && authMode === "signup" && <label className="auth-field"><span>الاسم الظاهر</span><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="اكتب اسمك" autoComplete="name"/></label>}
           <label className="auth-field"><span>البريد الإلكتروني أو الهاتف</span><input value={authIdentifier} onChange={e => {setAuthIdentifier(e.target.value);setOtpSent(false);}} placeholder="name@example.com أو +9677XXXXXXXX" autoComplete="username" dir="ltr"/></label>
-          {otpSent && <label className="auth-field"><span>رمز التحقق</span><input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, "").slice(0,8))} placeholder="00000000" inputMode="numeric" autoComplete="one-time-code" dir="ltr"/></label>}
+          {!recoveryMode && otpSent && <label className="auth-field"><span>رمز التحقق</span><input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, "").slice(0,8))} placeholder="00000000" inputMode="numeric" autoComplete="one-time-code" dir="ltr"/></label>}
           {authError && <p className="auth-error" role="alert">{authError}</p>}
           {authMessage && <p className="auth-success" role="status">{authMessage}</p>}
-          {!otpSent ? <button className="primary-button auth-submit" disabled={authBusy} onClick={sendOtp}>{authBusy ? "جارٍ الإرسال..." : authMode === "signup" ? "إنشاء الحساب وإرسال الرمز" : "إرسال رمز تسجيل الدخول"}</button> : <div className="auth-actions"><button className="primary-button" disabled={authBusy} onClick={verifyOtp}>{authBusy ? "جارٍ التحقق..." : "تأكيد الرمز"}</button><button className="text-button" disabled={authBusy} onClick={sendOtp}>إعادة إرسال الرمز</button></div>}
-          <p className="auth-footnote">لا تُطلب رسوم التسجيل أثناء التحقق. أي رسوم تُعالج لاحقاً عبر مسار دفع مستقل وآمن.</p>
+          {recoveryMode ? <><button className="primary-button auth-submit" disabled={authBusy} onClick={sendPasswordRecovery}>{authBusy ? "جارٍ الإرسال..." : "إرسال رابط الاستعادة"}</button><button className="text-button" onClick={() => { setRecoveryMode(false); setAuthError(""); setAuthMessage(""); }}>العودة إلى تسجيل الدخول</button></> : !otpSent ? <button className="primary-button auth-submit" disabled={authBusy} onClick={sendOtp}>{authBusy ? "جارٍ الإرسال..." : authMode === "signup" ? "إنشاء الحساب وإرسال الرمز" : "إرسال رمز تسجيل الدخول"}</button> : <div className="auth-actions"><button className="primary-button" disabled={authBusy} onClick={verifyOtp}>{authBusy ? "جارٍ التحقق..." : "تأكيد الرمز"}</button><button className="text-button" disabled={authBusy} onClick={sendOtp}>إعادة إرسال الرمز</button></div>}
+          {!recoveryMode && authMode === "login" && <button className="text-button" onClick={() => { setRecoveryMode(true); setOtpSent(false); setAuthError(""); setAuthMessage(""); }}>نسيت كلمة المرور؟</button>}
+          {!recoveryMode && <p className="auth-footnote">لا تُطلب رسوم التسجيل أثناء التحقق. أي رسوم تُعالج لاحقاً عبر مسار دفع مستقل وآمن.</p>}
         </div>
       </>}
       <div className="settings-list"><div><Bell size={18}/> إعدادات الإشعارات <span>قريباً</span></div></div></>}
