@@ -10,6 +10,7 @@ import NotificationsPanel from "./components/NotificationsPanel";
 import PaymentCenter from "./components/PaymentCenter";
 import OccupationCategories from "./components/OccupationCategories";
 import PlatformOverview from "./components/PlatformOverview";
+import SeekerRequestsBoard from "./components/SeekerRequestsBoard";
 import { Bell, BriefcaseBusiness, ChevronLeft, CircleUserRound, ClipboardList, Home, Search, Sparkles, MessageCircle } from "lucide-react";
 import "./style.css";
 
@@ -129,9 +130,10 @@ export default function App() {
         <section className="stats"><div><strong>فرص جديدة</strong><span>تُضاف باستمرار</span></div><div><strong>بحث أسهل</strong><span>حسب مهنتك وموقعك</span></div><div><strong>تواصل موثوق</strong><span>بخطوات واضحة</span></div></section>
         <OccupationCategories onExplore={term => { if (term === "مهنة أخرى") { setTab("account"); } else { setSearchTerm(term); setTab("search"); } }}/>
         <JobsBoard session={session} view="home" onRequireAuth={() => setTab("account")}/>
+        <SeekerRequestsBoard session={session}/>
         <PlatformOverview/>
       </>}
-      {tab === "search" && <JobsBoard session={session} view="search" initialQuery={searchTerm} onRequireAuth={() => setTab("account")}/>}
+      {tab === "search" && <><JobsBoard session={session} view="search" initialQuery={searchTerm} onRequireAuth={() => setTab("account")}/><SeekerRequestsBoard session={session} initialQuery={searchTerm}/></>}
       {tab === "requests" && <ApplicationsPanel session={session}/>}
       {tab === "messages" && <ChatPanel session={session}/>}
       {tab === "alerts" && <NotificationsPanel session={session}/>}
