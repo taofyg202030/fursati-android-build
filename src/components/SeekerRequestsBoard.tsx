@@ -18,7 +18,7 @@ type WorkRequest = {
   status: "draft" | "published" | "closed";
   published_at: string | null;
 };
-type DraftWorkRequest = { id: string; user_id: string; profession_name: string };
+type DraftWorkRequest = { id: string; profession_name: string; created_at: string };
 type Checkout = {
   id: string;
   amount_yer: number;
@@ -71,9 +71,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "" }: { se
       if (rowsError) throw rowsError;
       setRows((data ?? []) as WorkRequest[]);
       if (session) {
-        const { data: ownDrafts, error: draftError } = await supabase.from("job_seeker_requests")
-          .select("id,user_id,profession_name").eq("user_id", session.user.id).eq("status", "draft")
-          .order("created_at", { ascending: false });
+        const { data: ownDrafts, error: draftError } = await supabase.rpc("get_my_seeker_request_drafts");
         if (draftError) throw draftError;
         setDrafts((ownDrafts ?? []) as DraftWorkRequest[]);
       } else setDrafts([]);
