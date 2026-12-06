@@ -18,8 +18,10 @@ export default function FeaturedJobsTicker({ onSelect }: { onSelect: (title: str
       if (active && !error) setItems((data ?? []) as PromotedJob[]);
     };
     void load();
-    const timer = window.setInterval(() => { void load(); }, 30000);
-    return () => { active = false; window.clearInterval(timer); };
+    const refresh = () => { void load(); };
+    window.addEventListener("fursati-promoted-job-updated", refresh);
+    const timer = window.setInterval(refresh, 30000);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener("fursati-promoted-job-updated", refresh); };
   }, []);
   if (!items.length) return null;
   return <section className="featured-ticker" aria-label="الوظائف المروّجة">
