@@ -64,10 +64,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         if (profileError) throw profileError;
         setRole(profile.role ?? "");
       } else setRole("");
-      const { data, error: rowsError } = await supabase.from("job_seeker_requests")
-        .select("id,profession_name,profession_slug,city,experience_years,work_shift,employment_type,skills,bio,profession_fields,status,published_at")
-        .eq("status", "published")
-        .order("published_at", { ascending: false, nullsFirst: false }).limit(200);
+      const { data, error: rowsError } = await supabase.rpc("get_public_seeker_requests");
       if (rowsError) throw rowsError;
       setRows((data ?? []) as WorkRequest[]);
       if (session) {
@@ -174,7 +171,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       if (!unlockId) throw new Error("لم يتم إنشاء طلب المقابلة.");
       const { error: approveError } = await supabase.rpc("approve_contact_unlock", { p_unlock_id: unlockId });
       if (approveError) throw approveError;
-      setNotice("تم إرسال طلب المقابلة إلى الباحث. انتقل إلى قسم «الطلبات» لإكمال دفع 200 ريال أو دفع 400 ريال عن الطرفين. لن يُفتح التواصل قبل موافقته.");
+      setNotice("تم إرسال طلب عرض البيانات إلى الباحث. يلزم دفع 200 ريال لحصتك أو 400 ريال عن الطرفين، ولن يظهر رقم الهاتف أو تُفتح المحادثة إلا بعد موافقته وتأكيد الدفع.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذر إرسال طلب المقابلة.");
     } finally { setBusy(false); }
@@ -275,12 +272,10 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       filtered.map(row => <article className="application-card" key={row.id}>
         <div><strong>{row.profession_name}</strong><span>{row.city} · {row.experience_years == null ? "الخبرة غير محددة" : row.experience_years + " سنة خبرة"}</span>
           <small>{[...(row.work_shift ?? []), ...(row.employment_type ?? [])].join(" · ")}</small>
-          {row.skills?.length > 0 && <small>المهارات: {row.skills.join("، ")}</small>}
-          {row.bio && <p>{row.bio}</p>}
-          {Object.entries(row.profession_fields ?? {}).filter(([, value]) => value).map(([key, value]) => <small key={key}>{professionCategories.find(item => item.slug === row.profession_slug)?.fields.find(field => field.key === key)?.label ?? key}: {value}</small>)}
+          <small>البيانات التفصيلية ووسائل التواصل لا تظهر إلا بعد موافقة الطرفين وسداد رسوم فتح البيانات.</small>
         </div>
         <span className="application-status status-accepted">طلب عمل منشور</span>
-        {session && role === "employer" && <button className="primary-button" disabled={busy} onClick={() => void requestInterview(row)}><BriefcaseBusiness size={15}/> طلب مقابلة العمل — 200 ريال</button>}
+        {session && role === "employer" && <button className="primary-button" disabled={busy} onClick={() => void requestInterview(row)}><BriefcaseBusiness size={15}/> عرض بيانات الباحث وطلب التواصل — 200 ريال</button>}
       </article>)}
   </section>;
 }
