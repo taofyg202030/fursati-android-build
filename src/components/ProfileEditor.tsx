@@ -8,6 +8,7 @@ import { professionCategories } from "../data/professions";
 type Role = "job_seeker" | "employer";
 type SeekerProfile = {
   profession: string;
+  other_profession: string;
   age: string;
   experience_years: string;
   previous_work: string;
@@ -26,7 +27,7 @@ type EmployerProfile = {
 };
 
 const emptySeeker: SeekerProfile = {
-  profession: "", age: "", experience_years: "", previous_work: "",
+  profession: "", other_profession: "", age: "", experience_years: "", previous_work: "",
   work_shift: [], employment_type: [], skills: "", bio: "", hide_name: false, profession_fields: {}
 };
 const emptyEmployer: EmployerProfile = {
@@ -87,6 +88,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
           if (profileError) throw profileError;
           if (active && data) setSeeker({
             profession: data.profession ?? "",
+            other_profession: professionCategories.some(item => item.nameAr === data.profession) || !data.profession ? "" : data.profession,
             age: data.age == null ? "" : String(data.age),
             experience_years: data.experience_years == null ? "" : String(data.experience_years),
             previous_work: data.previous_work ?? "",
@@ -160,7 +162,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
         if (experience !== null && (!Number.isFinite(experience) || experience < 0 || experience > 80)) throw new Error("سنوات الخبرة يجب أن تكون بين 0 و80.");
         const { error: seekerError } = await supabase.from("job_seeker_profiles").upsert({
           user_id: user.id,
-          profession: seeker.profession.trim() || null,
+          profession: (seeker.profession === "__other__" ? seeker.other_profession : seeker.profession).trim() || null,
           profession_fields: seeker.profession_fields,
           age,
           experience_years: experience,
@@ -178,7 +180,8 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
         if (verifySeekerError) throw verifySeekerError;
         if (!savedSeeker) throw new Error("تعذر التأكد من تثبيت بيانات الباحث عن عمل.");
         setSeeker({
-          profession: savedSeeker.profession ?? "",
+          profession: professionCategories.some(item => item.nameAr === savedSeeker.profession) ? savedSeeker.profession : "__other__",
+          other_profession: professionCategories.some(item => item.nameAr === savedSeeker.profession) || !savedSeeker.profession ? "" : savedSeeker.profession,
           age: savedSeeker.age == null ? "" : String(savedSeeker.age),
           experience_years: savedSeeker.experience_years == null ? "" : String(savedSeeker.experience_years),
           previous_work: savedSeeker.previous_work ?? "",
@@ -242,7 +245,8 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
     {role === "job_seeker" ? <>
       <div className="profile-form-section">
         <h4>المعلومات المهنية</h4>
-        <label className="auth-field"><span>المهنة أو التخصص</span><select value={seeker.profession} onChange={e => setSeeker(s => ({...s, profession: e.target.value, profession_fields: {}}))}><option value="">اختر مهنتك من التصنيفات</option>{Array.from(new Set(professionCategories.map(item => item.groupAr))).map(group => <optgroup key={group} label={group}>{professionCategories.filter(item => item.groupAr === group).map(item => <option key={item.slug} value={item.nameAr}>{item.nameAr}</option>)}</optgroup>)}</select></label>
+        <label className="auth-field"><span>المهنة أو التخصص</span><select value={seeker.profession} onChange={e => setSeeker(s => ({...s, profession: e.target.value, other_profession: "", profession_fields: {}}))}><option value="">اختر مهنتك من التصنيفات</option>{Array.from(new Set(professionCategories.map(item => item.groupAr))).map(group => <optgroup key={group} label={group}>{professionCategories.filter(item => item.groupAr === group).map(item => <option key={item.slug} value={item.nameAr}>{item.nameAr}</option>)}</optgroup>)}<option value="__other__">مهنة أخرى — غير موجودة في القائمة</option></select></label>
+        {seeker.profession === "__other__" && <label className="auth-field"><span>اكتب اسم مهنتك</span><input value={seeker.other_profession} maxLength={120} onChange={e => setSeeker(s => ({...s, other_profession: e.target.value}))} placeholder="اكتب المهنة التي تبحث عنها" /></label>}
         {professionCategories.find(item => item.nameAr === seeker.profession)?.fields.filter(field => field.key !== "experience_years").map(field => <label className="auth-field" key={field.key}><span>{field.label}</span><input value={seeker.profession_fields[field.key] ?? ""} onChange={e => setSeeker(s => ({...s, profession_fields: {...s.profession_fields, [field.key]: e.target.value}}))} placeholder={field.label}/></label>)}
         <div className="profile-two-columns">
           <label className="auth-field"><span>العمر</span><input type="number" min="15" max="100" value={seeker.age} onChange={e => setSeeker(s => ({...s, age: e.target.value}))}/></label>
