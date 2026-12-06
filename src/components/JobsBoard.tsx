@@ -360,7 +360,8 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       if (!session) { onRequireAuth?.(); setError("سجّل الدخول بحساب مؤسسة للمتابعة في نشر طلب الموظفين."); return; }
       if (role !== "employer") { setError("نشر طلب موظفين متاح لحسابات المؤسسات فقط. حسابك الحالي باحث عن عمل."); return; }
       if (verification !== "verified") { setError("يلزم توثيق حساب المؤسسة واعتماده قبل نشر طلب موظفين."); return; }
-      setShowForm(v => !v);
+      if (showForm) { setShowForm(false); setEditingJobId(null); setForm(emptyForm); }
+      else { setEditingJobId(null); setForm(emptyForm); setShowForm(true); }
     }}><PlusCircle size={17}/> {showForm ? "إغلاق نموذج طلب الموظفين" : "نشر طلب موظفين"}</button>
 
     {showForm && <div className="job-publish-form">
