@@ -267,7 +267,7 @@ export default function JobsBoard({ session, view, initialQuery = "", selectedPr
       <button className="text-button" onClick={() => void load()} disabled={busy}><RefreshCw size={15}/> تحديث</button>
     </div>
 
-    {role === "employer" && (verification === "verified" ?
+    {role !== "employer" && <p className="profile-hint">يمكنك تصفح جميع منشورات الشركات ومتابعة طلبات الموظفين مجاناً. زر «نشر طلب موظفين» مخصص لحسابات المؤسسات الموثقة فقط.</p>}\n\n    {role === "employer" && (verification === "verified" ?
       <button className="primary-button jobs-create-button" onClick={() => { setShowForm(v => !v); setError(""); }}><PlusCircle size={17}/> {showForm ? "إغلاق نموذج طلب الموظفين" : "نشر طلب موظفين"}</button> :
       <p className="profile-hint jobs-verification-hint">حساب المؤسسة غير موثق بعد. يمكنك تصفح ومتابعة منشورات الشركات، وبعد اعتماد التوثيق ستتمكن من نشر طلب موظفين برسوم 200 ريال.</p>)}
 
