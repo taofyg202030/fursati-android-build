@@ -108,8 +108,11 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
     if(!supabase||!session)return;
     setBusy(true);setError("");setNotice("");
     try{
+      const targetUserId=role==="employer"?row.applicant_id:row.employer_id;
       const {data:existing,error:lookupError}=await supabase.from("contact_unlocks").select("id")
-        .eq("requester_id",session.user.id).eq("target_user_id",role==="employer"?row.applicant_id:row.employer_id).eq("related_job_id",row.job_id).maybeSingle();
+        .eq("related_job_id",row.job_id)
+        .or(`and(requester_id.eq.${session.user.id},target_user_id.eq.${targetUserId}),and(requester_id.eq.${targetUserId},target_user_id.eq.${session.user.id})`)
+        .maybeSingle();
       if(lookupError)throw lookupError;
       if(!existing){
         const {error:createError}=await supabase.from("contact_unlocks").insert({
