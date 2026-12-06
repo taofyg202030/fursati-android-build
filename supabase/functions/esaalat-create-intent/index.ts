@@ -34,20 +34,21 @@ Deno.serve(async (req) => {
   const { data: { user }, error: authError } = await userClient.auth.getUser();
   if (authError || !user) return json({ error: "Invalid session." }, 401);
 
-  let body: { purpose?: string; contact_unlock_id?: string; provider?: string; pay_for_both?: boolean };
+  let body: { purpose?: string; contact_unlock_id?: string; job_id?: string; pay_for_both?: boolean };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
 
   const purpose = body.purpose;
-  if (purpose !== "registration" && purpose !== "contact_unlock") {
+  if (purpose !== "contact_unlock" && purpose !== "job_publish") {
     return json({ error: "Unsupported payment purpose." }, 400);
   }
-  const amount = purpose === "registration" ? 200 : (body.pay_for_both === true ? 400 : 200);
+  const amount = purpose === "job_publish" ? 200 : (body.pay_for_both === true ? 400 : 200);
   let contactUnlockId: string | null = null;
+  let jobId: string | null = null;
   let reservedPayment: { id: string; orderId: string; amount: number } | null = null;
 
   const { data: profile, error: profileError } = await admin.from("profiles")
-    .select("registration_paid").eq("id", user.id).maybeSingle();
-  if (profileError) return json({ error: "Could not verify registration status." }, 500);
+    .select("role").eq("id", user.id).maybeSingle();
+  if (profileError) return json({ error: "Could not verify account status." }, 500);
   if (!profile) return json({ error: "Account profile was not found." }, 404);
 
   const tokenResponse = await fetch("https://api.esaalat.com/api/v1/merchant/token", {
@@ -98,45 +99,51 @@ Deno.serve(async (req) => {
   const isTerminalIntent = (status: string) =>
     ["EXPIRED", "CANCELLED", "WRONG_AMOUNT"].includes(status);
 
-  if (purpose === "registration") {
-    if (profile.registration_paid === true) {
-      return json({ error: "Registration has already been paid or the account is grandfathered." }, 409);
+  if (purpose === "job_publish") {
+    jobId = body.job_id ?? null;
+    if (!jobId) return json({ error: "job_id is required for publication payment." }, 400);
+    if (profile.role !== "employer") return json({ error: "Only employer accounts may publish job listings." }, 403);
+
+    const { data: job, error: jobError } = await admin.from("jobs")
+      .select("id,employer_id,status").eq("id", jobId).maybeSingle();
+    if (jobError || !job) return json({ error: "Draft job listing was not found." }, 404);
+    if (job.employer_id !== user.id) return json({ error: "You do not own this job listing." }, 403);
+    if (job.status === "published") return json({ error: "This job listing is already published." }, 409);
+    if (job.status !== "draft") return json({ error: "Only a saved draft can be published." }, 409);
+
+    const { data: employer, error: employerError } = await admin.from("employer_profiles")
+      .select("verification_status").eq("user_id", user.id).maybeSingle();
+    if (employerError || employer?.verification_status !== "verified") {
+      return json({ error: "Employer verification is required before publication." }, 403);
     }
 
     const { data: existing, error: existingError } = await admin.from("payment_transactions")
-      .select("id,status,provider,esaalat_intent_id,esaalat_order_id,amount_yer").eq("payer_id", user.id).eq("purpose", "registration")
+      .select("id,status,provider,esaalat_intent_id,esaalat_order_id,amount_yer")
+      .eq("payer_id", user.id).eq("purpose", "job_publish").eq("job_id", jobId)
       .in("status", ["pending", "under_review", "verified"]).limit(1).maybeSingle();
-    if (existingError) return json({ error: "Could not check existing registration payments." }, 500);
-    if (existing?.status === "verified") return json({ error: "Registration has already been paid." }, 409);
+    if (existingError) return json({ error: "Could not check existing publication payments." }, 500);
+    if (existing?.status === "verified") return json({ error: "Publication fee has already been paid." }, 409);
     if (existing) {
-      if (existing.provider === "esaalat" && existing.esaalat_intent_id) {
+      if (existing.provider !== "esaalat") return json({ error: "An active publication payment needs review." }, 409);
+      if (existing.esaalat_intent_id) {
         let existingIntent: Record<string, unknown>;
         try { existingIntent = await readIntent(existing.esaalat_intent_id); }
         catch { return json({ error: "Could not verify the previous payment status with Esaalat. No new request was created." }, 502); }
         const providerStatus = String(existingIntent.status ?? "").toUpperCase();
         if (isTerminalIntent(providerStatus)) {
           try { await expireLocalPayment(existing.id, providerStatus); }
-          catch { return json({ error: "The previous expired payment could not be closed locally." }, 500); }
+          catch { return json({ error: "The previous expired publication payment could not be closed locally." }, 500); }
         } else {
-          return resumeCheckout(existing, "registration", existingIntent);
+          return resumeCheckout(existing, "job_publish", existingIntent);
         }
-      } else if (existing.provider === "esaalat" && existing.esaalat_order_id) {
-        if (Number(existing.amount_yer) !== amount) {
-          return json({ error: "An existing registration attempt has a different amount and needs review." }, 409);
-        }
-        reservedPayment = {
-          id: existing.id,
-          orderId: existing.esaalat_order_id,
-          amount: Number(existing.amount_yer),
-        };
+      } else if (existing.esaalat_order_id) {
+        if (Number(existing.amount_yer) !== amount) return json({ error: "Existing publication payment amount mismatch." }, 409);
+        reservedPayment = { id: existing.id, orderId: existing.esaalat_order_id, amount: Number(existing.amount_yer) };
       } else {
-        return json({ error: "There is already an active registration payment.", payment_id: existing.id }, 409);
+        return json({ error: "An active publication payment is missing its Esaalat identifiers." }, 409);
       }
     }
   } else {
-    if (profile.registration_paid !== true) {
-      return json({ error: "Complete registration payment before opening contact requests." }, 403);
-    }
     contactUnlockId = body.contact_unlock_id ?? null;
     if (!contactUnlockId) return json({ error: "contact_unlock_id is required." }, 400);
     const { data: unlock, error } = await admin.from("contact_unlocks").select("*")
@@ -222,6 +229,7 @@ Deno.serve(async (req) => {
         esaalat_wallet_id: walletId,
         esaalat_provider: null,
         contact_unlock_id: contactUnlockId,
+        job_id: jobId,
         status: "pending",
       })
       .select("id")
@@ -234,6 +242,8 @@ Deno.serve(async (req) => {
         .in("status", ["pending", "under_review"]);
       if (purpose === "contact_unlock") {
         existingQuery = existingQuery.eq("contact_unlock_id", contactUnlockId);
+      } else if (purpose === "job_publish") {
+        existingQuery = existingQuery.eq("job_id", jobId);
       }
       const { data: concurrent, error: concurrentError } = await existingQuery
         .order("created_at", { ascending: false }).limit(1).maybeSingle();
@@ -268,7 +278,7 @@ Deno.serve(async (req) => {
       amount: String(amount),
       currency: "YER",
       external_order_id: paymentId,
-      notes: purpose === "registration" ? "رسوم تسجيل حساب فرصتي للعمل" : "رسوم فتح التواصل - حصة طرف واحد",
+      notes: purpose === "job_publish" ? "رسوم نشر إعلان في منصة فرصتي للعمل" : "رسوم فتح التواصل - حصة طرف واحد",
     }),
   });
   let intent: Record<string, unknown>;
