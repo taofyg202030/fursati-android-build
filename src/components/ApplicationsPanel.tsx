@@ -33,6 +33,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
 
   const load=useCallback(async()=>{
     if(!supabase||!session){setRows([]);setUnlocks([]);setContactDetails({});return;}
+    const client = supabase;
     setBusy(true);setError("");
     try{
       const {data:profile,error:profileError}=await supabase.from("profiles").select("role").eq("id",session.user.id).single();
@@ -79,7 +80,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
       }
       setUnlocks((unlockRows??[]).map(u=>({...u,job_title:(u.related_job_id?titles.get(u.related_job_id):undefined)??(u.related_seeker_request_id?titles.get(u.related_seeker_request_id):undefined)??"طلب عمل"})));
       const detailRows = await Promise.all((unlockRows ?? []).filter(u => u.status === "available").map(async u => {
-        const { data, error } = await supabase.rpc("get_unlocked_contact_details", { p_unlock_id: u.id });
+        const { data, error } = await client.rpc("get_unlocked_contact_details", { p_unlock_id: u.id });
         return !error && data ? [u.id, data as ContactDetails] as const : null;
       }));
       setContactDetails(Object.fromEntries(detailRows.filter((item): item is readonly [string, ContactDetails] => item !== null)));
