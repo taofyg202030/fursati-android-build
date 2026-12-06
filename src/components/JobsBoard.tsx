@@ -234,7 +234,6 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
 
   const editJob = (job: Job) => {
     if (!session || job.employer_id !== session.user.id) return;
-    const category = categories.find(item => item.id === job.category_id);
     setForm({ title: job.title, description: job.description, city: job.city, district: job.district ?? "", employment_type: job.employment_type, work_shift: job.work_shift ?? "صباحي", salary_min: job.salary_min == null ? "" : String(job.salary_min), salary_max: job.salary_max == null ? "" : String(job.salary_max), requirements: (job.requirements ?? []).join("، "), category_id: job.category_id ?? "", profession_fields: job.profession_fields ?? {} });
     setEditingJobId(job.id); setShowForm(true); setSelected(null); setError("");
   };
