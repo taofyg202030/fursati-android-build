@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { BriefcaseBusiness, RefreshCw, Search, ShieldCheck, WalletCards } from "lucide-react";
+import { BriefcaseBusiness, RefreshCw, Search, ShieldCheck } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { professionCategories } from "../data/professions";
 
@@ -220,7 +220,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "" }: { se
           <small>{[...(row.work_shift ?? []), ...(row.employment_type ?? [])].join(" · ")}</small>
           {row.skills?.length > 0 && <small>المهارات: {row.skills.join("، ")}</small>}
           {row.bio && <p>{row.bio}</p>}
-          {Object.entries(row.profession_fields ?? {}).filter(([, value]) => value).map(([key, value]) => <small key={key}>{key}: {value}</small>)}
+          {Object.entries(row.profession_fields ?? {}).filter(([, value]) => value).map(([key, value]) => <small key={key}>{professionCategories.find(item => item.slug === row.profession_slug)?.fields.find(field => field.key === key)?.label ?? key}: {value}</small>)}
         </div>
         <span className="application-status status-accepted">طلب عمل منشور</span>
       </article>)}
