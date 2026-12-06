@@ -176,7 +176,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
     {busy&&rows.length===0?<div className="empty-state">جارٍ تحميل الطلبات...</div>:rows.length===0?<div className="empty-state">لا توجد طلبات حالياً.</div>:rows.map(row=><article className="application-card" key={row.id}>
       <div><strong>{row.job_title}</strong><span>{row.city} · {row.employment_type}</span><small>{new Date(row.created_at).toLocaleDateString("ar-YE")}</small></div>
       <span className={"application-status status-"+row.status}>{statusLabels[row.status]??row.status}</span>
-      {role==="employer"&&row.status!=="accepted"&&row.status!=="rejected"&&<div className="application-actions">
+      {role==="employer"&&row.status!=="accepted"&&row.status!=="rejected"&&row.status!=="withdrawn"&&<div className="application-actions">
         {row.status==="submitted"&&<button className="text-button" disabled={busy} onClick={()=>void updateStatus(row.id,"reviewing")}>بدء المراجعة</button>}
         {(row.status==="submitted"||row.status==="reviewing")&&<button className="text-button" disabled={busy} onClick={()=>void updateStatus(row.id,"shortlisted")}>ترشيح</button>}
         <button className="text-button" disabled={busy} onClick={()=>void updateStatus(row.id,"accepted")}><CheckCircle2 size={15}/> قبول مبدئي</button>
