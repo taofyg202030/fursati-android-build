@@ -602,3 +602,59 @@ CREATE TRIGGER enforce_contact_payment_reserved_total_before_write
   BEFORE INSERT OR UPDATE OF status, amount_yer, contact_unlock_id, purpose
   ON public.payment_transactions
   FOR EACH ROW EXECUTE FUNCTION public.enforce_contact_payment_reserved_total();
+
+
+-- An applicant cannot mark their own application as accepted. Only the owner
+-- of the related job can review, shortlist, accept or reject; applicants may
+-- withdraw only while the application is still active.
+CREATE OR REPLACE FUNCTION public.guard_application_update()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_is_job_owner boolean;
+BEGIN
+  IF COALESCE(auth.role(), '') = 'service_role' OR public.is_admin() THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.id IS DISTINCT FROM OLD.id
+     OR NEW.job_id IS DISTINCT FROM OLD.job_id
+     OR NEW.applicant_id IS DISTINCT FROM OLD.applicant_id
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+    RAISE EXCEPTION 'Application identity fields cannot be changed';
+  END IF;
+
+  IF OLD.applicant_id = auth.uid() THEN
+    IF NEW.cover_message IS DISTINCT FROM OLD.cover_message
+       OR NEW.status <> 'withdrawn'
+       OR OLD.status NOT IN ('submitted', 'reviewing') THEN
+      RAISE EXCEPTION 'Applicants may only withdraw an active application';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1 FROM public.jobs j
+    WHERE j.id = OLD.job_id AND j.employer_id = auth.uid()
+  ) INTO v_is_job_owner;
+
+  IF v_is_job_owner THEN
+    IF NEW.cover_message IS DISTINCT FROM OLD.cover_message
+       OR OLD.status NOT IN ('submitted', 'reviewing', 'shortlisted')
+       OR NEW.status NOT IN ('reviewing', 'shortlisted', 'accepted', 'rejected') THEN
+      RAISE EXCEPTION 'Invalid employer application status transition';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  RAISE EXCEPTION 'Not authorized to update this application';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS guard_application_update_before_update ON public.applications;
+CREATE TRIGGER guard_application_update_before_update
+  BEFORE UPDATE ON public.applications
+  FOR EACH ROW EXECUTE FUNCTION public.guard_application_update();
