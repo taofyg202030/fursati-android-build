@@ -245,3 +245,16 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .occupation-other{width:100%;min-height:100px;margin-top:5px}
 .seeker-requests-board{margin-top:22px}
 .seeker-requests-board .application-card p{margin:7px 0 0;color:#52675c;font-size:13px;line-height:1.7}
+
+
+/* Category-first profession navigation and selected profession workspace */
+.occupation-category-button{width:100%;display:flex;align-items:center;gap:12px;padding:13px;border:1px solid #e2ebe4;border-radius:15px;background:#fff;text-align:right;color:#244c3b;box-shadow:0 4px 14px #143b2905}
+.occupation-category-button.expanded{border-color:#8ab49b;background:#f5faf6;border-radius:15px 15px 10px 10px}
+.occupation-category-copy{display:grid;gap:4px;flex:1;min-width:0}
+.occupation-category-copy strong{font-size:14px}
+.occupation-category-copy small{font-size:10px;color:#819087}
+.occupation-group .occupation-grid{padding:10px 0 2px}
+.profession-workspace{display:grid;gap:8px}
+.profession-workspace-heading{padding:15px;margin:0 0 8px;border:1px solid #dfeae2;border-radius:16px;background:#f5faf6}
+.profession-workspace-heading h2{margin:5px 0;color:#244c3b;font-size:20px}
+.profession-workspace-heading p{margin:4px 0 8px;color:#738278;font-size:12px;line-height:1.7}
