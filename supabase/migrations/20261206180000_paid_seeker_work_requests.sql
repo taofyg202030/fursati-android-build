@@ -338,3 +338,4 @@ COMMENT ON TABLE public.job_seeker_requests IS
 
 GRANT SELECT ON public.job_seeker_requests TO anon, authenticated;
 GRANT INSERT, UPDATE ON public.job_seeker_requests TO authenticated;
+GRANT ALL ON public.job_seeker_requests TO service_role;
