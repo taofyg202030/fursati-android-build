@@ -1,4 +1,4 @@
-export type ProfessionField = { key: string; label: string };
+export type ProfessionField = { key: string; label: string; options?: string[]; inputType?: string; required?: boolean; placeholder?: string };
 export type ProfessionCategory = { slug: string; nameAr: string; groupAr: string; fields: ProfessionField[] };
 
 const fieldSets: Record<string, [string, string][]> = {
@@ -881,7 +881,28 @@ export const professionCategories: ProfessionCategory[] = [
     "technology-11": [{ key: "content_types", label: "أنواع المحتوى" }, { key: "writing_languages", label: "لغات الكتابة" }, { key: "seo_skills", label: "تحسين محركات البحث" }, { key: "portfolio_url", label: "رابط نماذج الكتابة" }],
     "technology-12": [{ key: "marketing_channels", label: "قنوات التسويق" }, { key: "marketing_tools", label: "أدوات التسويق والتحليل" }, { key: "campaign_types", label: "أنواع الحملات" }, { key: "portfolio_url", label: "رابط نماذج الحملات" }]
   };
-  return { ...item, fields: technicalFields[item.slug] ?? sharedFields };
+  const choices: Record<string, string[]> = {
+    specialty: ["عام", "أطفال", "نساء وولادة", "باطنية", "جراحة", "أسنان", "عيون", "قلب", "جلدية", "طوارئ", "أخرى"],
+    qualification: ["ثانوية عامة", "دبلوم", "بكالوريوس", "ماجستير", "دكتوراه", "زمالة", "شهادة مهنية"],
+    shift: ["صباحي", "مسائي", "ليلي", "مناوبات", "مرن"],
+    engineering_discipline: ["مدني", "معماري", "كهرباء", "ميكانيكا", "اتصالات", "شبكات", "مساحة", "طرق", "سلامة", "زراعي"],
+    education_level: ["روضة", "ابتدائي", "إعدادي", "ثانوي", "جامعي", "تدريب مهني"],
+    vehicle_type: ["سيارة", "أجرة", "حافلة", "شاحنة", "مقطورة", "دراجة نارية", "لودر", "معدات ثقيلة"],
+    license_type: ["خصوصي", "عمومي", "نقل ثقيل", "دراجة نارية", "معدات ثقيلة"],
+    work_mode: ["حضوري", "عن بُعد", "هجين"],
+    can_work_site: ["نعم", "لا", "حسب الاتفاق"],
+    work_location: ["موقع زراعي", "مصنع", "ورشة", "ميداني", "حسب الاتفاق"]
+  };
+  const optionalKeys = new Set(["portfolio_url", "work_samples", "license_expiry", "route_experience", "uniform_required"]);
+  const fields = (technicalFields[item.slug] ?? sharedFields).map(([key, label]) => ({
+    key, label,
+    ...(choices[key] ? { options: choices[key] } : {}),
+    ...(key === "portfolio_url" ? { inputType: "url", placeholder: "https://" } : {}),
+    ...(key === "license_expiry" ? { inputType: "date" } : {}),
+    required: !optionalKeys.has(key),
+    ...(!choices[key] && !["portfolio_url","license_expiry"].includes(key) ? { placeholder: "اكتب " + label + " بالتفصيل" } : {})
+  }));
+  return { ...item, fields };
 });
 
 export const professionGroups = [...new Set(professionCategories.map(item => item.groupAr))];
