@@ -224,7 +224,8 @@ export default function JobsBoard({ session, view, initialQuery = "", selectedPr
         work_shift: form.work_shift,
         salary_min: min,
         salary_max: max,
-        requirements: form.requirements.split(/[،,\n]/).map(value => value.trim()).filter(Boolean),
+        requirements: form.requirements.split(/[،,
+]/).map(value => value.trim()).filter(Boolean),
         status: "draft"
       }).select("id").single();
       if (insertError) throw insertError;
@@ -267,11 +268,14 @@ export default function JobsBoard({ session, view, initialQuery = "", selectedPr
       <button className="text-button" onClick={() => void load()} disabled={busy}><RefreshCw size={15}/> تحديث</button>
     </div>
 
-    {role !== "employer" && <p className="profile-hint">يمكنك تصفح جميع منشورات الشركات ومتابعة طلبات الموظفين مجاناً. زر «نشر طلب موظفين» مخصص لحسابات المؤسسات الموثقة فقط.</p>}\n\n    {role === "employer" && (verification === "verified" ?
+    {role !== "employer" && <p className="profile-hint">يمكنك تصفح جميع منشورات الشركات ومتابعة طلبات الموظفين مجاناً. زر «نشر طلب موظفين» مخصص لحسابات المؤسسات الموثقة فقط.</p>}
+
+    {role === "employer" && (verification === "verified" ?
       <button className="primary-button jobs-create-button" onClick={() => { setShowForm(v => !v); setError(""); }}><PlusCircle size={17}/> {showForm ? "إغلاق نموذج طلب الموظفين" : "نشر طلب موظفين"}</button> :
       <p className="profile-hint jobs-verification-hint">حساب المؤسسة غير موثق بعد. يمكنك تصفح ومتابعة منشورات الشركات، وبعد اعتماد التوثيق ستتمكن من نشر طلب موظفين برسوم 200 ريال.</p>)}
 
-    {showForm && <div className="job-publish-form">\n      <p className="profile-hint">رسوم نشر طلب الموظفين 200 ريال يمني. سيُحفظ الطلب كمسودة ولن يظهر للباحثين إلا بعد تأكيد إيصال الدفع من إيصالات.</p>
+    {showForm && <div className="job-publish-form">
+      <p className="profile-hint">رسوم نشر طلب الموظفين 200 ريال يمني. سيُحفظ الطلب كمسودة ولن يظهر للباحثين إلا بعد تأكيد إيصال الدفع من إيصالات.</p>
       <div className="job-form-heading"><h3>نشر طلب موظفين</h3><button className="icon-button" onClick={() => setShowForm(false)} aria-label="إغلاق"><X size={18}/></button></div>
       <label className="auth-field"><span>المهنة / التصنيف (مطلوب)</span><select required value={form.category_id} onChange={e => setForm(current => ({ ...current, category_id: e.target.value, profession_fields: {} }))}><option value="">اختر المهنة</option>{categories.filter(category => category.parent_id !== null).map(category => { const parent = categoryParents.find(item => item.id === category.parent_id); return <option key={category.id} value={category.id}>{parent ? parent.name_ar + " — " : ""}{category.name_ar}</option>; })}</select></label>
       {professionFields.length > 0 && <div className="profile-form-section"><h4>بيانات خاصة بالمهنة</h4>{professionFields.map(([key, label]) => <label className="auth-field" key={key}><span>{label}</span><input value={form.profession_fields[key] ?? ""} onChange={e => setForm(current => ({ ...current, profession_fields: { ...current.profession_fields, [key]: e.target.value } }))} /></label>)}</div>}
