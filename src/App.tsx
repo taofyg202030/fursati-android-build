@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
+import { toArabicError } from "./lib/errorMessages";
 import ProfileEditor from "./components/ProfileEditor";
 import AdminDashboard from "./components/AdminDashboard";
 import JobsBoard from "./components/JobsBoard";
@@ -79,7 +80,7 @@ export default function App() {
       setOtpSent(true);
       setAuthMessage(isEmail ? "أرسلنا رمز التحقق إلى بريدك. افحص الوارد والرسائل غير المرغوب فيها." : "أرسلنا رمز SMS إلى هاتفك.");
     } catch (error) {
-      setAuthError(error instanceof Error ? error.message : "تعذر إرسال رمز التحقق. تحقق من الإعدادات وحاول مجدداً.");
+      setAuthError(toArabicError(error, "تعذر إرسال رمز التحقق. تحقق من الإعدادات وحاول مجدداً."));
     } finally {
       setAuthBusy(false);
     }
@@ -105,7 +106,7 @@ export default function App() {
       setOtp("");
       setAuthMessage("تم التحقق وتسجيل الدخول بنجاح.");
     } catch (error) {
-      setAuthError(error instanceof Error ? error.message : "رمز التحقق غير صحيح أو انتهت صلاحيته.");
+      setAuthError(toArabicError(error, "رمز التحقق غير صحيح أو انتهت صلاحيته."));
     } finally {
       setAuthBusy(false);
     }
@@ -114,7 +115,7 @@ export default function App() {
   const signOut = async () => {
     if (!supabase) return;
     const { error } = await supabase.auth.signOut();
-    if (error) setAuthError(error.message);
+    if (error) setAuthError(toArabicError(error, "تعذر تسجيل الخروج. حاول مرة أخرى."));
     else {
       setAuthError("");
       setAuthMessage("تم تسجيل الخروج.");
