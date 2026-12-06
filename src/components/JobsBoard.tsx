@@ -142,7 +142,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
 
   useEffect(() => {
     const client = supabase;
-    if (!checkout || checkout.receipt_status === "verified" || !client || !session) return;
+    if (!checkout || checkout.receipt_status === "verified" || checkout.receipt_status === "failed" || !client || !session) return;
     let active = true;
     const timer = window.setInterval(async () => {
       const { data, error: paymentError } = await client
@@ -162,7 +162,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
         setCheckout(current => current && current.receipt_status === "pending" ? { ...current, receipt_status: "under_review" } : current);
       } else if (data.status === "failed") {
         setCheckout(current => current ? { ...current, receipt_status: "failed" } : current);
-        setError("تعذر تأكيد رسوم النشر. راجع سجل الدفع قبل المحاولة مجدداً.");
+        setError(checkout.purpose === "job_promote" ? "تعذر تأكيد رسوم الترويج. راجع سجل الدفع قبل المحاولة مجدداً." : "تعذر تأكيد رسوم النشر. راجع سجل الدفع قبل المحاولة مجدداً.");
       }
     }, 5000);
     return () => { active = false; window.clearInterval(timer); };
@@ -207,7 +207,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       if (invokeError) throw invokeError;
       if (!data?.received) throw new Error(data?.error || "تعذر إرسال مرجع التحويل.");
       setCheckout(current => current ? { ...current, receipt_status: "under_review" } : current);
-      setNotice("تم إرسال المرجع إلى إيصالات. سيبقى الإعلان مسودة حتى يصل تأكيد الدفع الموثق.");
+      setNotice(checkout.purpose === "job_promote" ? "تم إرسال مرجع الترويج إلى إيصالات. لن تظهر الوظيفة في الشريط العلوي حتى يصل تأكيد الدفع الموثق." : "تم إرسال المرجع إلى إيصالات. سيبقى الإعلان مسودة حتى يصل تأكيد الدفع الموثق.");
     } catch (cause) {
       setError(toArabicError(cause, "تعذر إرسال مرجع التحويل."));
     } finally { setBusy(false); }
