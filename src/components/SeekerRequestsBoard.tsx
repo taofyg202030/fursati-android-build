@@ -31,7 +31,7 @@ type Checkout = {
   receipt_status: string;
 };
 
-export default function SeekerRequestsBoard({ session, initialQuery = "", initialProfessionName = "" }: { session: Session | null; initialQuery?: string; initialProfessionName?: string }) {
+export default function SeekerRequestsBoard({ session, initialQuery = "", initialProfessionName = "", onRequireAuth }: { session: Session | null; initialQuery?: string; initialProfessionName?: string; onRequireAuth?: () => void }) {
   const [rows, setRows] = useState<WorkRequest[]>([]);
   const [drafts, setDrafts] = useState<DraftWorkRequest[]>([]);
   const [role, setRole] = useState("");
@@ -217,9 +217,14 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       <div><span className="section-kicker">فرص مقدمي العمل</span><h2>جميع الباحثين عن عمل</h2></div>
       <button className="text-button" onClick={() => void load()} disabled={busy}><RefreshCw size={15}/> تحديث</button>
     </div>
-    {session && role === "job_seeker" && <button className="primary-button jobs-create-button" onClick={() => setShowForm(value => !value)}>
-      <BriefcaseBusiness size={17}/>{showForm ? "إغلاق نموذج طلب العمل" : "انشر طلبك للبحث عن عمل — 200 ريال"}
-    </button>}
+    <button className="primary-button jobs-create-button" onClick={() => {
+      setError("");
+      if (!session) { setError("سجّل الدخول بحساب باحث عن عمل حتى تتمكن من نشر طلبك المهني."); onRequireAuth?.(); return; }
+      if (role !== "job_seeker") { setError("نشر طلب العمل متاح لحسابات الباحثين عن عمل فقط. حسابك الحالي مؤسسة."); return; }
+      setShowForm(value => !value);
+    }}>
+      <BriefcaseBusiness size={17}/>{showForm ? "إغلاق نموذج طلب العمل" : "نشر طلب عمل — 200 ريال"}
+    </button>
     {!session && <p className="profile-hint">تصفح طلبات الباحثين مجاني. سجّل الدخول لنشر طلبك المهني.</p>}
     {error && <p className="auth-error" role="alert">{error}</p>}
     {notice && <p className="auth-success" role="status">{notice}</p>}
