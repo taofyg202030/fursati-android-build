@@ -335,3 +335,6 @@ GRANT EXECUTE ON FUNCTION public.finalize_esaalat_payment(uuid, text, text, time
 
 COMMENT ON TABLE public.job_seeker_requests IS
   'Public job-seeker requests, visible only after trusted confirmation of the 200 YER publication fee.';
+
+GRANT SELECT ON public.job_seeker_requests TO anon, authenticated;
+GRANT INSERT, UPDATE ON public.job_seeker_requests TO authenticated;
