@@ -186,9 +186,8 @@ export default function JobsBoard({ session, view }: Props) {
       <button className="text-button" onClick={() => void load()} disabled={busy}><RefreshCw size={15}/> تحديث</button>
     </div>
 
-    {(role === "admin" || (role === "employer" && verification === "verified")) && (true ?
-      <button className="primary-button jobs-create-button" onClick={() => { setShowCategoryPicker(v => !v); setShowForm(false); setSelectedGroupId(null); setError(""); }}><PlusCircle size={17}/> {showCategoryPicker || showForm ? "إغلاق نشر الوظيفة" : "انشر وظيفة في قسمها"}</button> :
-      <p className="profile-hint jobs-verification-hint">{role === "admin" ? "يلزم اعتماد جهة العمل التابعة لمالك المنصة قبل إظهار إعلاناته للعامة." : "حساب المؤسسة غير موثق بعد. بعد اعتماد الإدارة ستتمكن من نشر الوظائف."}</p>)}
+    {(role === "admin" || (role === "employer" && verification === "verified")) && <button className="primary-button jobs-create-button" onClick={() => { setShowCategoryPicker(v => !v); setShowForm(false); setSelectedGroupId(null); setError(""); }}><PlusCircle size={17}/> {showCategoryPicker || showForm ? "إغلاق نشر الوظيفة" : "انشر وظيفة في قسمها"}</button>}
+    {role === "employer" && verification !== "verified" && <p className="profile-hint jobs-verification-hint">حساب المؤسسة غير موثق بعد. بعد اعتماد الإدارة ستتمكن من نشر الوظائف.</p>}
 
     {showCategoryPicker && <div className="job-category-picker">
       <div className="job-form-heading"><div><span className="section-kicker">اختر المجال أولاً</span><h3>{selectedGroup ? selectedGroup.name_ar : "في أي قسم تريد نشر الوظيفة؟"}</h3></div>
