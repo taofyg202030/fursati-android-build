@@ -306,6 +306,7 @@ export default function JobsBoard({ session, view, onRequireAuth }: Props) {
       </>}
       {checkout.receipt_status === "under_review" && <p>تم إرسال المرجع. انتظر إشعار تأكيد الدفع؛ لا تعِد إرسال المرجع.</p>}
       {checkout.receipt_status === "verified" && checkout.receipt_number && <p>رقم الإيصال: <strong dir="ltr">{checkout.receipt_number}</strong></p>}
+      {checkout.receipt_status === "failed" && pendingJobId && <button className="primary-button" disabled={busy} onClick={() => void retryPublicationCheckout(pendingJobId)}>إعادة طلب دفع رسوم النشر 200 ريال</button>}
     </div>}
 
     {view === "search" && <div className="jobs-filters">
