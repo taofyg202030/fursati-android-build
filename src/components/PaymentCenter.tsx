@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { Printer, RefreshCw, WalletCards } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { toArabicError } from "../lib/errorMessages";
 
 type PaymentRow = {
   id: string;
@@ -45,13 +46,13 @@ export default function PaymentCenter({ session }: { session: Session }) {
   }, [session.user.id]);
 
   useEffect(() => {
-    void loadPayments().catch((cause) => setError(cause instanceof Error ? cause.message : "تعذر تحميل سجل المدفوعات."));
+    void loadPayments().catch((cause) => setError(toArabicError(cause, "تعذر تحميل سجل المدفوعات.")));
   }, [loadPayments]);
 
   const refresh = async () => {
     setBusy(true); setError("");
     try { await loadPayments(); setNotice("تم تحديث سجل المدفوعات."); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر تحديث السجل."); }
+    catch (cause) { setError(toArabicError(cause, "تعذر تحديث السجل.")); }
     finally { setBusy(false); }
   };
 
