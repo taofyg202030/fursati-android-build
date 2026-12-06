@@ -28,6 +28,7 @@ const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("home");
+  const [sharedJobId] = useState(() => new URLSearchParams(window.location.search).get("job") ?? "");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedProfession, setSelectedProfession] = useState("");
   const [role, setRole] = useState<"باحث عن عمل" | "صاحب عمل">("باحث عن عمل");
@@ -40,6 +41,8 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
   const [authError, setAuthError] = useState("");
+
+  useEffect(() => { if (sharedJobId) setTab("search"); }, [sharedJobId]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -137,7 +140,7 @@ export default function App() {
         <SeekerRequestsBoard session={session} onRequireAuth={() => setTab("account")}/>
         <PlatformOverview/>
       </>}
-      {tab === "search" && <><div className="profession-workspace"><div className="profession-workspace-heading"><span className="section-kicker">المهنة المختارة</span><h2>{selectedProfession || "كل الوظائف"}</h2><p>تصفح منشورات الشركات الباحثة عن موظفين والوظائف المنشورة، وطلبات الباحثين عن عمل المرتبطة بهذه المهنة. النشر متاح حسب نوع الحساب وصلاحياته.</p><button className="text-button" onClick={() => { setSelectedProfession(""); setSearchTerm(""); setTab("home"); }}>العودة إلى المجالات</button></div><JobsBoard session={session} view="search" initialQuery={selectedProfession || searchTerm} selectedProfessionName={selectedProfession} onRequireAuth={() => setTab("account")}/><SeekerRequestsBoard session={session} initialQuery={selectedProfession || searchTerm} initialProfessionName={selectedProfession} onRequireAuth={() => setTab("account")}/></div></>}
+      {tab === "search" && <><div className="profession-workspace"><div className="profession-workspace-heading"><span className="section-kicker">المهنة المختارة</span><h2>{selectedProfession || "كل الوظائف"}</h2><p>تصفح منشورات الشركات الباحثة عن موظفين والوظائف المنشورة، وطلبات الباحثين عن عمل المرتبطة بهذه المهنة. النشر متاح حسب نوع الحساب وصلاحياته.</p><button className="text-button" onClick={() => { setSelectedProfession(""); setSearchTerm(""); setTab("home"); }}>العودة إلى المجالات</button></div><JobsBoard session={session} view="search" initialQuery={selectedProfession || searchTerm} initialJobId={sharedJobId} selectedProfessionName={selectedProfession} onRequireAuth={() => setTab("account")}/><SeekerRequestsBoard session={session} initialQuery={selectedProfession || searchTerm} initialProfessionName={selectedProfession} onRequireAuth={() => setTab("account")}/></div></>}
       {tab === "requests" && <ApplicationsPanel session={session}/>}
       {tab === "messages" && <ChatPanel session={session}/>}
       {tab === "alerts" && <NotificationsPanel session={session}/>}
