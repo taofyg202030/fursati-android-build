@@ -5,13 +5,13 @@ ALTER TABLE public.conversations
 
 -- Backfill the already-consumed quota before enabling the counter.
 UPDATE public.conversations c
-SET word_count_used = COALESCE((
+SET word_count_used = LEAST(c.word_limit, COALESCE((
   SELECT SUM(cardinality(regexp_split_to_array(btrim(m.body), E'\\s+')))
   FROM public.messages m
   WHERE m.conversation_id = c.id
     AND COALESCE(m.message_type, 'text') = 'text'
     AND btrim(m.body) <> ''
-), 0)::integer;
+), 0)::integer);
 
 CREATE TABLE IF NOT EXISTS public.conversation_renewals (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -145,7 +145,18 @@ BEGIN
   FROM public.conversation_members cm
   WHERE cm.conversation_id = p_conversation_id;
 END;
-$$;
+$;
+
+-- If any legacy conversation already consumed its full quota, lock it and
+-- create its first renewal request during migration rather than allowing bypass.
+DO $
+DECLARE v_row record;
+BEGIN
+  FOR v_row IN SELECT id FROM public.conversations WHERE is_open = true AND word_count_used >= word_limit LOOP
+    PERFORM public.start_conversation_renewal(v_row.id);
+  END LOOP;
+END;
+$;
 
 CREATE OR REPLACE FUNCTION public.enforce_conversation_message_rules()
 RETURNS trigger
