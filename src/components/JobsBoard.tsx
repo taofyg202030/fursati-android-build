@@ -33,7 +33,7 @@ type Category = {
   sort_order: number;
 };
 
-type Props = { session: Session | null; view: "home" | "search"; onRequireAuth?: () => void };
+type Props = { session: Session | null; view: "home" | "search"; initialQuery?: string; onRequireAuth?: () => void };
 
 type PublishCheckout = {
   id: string; amount_yer: number; purpose: string; receipt_status: string;
@@ -55,14 +55,14 @@ function salaryText(job: Job) {
   return min && max ? min + " - " + max + " ريال" : (min || max) + " ريال";
 }
 
-export default function JobsBoard({ session, view, onRequireAuth }: Props) {
+export default function JobsBoard({ session, view, initialQuery = "", onRequireAuth }: Props) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [draftJobs, setDraftJobs] = useState<{ id: string; title: string }[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [applied, setApplied] = useState<string[]>([]);
   const [role, setRole] = useState("");
   const [verification, setVerification] = useState("not_submitted");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [cityFilter, setCityFilter] = useState("");
   const [selected, setSelected] = useState<Job | null>(null);
   const [showForm, setShowForm] = useState(false);
