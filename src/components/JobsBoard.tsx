@@ -4,6 +4,14 @@ import { supabase } from "../lib/supabase";
 import { BriefcaseBusiness, MapPin, Clock3, Send, PlusCircle, RefreshCw, X } from "lucide-react";
 import { professionCategories } from "../data/professions";
 
+function readableError(cause: unknown, fallback: string) {
+  if (cause && typeof cause === "object" && "message" in cause) {
+    const message = (cause as { message?: unknown }).message;
+    if (typeof message === "string" && message.trim()) return message;
+  }
+  return cause instanceof Error ? cause.message : fallback;
+}
+
 type Job = {
   id: string;
   employer_id: string;
@@ -113,7 +121,7 @@ export default function JobsBoard({ session, view, initialQuery = "", selectedPr
         }
       } else { setRole(""); setVerification("not_submitted"); setApplied([]); setDraftJobs([]); }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر تحميل الوظائف.");
+      setError(readableError(cause, "تعذر تحميل الوظائف."));
     } finally { setBusy(false); }
   }, [session]);
 
