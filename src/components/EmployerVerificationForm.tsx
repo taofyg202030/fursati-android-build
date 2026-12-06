@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
+import { toArabicError } from "../lib/errorMessages";
 import { FileUp, Send } from "lucide-react";
 
 type Props = { session: Session; status: string; onSubmitted: () => void };
@@ -44,7 +45,7 @@ export default function EmployerVerificationForm({ session, status, onSubmitted 
       setMessage("تم إرسال طلب التوثيق بنجاح. ستصلك النتيجة في إشعارات التطبيق.");
       setIdentity(null); setWorkCard(null); setCommercial(null); onSubmitted();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر إرسال طلب التوثيق.");
+      setError(toArabicError(cause, "تعذر إرسال طلب التوثيق."));
     } finally { setBusy(false); }
   };
 
