@@ -15,12 +15,14 @@ SET word_count_used = COALESCE((
 
 CREATE TABLE IF NOT EXISTS public.conversation_renewals (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  conversation_id uuid NOT NULL UNIQUE REFERENCES public.conversations(id) ON DELETE CASCADE,
+  conversation_id uuid NOT NULL REFERENCES public.conversations(id) ON DELETE CASCADE,
   payment_unlock_id uuid NOT NULL UNIQUE REFERENCES public.contact_unlocks(id) ON DELETE RESTRICT,
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','completed')),
   created_at timestamptz NOT NULL DEFAULT now(),
   completed_at timestamptz
 );
+CREATE UNIQUE INDEX IF NOT EXISTS one_pending_renewal_per_conversation
+  ON public.conversation_renewals(conversation_id) WHERE status = 'pending';
 
 ALTER TABLE public.conversation_renewals ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.conversation_renewals FROM anon;
@@ -101,6 +103,50 @@ CREATE TRIGGER complete_conversation_renewal_after_unlock
 
 -- A single 400 YER payment or two separate 200 YER payments are handled by
 -- the existing contact_unlock payment validation and signed Esaalat webhook.
+CREATE OR REPLACE FUNCTION public.start_conversation_renewal(p_conversation_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_unlock public.contact_unlocks%rowtype;
+  v_payment_unlock_id uuid;
+BEGIN
+  UPDATE public.conversations SET is_open = false
+  WHERE id = p_conversation_id AND is_open = true;
+  IF NOT FOUND THEN RETURN; END IF;
+
+  SELECT cu.* INTO v_unlock
+  FROM public.conversations c
+  JOIN public.contact_unlocks cu ON cu.id = c.contact_unlock_id
+  WHERE c.id = p_conversation_id;
+
+  INSERT INTO public.contact_unlocks(
+    requester_id, target_user_id, related_job_id,
+    requester_paid, target_paid, requester_approved, target_approved, status
+  )
+  VALUES (
+    v_unlock.requester_id, v_unlock.target_user_id, NULL,
+    false, false, true, true, 'locked'
+  )
+  RETURNING id INTO v_payment_unlock_id;
+
+  INSERT INTO public.conversation_renewals(conversation_id, payment_unlock_id)
+  VALUES (p_conversation_id, v_payment_unlock_id)
+  ON CONFLICT (conversation_id) WHERE status = 'pending' DO NOTHING;
+
+  INSERT INTO public.notifications(user_id, title, body, kind, related_id)
+  SELECT cm.user_id,
+    'انتهى رصيد المحادثة',
+    'اكتمل حد 1000 كلمة. لتجديد المحادثة ادفع 200 ريال عن حصتك، أو 400 ريال لتغطية رسوم الطرفين وفتح المحادثة لكليكما.',
+    'chat_renewal_required',
+    p_conversation_id
+  FROM public.conversation_members cm
+  WHERE cm.conversation_id = p_conversation_id;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.enforce_conversation_message_rules()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -112,8 +158,6 @@ DECLARE
   v_used integer;
   v_open boolean;
   v_count integer := 0;
-  v_unlock public.contact_unlocks%rowtype;
-  v_payment_unlock_id uuid;
 BEGIN
   SELECT word_limit, word_count_used, is_open
   INTO v_limit, v_used, v_open
@@ -137,74 +181,34 @@ BEGIN
   END IF;
 
   IF v_count > 0 AND v_used + v_count > v_limit THEN
-    UPDATE public.conversations SET is_open = false WHERE id = NEW.conversation_id;
-
-    SELECT cu.* INTO v_unlock
-    FROM public.conversations c
-    JOIN public.contact_unlocks cu ON cu.id = c.contact_unlock_id
-    WHERE c.id = NEW.conversation_id;
-
-    INSERT INTO public.contact_unlocks(
-      requester_id, target_user_id, related_job_id,
-      requester_paid, target_paid, requester_approved, target_approved, status
-    )
-    VALUES (
-      v_unlock.requester_id, v_unlock.target_user_id, NULL,
-      false, false, true, true, 'locked'
-    )
-    RETURNING id INTO v_payment_unlock_id;
-
-    INSERT INTO public.conversation_renewals(conversation_id, payment_unlock_id)
-    VALUES (NEW.conversation_id, v_payment_unlock_id)
-    ON CONFLICT (conversation_id) DO NOTHING;
-
-    INSERT INTO public.notifications(user_id, title, body, kind, related_id)
-    SELECT cm.user_id,
-      'انتهى رصيد المحادثة',
-      'اكتمل حد 1000 كلمة. لتجديد المحادثة ادفع 200 ريال عن حصتك، أو 400 ريال لتغطية رسوم الطرفين وفتح المحادثة لكليكما.',
-      'chat_renewal_required',
-      NEW.conversation_id
-    FROM public.conversation_members cm
-    WHERE cm.conversation_id = NEW.conversation_id;
-
+    PERFORM public.start_conversation_renewal(NEW.conversation_id);
     RETURN NULL;
   END IF;
 
   UPDATE public.conversations
-  SET word_count_used = word_count_used + v_count,
-      is_open = CASE WHEN v_count > 0 AND v_used + v_count >= v_limit THEN false ELSE is_open END
+  SET word_count_used = word_count_used + v_count
   WHERE id = NEW.conversation_id;
 
-  IF v_count > 0 AND v_used + v_count >= v_limit THEN
-    SELECT cu.* INTO v_unlock
-    FROM public.conversations c
-    JOIN public.contact_unlocks cu ON cu.id = c.contact_unlock_id
-    WHERE c.id = NEW.conversation_id;
+  RETURN NEW;
+END;
+$$;
 
-    INSERT INTO public.contact_unlocks(
-      requester_id, target_user_id, related_job_id,
-      requester_paid, target_paid, requester_approved, target_approved, status
-    )
-    VALUES (
-      v_unlock.requester_id, v_unlock.target_user_id, NULL,
-      false, false, true, true, 'locked'
-    )
-    RETURNING id INTO v_payment_unlock_id;
-
-    INSERT INTO public.conversation_renewals(conversation_id, payment_unlock_id)
-    VALUES (NEW.conversation_id, v_payment_unlock_id)
-    ON CONFLICT (conversation_id) DO NOTHING;
-
-    INSERT INTO public.notifications(user_id, title, body, kind, related_id)
-    SELECT cm.user_id,
-      'انتهى رصيد المحادثة',
-      'اكتمل حد 1000 كلمة. لتجديد المحادثة ادفع 200 ريال عن حصتك، أو 400 ريال لتغطية رسوم الطرفين وفتح المحادثة لكليكما.',
-      'chat_renewal_required',
-      NEW.conversation_id
-    FROM public.conversation_members cm
-    WHERE cm.conversation_id = NEW.conversation_id;
+CREATE OR REPLACE FUNCTION public.close_conversation_when_quota_reached()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_used integer;
+  v_limit integer;
+BEGIN
+  IF COALESCE(NEW.message_type, 'text') <> 'text' THEN RETURN NEW; END IF;
+  SELECT word_count_used, word_limit INTO v_used, v_limit
+  FROM public.conversations WHERE id = NEW.conversation_id;
+  IF v_used >= v_limit THEN
+    PERFORM public.start_conversation_renewal(NEW.conversation_id);
   END IF;
-
   RETURN NEW;
 END;
 $$;
@@ -213,6 +217,11 @@ DROP TRIGGER IF EXISTS enforce_conversation_message_rules_before_insert ON publi
 CREATE TRIGGER enforce_conversation_message_rules_before_insert
   BEFORE INSERT ON public.messages
   FOR EACH ROW EXECUTE FUNCTION public.enforce_conversation_message_rules();
+
+DROP TRIGGER IF EXISTS close_conversation_when_quota_reached_after_insert ON public.messages;
+CREATE TRIGGER close_conversation_when_quota_reached_after_insert
+  AFTER INSERT ON public.messages
+  FOR EACH ROW EXECUTE FUNCTION public.close_conversation_when_quota_reached();
 
 COMMENT ON TABLE public.conversation_renewals IS
   'One pending renewal per existing conversation; uses the trusted contact-unlock payment flow without deleting messages.';
