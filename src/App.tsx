@@ -9,6 +9,7 @@ import ApplicationsPanel from "./components/ApplicationsPanel";
 import ChatPanel from "./components/ChatPanel";
 import NotificationsPanel from "./components/NotificationsPanel";
 import PaymentCenter from "./components/PaymentCenter";
+import AccountSecuritySettings from "./components/AccountSecuritySettings";
 import OccupationCategories from "./components/OccupationCategories";
 import PlatformOverview from "./components/PlatformOverview";
 import SeekerRequestsBoard from "./components/SeekerRequestsBoard";
@@ -165,7 +166,7 @@ export default function App() {
       {tab === "messages" && <ChatPanel session={session}/>}
       {tab === "alerts" && <NotificationsPanel session={session}/>}
       {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>تسجيل آمن برمز تحقق لمرة واحدة.</p></div>
-      {session ? <><AdminDashboard/><ProfileEditor session={session} onSignOut={signOut}/><PaymentCenter session={session}/></> : <>
+      {session ? <><AdminDashboard/><ProfileEditor session={session} onSignOut={signOut}/><AccountSecuritySettings onSignOut={signOut}/><PaymentCenter session={session}/></> : <>
         <div className="auth-card">
           <div className="auth-mode"><button className={authMode === "signup" ? "selected" : ""} onClick={() => {setAuthMode("signup");setOtpSent(false);setAuthError("");}}>إنشاء حساب</button><button className={authMode === "login" ? "selected" : ""} onClick={() => {setAuthMode("login");setOtpSent(false);setAuthError("");}}>تسجيل الدخول</button></div>
           {!recoveryMode && authMode === "signup" && <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>}
@@ -179,7 +180,7 @@ export default function App() {
           {!recoveryMode && <p className="auth-footnote">لا تُطلب رسوم التسجيل أثناء التحقق. أي رسوم تُعالج لاحقاً عبر مسار دفع مستقل وآمن.</p>}
         </div>
       </>}
-      <div className="settings-list"><div><Bell size={18}/> إعدادات الإشعارات <span>قريباً</span></div></div></>}
+      </>}
       </>
     </main>
     <nav className="bottom-nav">{tabs.map(t => { const Icon = t.icon; return <button key={t.id} className={tab === t.id ? "nav-item active" : "nav-item"} onClick={() => setTab(t.id)}><Icon size={20}/><span>{t.label}</span></button>; })}</nav>
