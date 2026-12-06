@@ -141,10 +141,16 @@ export default function ChatPanel({ session }: { session: Session | null }) {
     if (!supabase || !session || !selected || !draft.trim()) return;
     setBusy(true); setError("");
     try {
-      const { error } = await supabase.from("messages").insert({
+      const { data: inserted, error } = await supabase.from("messages").insert({
         conversation_id: selected, sender_id: session.user.id, body: draft.trim(), message_type: "text"
-      });
+      }).select("id").maybeSingle();
       if (error) throw error;
+      if (!inserted) {
+        await loadConversations();
+        await loadMessages();
+        setError("اكتمل رصيد المحادثة. لم تُرسل هذه الرسالة؛ استخدم خيارات التجديد الظاهرة للطرفين.");
+        return;
+      }
       setDraft("");
       await loadMessages();
       await loadConversations();
