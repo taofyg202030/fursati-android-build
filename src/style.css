@@ -308,3 +308,8 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .preference-copy strong{font-size:13px;color:#294c3c}
 .preference-copy small{font-size:11px;line-height:1.65;color:#829087}
 .preference-row input{flex:0 0 auto;width:20px;height:20px;accent-color:#1b7456}
+
+.chat-renewal-panel { align-items: flex-start; gap: .75rem; text-align: right; }
+.chat-renewal-panel p { margin: .45rem 0 .75rem; line-height: 1.7; }
+.chat-renewal-panel .chat-tools { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .65rem; }
+.chat-renewal-panel [role="status"] { margin-top: .65rem; overflow-wrap: anywhere; }
