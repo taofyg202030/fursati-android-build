@@ -1,16 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
+import { toArabicError } from "../lib/errorMessages";
 import { BriefcaseBusiness, MapPin, Clock3, Send, PlusCircle, RefreshCw, X } from "lucide-react";
 import { professionCategories } from "../data/professions";
 
-function readableError(cause: unknown, fallback: string) {
-  if (cause && typeof cause === "object" && "message" in cause) {
-    const message = (cause as { message?: unknown }).message;
-    if (typeof message === "string" && message.trim()) return message;
-  }
-  return cause instanceof Error ? cause.message : fallback;
-}
+function readableError(cause: unknown, fallback: string) { return toArabicError(cause, fallback); }
 
 type Job = {
   id: string;
@@ -185,7 +180,7 @@ export default function JobsBoard({ session, view, initialQuery = "", selectedPr
     setCheckout(null);
     setBusy(true); setError(""); setNotice("");
     try { await startPublicationCheckout(targetJobId); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر استكمال طلب الدفع."); }
+    catch (cause) { setError(toArabicError(cause, "تعذر استكمال طلب الدفع.")); }
     finally { setBusy(false); }
   };
 
@@ -202,7 +197,7 @@ export default function JobsBoard({ session, view, initialQuery = "", selectedPr
       setCheckout(current => current ? { ...current, receipt_status: "under_review" } : current);
       setNotice("تم إرسال المرجع إلى إيصالات. سيبقى الإعلان مسودة حتى يصل تأكيد الدفع الموثق.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر إرسال مرجع التحويل.");
+      setError(toArabicError(cause, "تعذر إرسال مرجع التحويل."));
     } finally { setBusy(false); }
   };
 
@@ -240,7 +235,7 @@ export default function JobsBoard({ session, view, initialQuery = "", selectedPr
       setPendingJobId(draft.id);
       await startPublicationCheckout(draft.id);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر إنشاء طلب النشر.");
+      setError(toArabicError(cause, "تعذر إنشاء طلب النشر."));
     } finally { setBusy(false); }
   };
 
@@ -253,7 +248,7 @@ export default function JobsBoard({ session, view, initialQuery = "", selectedPr
       job_id: job.id, applicant_id: session.user.id
     });
     if (applyError) {
-      setError(applyError.code === "23505" ? "سبق أن تقدمت لهذه الوظيفة." : applyError.message);
+      setError(applyError.code === "23505" ? "سبق أن تقدمت لهذه الوظيفة." : toArabicError(applyError, "تعذر إرسال طلب التقديم."));
     } else {
       setApplied(current => [...current, job.id]);
       setNotice("تم إرسال طلب التقديم بنجاح.");
