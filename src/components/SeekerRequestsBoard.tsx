@@ -59,10 +59,9 @@ export default function SeekerRequestsBoard({ session, initialQuery = "" }: { se
     try {
       if (session) {
         const { data: profile, error: profileError } = await supabase.from("profiles")
-          .select("role,city").eq("id", session.user.id).single();
+          .select("role").eq("id", session.user.id).single();
         if (profileError) throw profileError;
         setRole(profile.role ?? "");
-        if (!city && profile.city) setCity(profile.city);
       } else setRole("");
       const { data, error: rowsError } = await supabase.from("job_seeker_requests")
         .select("id,user_id,profession_name,profession_slug,city,experience_years,work_shift,employment_type,skills,bio,profession_fields,status,published_at")
@@ -144,6 +143,22 @@ export default function SeekerRequestsBoard({ session, initialQuery = "" }: { se
     } finally { setBusy(false); }
   };
 
+  const resumeDraftPayment = async (requestId: string) => {
+    if (!supabase) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const { data, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
+        body: { purpose: "seeker_request_publish", seeker_request_id: requestId }
+      });
+      if (paymentError) throw paymentError;
+      if (!data?.payment) throw new Error(data?.error || "تعذر استكمال طلب الدفع.");
+      setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
+      setReference("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر استكمال دفع طلب العمل.");
+    } finally { setBusy(false); }
+  };
+
   const submitReference = async () => {
     if (!supabase || !checkout || !reference.trim()) return;
     setBusy(true); setError(""); setNotice("");
@@ -213,6 +228,11 @@ export default function SeekerRequestsBoard({ session, initialQuery = "" }: { se
         <button className="primary-button" disabled={busy || !reference.trim()} onClick={() => void submitReference()}>{busy ? "جارٍ الإرسال..." : "إرسال المرجع للتحقق"}</button>
       </>}
     </div>}
+    {session && rows.filter(row => row.user_id === session.user.id && row.status === "draft").map(row => <article className="checkout-card" key={row.id}>
+      <strong>طلب عمل محفوظ كمسودة: {row.profession_name}</strong>
+      <p>لم يظهر طلبك في القوائم بعد. يلزم تأكيد رسوم النشر البالغة 200 ريال.</p>
+      <button className="primary-button" disabled={busy} onClick={() => void resumeDraftPayment(row.id)}>استكمال دفع 200 ريال ونشر الطلب</button>
+    </article>)}
     <label className="auth-field"><span>ابحث عن مهنة أو مدينة أو مهارة</span><div className="occupation-search-input"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث عن سائقين، أطباء، مهندسين..."/></div></label>
     {busy && rows.length === 0 ? <div className="empty-state">جارٍ تحميل الطلبات...</div> : filtered.length === 0 ? <div className="empty-state">لا توجد طلبات منشورة مطابقة حالياً.</div> :
       filtered.map(row => <article className="application-card" key={row.id}>
