@@ -55,7 +55,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
           const {data:jobs,error:jobsError}=await supabase.from("jobs").select("id,title,city,employment_type,employer_id").in("id",apps.map(a=>a.job_id));
           if(jobsError)throw jobsError;
           const byId=new Map((jobs??[]).map(j=>[j.id,j]));
-          setRows(apps.map(a=>({...a,job_title:byId.get(a.job_id)?.title??"وظيفة غير متاحة",city:byId.get(a.job_id)?.city??"",employment_type:byId.get(a.job_id)?.employment_type??""})));
+          setRows(apps.map(a=>({...a,job_title:byId.get(a.job_id)?.title??"وظيفة غير متاحة",city:byId.get(a.job_id)?.city??"",employment_type:byId.get(a.job_id)?.employment_type??"",employer_id:byId.get(a.job_id)?.employer_id??""})));
         }
       }else setRows([]);
       const {data:unlockRows,error:unlockError}=await supabase.from("contact_unlocks")
