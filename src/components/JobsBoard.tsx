@@ -167,7 +167,7 @@ export default function JobsBoard({ session, view, onRequireAuth }: Props) {
       });
       if (invokeError) throw invokeError;
       if (!data?.received) throw new Error(data?.error || "تعذر إرسال مرجع التحويل.");
-      setCheckout(current => current ? { ...current, receipt_status: data.status === "verified" ? "verified" : "under_review" } : current);
+      setCheckout(current => current ? { ...current, receipt_status: "under_review" } : current);
       setNotice("تم إرسال المرجع إلى إيصالات. سيبقى الإعلان مسودة حتى يصل تأكيد الدفع الموثق.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذر إرسال مرجع التحويل.");
