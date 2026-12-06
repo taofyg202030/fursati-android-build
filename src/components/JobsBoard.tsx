@@ -240,11 +240,11 @@ export default function JobsBoard({ session, view, onRequireAuth }: Props) {
     </div>
 
     {role === "employer" && (verification === "verified" ?
-      <button className="primary-button jobs-create-button" onClick={() => { setShowForm(v => !v); setError(""); }}><PlusCircle size={17}/> {showForm ? "إغلاق نموذج الإعلان" : "إضافة وظيفة جديدة"}</button> :
+      <button className="primary-button jobs-create-button" onClick={() => { setShowForm(v => !v); setError(""); }}><PlusCircle size={17}/> {showForm ? "إغلاق نموذج الإعلان" : "إضافة وظيفة أو طلب عامل"}</button> :
       <p className="profile-hint jobs-verification-hint">حساب المؤسسة غير موثق بعد. بعد اعتماد الإدارة ستتمكن من نشر الوظائف.</p>)}
 
     {showForm && <div className="job-publish-form">
-      <div className="job-form-heading"><h3>إعلان وظيفة جديدة</h3><button className="icon-button" onClick={() => setShowForm(false)} aria-label="إغلاق"><X size={18}/></button></div>
+      <div className="job-form-heading"><h3>إعلان وظيفة أو طلب عامل</h3><button className="icon-button" onClick={() => setShowForm(false)} aria-label="إغلاق"><X size={18}/></button></div>
       <label className="auth-field"><span>المهنة / التصنيف (مطلوب)</span><select required value={form.category_id} onChange={e => setForm(current => ({ ...current, category_id: e.target.value, profession_fields: {} }))}><option value="">اختر المهنة</option>{categories.filter(category => category.parent_id !== null).map(category => { const parent = categoryParents.find(item => item.id === category.parent_id); return <option key={category.id} value={category.id}>{parent ? parent.name_ar + " — " : ""}{category.name_ar}</option>; })}</select></label>
       {professionFields.length > 0 && <div className="profile-form-section"><h4>بيانات خاصة بالمهنة</h4>{professionFields.map(([key, label]) => <label className="auth-field" key={key}><span>{label}</span><input value={form.profession_fields[key] ?? ""} onChange={e => setForm(current => ({ ...current, profession_fields: { ...current.profession_fields, [key]: e.target.value } }))} /></label>)}</div>}
       <label className="auth-field"><span>المسمى الوظيفي</span><input value={form.title} maxLength={160} onChange={e => setForm(s => ({...s, title:e.target.value}))} placeholder="مثلاً: محاسب، معلم رياضيات"/></label>
@@ -262,6 +262,7 @@ export default function JobsBoard({ session, view, onRequireAuth }: Props) {
         <label className="auth-field"><span>أعلى راتب (ريال يمني)</span><input type="number" min="0" value={form.salary_max} onChange={e => setForm(s => ({...s, salary_max:e.target.value}))}/></label>
       </div>
       <label className="auth-field"><span>المتطلبات (افصل بينها بفاصلة)</span><textarea rows={3} value={form.requirements} onChange={e => setForm(s => ({...s, requirements:e.target.value}))}/></label>
+      <p className="profile-hint">لن يُنشر الإعلان أو طلب العامل إلا بعد دفع رسوم النشر البالغة 200 ريال يمني وتأكيد الدفع من إيصالات.</p>
       <button className="primary-button" disabled={busy} onClick={() => void publish()}>{busy ? "جارٍ التجهيز..." : "متابعة ودفع رسوم النشر (200 ريال)"}</button>
     </div>}
 
