@@ -213,6 +213,9 @@ BEGIN
 END;
 $$;
 
+-- Retire the original cumulative trigger; it counts historical messages forever and
+-- would block every message after a successful renewal.
+DROP TRIGGER IF EXISTS enforce_conversation_word_limit_before_insert ON public.messages;
 DROP TRIGGER IF EXISTS enforce_conversation_message_rules_before_insert ON public.messages;
 CREATE TRIGGER enforce_conversation_message_rules_before_insert
   BEFORE INSERT ON public.messages
