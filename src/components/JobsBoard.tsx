@@ -72,6 +72,7 @@ export default function JobsBoard({ session, view, onRequireAuth }: Props) {
   const [pendingJobId, setPendingJobId] = useState<string | null>(null);
   const [checkout, setCheckout] = useState<PublishCheckout | null>(null);
   const [reference, setReference] = useState("");
+  const [showAuthPrompt, setShowAuthPrompt] = useState(false);
 
   const load = useCallback(async () => {
     if (!supabase) { setError("الاتصال بقاعدة البيانات غير مهيأ."); return; }
