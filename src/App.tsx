@@ -66,6 +66,8 @@ export default function App() {
       if (active && !error && typeof count === "number") setUnreadNotifications(count);
     };
     void refreshUnread();
+    const localReadUpdate = () => { void refreshUnread(); };
+    window.addEventListener("fursati-notifications-read", localReadUpdate);
     const channel = supabase.channel(`unread-notifications-${session.user.id}`)
       .on("postgres_changes", {
         event: "*", schema: "public", table: "notifications",
@@ -74,6 +76,7 @@ export default function App() {
       .subscribe();
     return () => {
       active = false;
+      window.removeEventListener("fursati-notifications-read", localReadUpdate);
       void supabase?.removeChannel(channel);
     };
   }, [session]);
