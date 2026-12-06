@@ -2,15 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { BriefcaseBusiness, RefreshCw, Search, ShieldCheck } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { toArabicError } from "../lib/errorMessages";
 import { professionCategories } from "../data/professions";
 
-function readableError(cause: unknown, fallback: string) {
-  if (cause && typeof cause === "object" && "message" in cause) {
-    const message = (cause as { message?: unknown }).message;
-    if (typeof message === "string" && message.trim()) return message;
-  }
-  return cause instanceof Error ? cause.message : fallback;
-}
+function readableError(cause: unknown, fallback: string) { return toArabicError(cause, fallback); }
 
 type WorkRequest = {
   id: string;
@@ -161,7 +156,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       setReference("");
       setNotice("تم حفظ طلبك كمسودة. لن يظهر للآخرين إلا بعد تأكيد رسوم النشر البالغة 200 ريال.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر إنشاء طلب العمل.");
+      setError(toArabicError(cause, "تعذر إنشاء طلب العمل."));
     } finally { setBusy(false); }
   };
 
@@ -181,7 +176,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       if (approveError) throw approveError;
       setNotice("تم إرسال طلب عرض البيانات إلى الباحث. يلزم دفع 200 ريال لحصتك أو 400 ريال عن الطرفين، ولن يظهر رقم الهاتف أو تُفتح المحادثة إلا بعد موافقته وتأكيد الدفع.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر إرسال طلب المقابلة.");
+      setError(toArabicError(cause, "تعذر إرسال طلب المقابلة."));
     } finally { setBusy(false); }
   };
 
@@ -197,7 +192,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
       setReference("");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر استكمال دفع طلب العمل.");
+      setError(toArabicError(cause, "تعذر استكمال دفع طلب العمل."));
     } finally { setBusy(false); }
   };
 
@@ -213,7 +208,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       setCheckout(current => current ? { ...current, receipt_status: "under_review" } : current);
       setNotice("تم إرسال مرجع التحويل للتحقق. سيظهر طلبك بعد وصول تأكيد الدفع الموثق.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر إرسال المرجع.");
+      setError(toArabicError(cause, "تعذر إرسال المرجع."));
     } finally { setBusy(false); }
   };
 
