@@ -70,6 +70,8 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
   const [verification, setVerification] = useState("not_submitted");
   const [query, setQuery] = useState(initialQuery);
   const [cityFilter, setCityFilter] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [employmentFilter, setEmploymentFilter] = useState("");
   const [selected, setSelected] = useState<Job | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [editingJobId, setEditingJobId] = useState<string | null>(null);
@@ -171,8 +173,8 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
 
   const filtered = useMemo(() => jobs.filter(job => {
     const haystack = [job.title, job.organization_name, job.city, job.description, job.employment_type, job.category_name, job.category_group].join(" ").toLowerCase();
-    return haystack.includes(query.trim().toLowerCase()) && job.city.toLowerCase().includes(cityFilter.trim().toLowerCase());
-  }), [jobs, query, cityFilter]);
+    return haystack.includes(query.trim().toLowerCase()) && job.city.toLowerCase().includes(cityFilter.trim().toLowerCase()) && (!categoryFilter || job.category_name === categoryFilter) && (!employmentFilter || job.employment_type === employmentFilter);
+  }), [jobs, query, cityFilter, categoryFilter, employmentFilter]);
 
   const startPublicationCheckout = async (jobId: string) => {
     if (!supabase) return;
@@ -420,7 +422,11 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
 
     {view === "search" && <div className="jobs-filters">
       <label className="search-box"><input value={query} onChange={e => setQuery(e.target.value)} placeholder="المسمى الوظيفي أو المؤسسة أو المهارة"/></label>
-      <label className="search-box"><MapPin size={17}/><input value={cityFilter} onChange={e => setCityFilter(e.target.value)} placeholder="المدينة"/></label>
+      <label className="search-box"><MapPin size={17}/><input value={cityFilter} onChange={e => setCityFilter(e.target.value)} placeholder="المحافظة أو المدينة"/></label>
+      <label className="search-box"><select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}><option value="">كل التخصصات</option>{Array.from(new Set(jobs.map(job => job.category_name).filter((name): name is string => Boolean(name)))).sort((a,b)=>a.localeCompare(b,"ar")).map(name=><option key={name} value={name}>{name}</option>)}</select></label>
+      <label className="search-box"><select value={employmentFilter} onChange={e => setEmploymentFilter(e.target.value)}><option value="">كل أنواع الدوام</option>{["دوام كامل","دوام جزئي","عمل يومي","عمل مؤقت","عن بُعد"].map(type=><option key={type}>{type}</option>)}</select></label>
+      <button className="text-button" type="button" onClick={() => { setQuery(""); setCityFilter(""); setCategoryFilter(""); setEmploymentFilter(""); }}>مسح الفلاتر</button>
+      <p className="profile-hint">نتائج البحث: {filtered.length} وظيفة · البحث والتصفح مجانيان</p>
     </div>}
 
     {error && <p className="auth-error" role="alert">{error}</p>}
