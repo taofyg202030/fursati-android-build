@@ -272,9 +272,13 @@ export default function JobsBoard({ session, view, initialQuery = "", selectedPr
 
     {role !== "employer" && <p className="profile-hint">يمكنك تصفح جميع منشورات الشركات ومتابعة طلبات الموظفين مجاناً. زر «نشر طلب موظفين» مخصص لحسابات المؤسسات الموثقة فقط.</p>}
 
-    {role === "employer" && (verification === "verified" ?
-      <button className="primary-button jobs-create-button" onClick={() => { setShowForm(v => !v); setError(""); }}><PlusCircle size={17}/> {showForm ? "إغلاق نموذج طلب الموظفين" : "نشر طلب موظفين"}</button> :
-      <p className="profile-hint jobs-verification-hint">حساب المؤسسة غير موثق بعد. يمكنك تصفح ومتابعة منشورات الشركات، وبعد اعتماد التوثيق ستتمكن من نشر طلب موظفين برسوم 200 ريال.</p>)}
+    <button className="primary-button jobs-create-button" onClick={() => {
+      setError("");
+      if (!session) { onRequireAuth?.(); setError("سجّل الدخول بحساب مؤسسة للمتابعة في نشر طلب الموظفين."); return; }
+      if (role !== "employer") { setError("نشر طلب موظفين متاح لحسابات المؤسسات فقط. حسابك الحالي باحث عن عمل."); return; }
+      if (verification !== "verified") { setError("يلزم توثيق حساب المؤسسة واعتماده قبل نشر طلب موظفين."); return; }
+      setShowForm(v => !v);
+    }}><PlusCircle size={17}/> {showForm ? "إغلاق نموذج طلب الموظفين" : "نشر طلب موظفين"}</button>
 
     {showForm && <div className="job-publish-form">
       <p className="profile-hint">رسوم نشر طلب الموظفين 200 ريال يمني. سيُحفظ الطلب كمسودة ولن يظهر للباحثين إلا بعد تأكيد إيصال الدفع من إيصالات.</p>
