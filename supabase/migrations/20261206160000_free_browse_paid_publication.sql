@@ -48,6 +48,7 @@ ALTER TABLE public.contact_unlocks
 DROP POLICY IF EXISTS "paid seekers manage own professional profile" ON public.job_seeker_profiles;
 DROP POLICY IF EXISTS "paid employers submit own verification profile" ON public.employer_profiles;
 DROP POLICY IF EXISTS "paid employers update own unverified profile" ON public.employer_profiles;
+DROP POLICY IF EXISTS "paid users update own profile" ON public.profiles;
 DROP POLICY IF EXISTS "paid employers update own jobs" ON public.jobs;
 DROP POLICY IF EXISTS "employers update own jobs" ON public.jobs;
 CREATE POLICY "employers update own jobs"
