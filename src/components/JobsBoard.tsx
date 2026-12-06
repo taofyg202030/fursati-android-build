@@ -250,6 +250,18 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
     finally { setBusy(false); }
   };
 
+  const updateCandidateStatus = async (applicationId: string, status: "reviewing" | "shortlisted" | "accepted" | "rejected") => {
+    if (!supabase || !session || !candidateJob || candidateJob.employer_id !== session.user.id) return;
+    setBusy(true); setError(""); setNotice("");
+    const { error: updateError } = await supabase.from("applications").update({ status, updated_at: new Date().toISOString() }).eq("id", applicationId);
+    if (updateError) setError(toArabicError(updateError, "تعذر تحديث حالة المرشح."));
+    else {
+      setCandidateRows(current => current.map(row => row.id === applicationId ? { ...row, status } : row));
+      setNotice("تم تحديث حالة طلب المرشح.");
+    }
+    setBusy(false);
+  };
+
   const closeJob = async (job: Job) => {
     if (!supabase || !session || job.employer_id !== session.user.id) return;
     if (!window.confirm("هل تريد إغلاق الوظيفة؟ سيتوقف استقبال طلبات التقديم مع الاحتفاظ بسجلها.")) return;
@@ -426,7 +438,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       </article>)}
     {!busy && filtered.length === 0 && <div className="empty-state">{jobs.length === 0 ? "لا توجد منشورات للشركات حالياً. ستظهر طلبات الموظفين هنا بعد نشرها من المؤسسات الموثقة." : "لا توجد نتائج مطابقة للبحث."}</div>}
 
-    {showCandidates && candidateJob && <div className="job-detail-overlay"><section className="job-detail-panel"><div className="job-form-heading"><h3>المرشحون للوظيفة — {candidateJob.title}</h3><button className="icon-button" onClick={() => setShowCandidates(false)} aria-label="إغلاق"><X size={18}/></button></div><p className="profile-hint">تُعرض حالة الطلب دون كشف رقم الهاتف أو بيانات التواصل. فتح البيانات يخضع لنظام الدفع وموافقة الطرفين.</p><strong>إجمالي المتقدمين: {candidateRows.length}</strong>{candidateRows.length === 0 ? <div className="empty-state">لا يوجد متقدمون لهذه الوظيفة حتى الآن.</div> : candidateRows.map((candidate,index)=><article className="application-card" key={candidate.id}><strong>المرشح {candidateRows.length-index}</strong><span>{({submitted:"تم استلام الطلب",reviewing:"قيد المراجعة",shortlisted:"ضمن القائمة المختصرة",accepted:"مقبول مبدئياً",rejected:"غير مقبول",withdrawn:"سحب الطلب"} as Record<string,string>)[candidate.status] ?? candidate.status}</span><small>{new Date(candidate.created_at).toLocaleDateString("ar-YE")}</small></article>)}</section></div>}
+    {showCandidates && candidateJob && <div className="job-detail-overlay"><section className="job-detail-panel"><div className="job-form-heading"><h3>المرشحون للوظيفة — {candidateJob.title}</h3><button className="icon-button" onClick={() => setShowCandidates(false)} aria-label="إغلاق"><X size={18}/></button></div><p className="profile-hint">تُعرض حالة الطلب دون كشف رقم الهاتف أو بيانات التواصل. فتح البيانات يخضع لنظام الدفع وموافقة الطرفين.</p><strong>إجمالي المتقدمين: {candidateRows.length}</strong>{candidateRows.length === 0 ? <div className="empty-state">لا يوجد متقدمون لهذه الوظيفة حتى الآن.</div> : candidateRows.map((candidate,index)=><article className="application-card" key={candidate.id}><strong>المرشح {candidateRows.length-index}</strong><span>{({submitted:"تم استلام الطلب",reviewing:"قيد المراجعة",shortlisted:"ضمن القائمة المختصرة",accepted:"مقبول مبدئياً",rejected:"غير مقبول",withdrawn:"سحب الطلب"} as Record<string,string>)[candidate.status] ?? candidate.status}</span><small>{new Date(candidate.created_at).toLocaleDateString("ar-YE")}</small>{!["accepted","rejected","withdrawn"].includes(candidate.status) && <div className="application-actions">{candidate.status==="submitted"&&<button className="text-button" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"reviewing")}>بدء المراجعة</button>}{(candidate.status==="submitted"||candidate.status==="reviewing")&&<button className="text-button" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"shortlisted")}>ترشيح</button>}<button className="text-button" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"accepted")}>قبول مبدئي</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"rejected")}>رفض</button></div>}</article>)}</section></div>}
     {showAuthPrompt && <div className="job-detail-overlay"><section className="job-detail-panel">
       <div className="job-form-heading"><h3>يلزم إنشاء حساب للمتابعة</h3><button className="icon-button" onClick={() => setShowAuthPrompt(false)} aria-label="إغلاق"><X size={18}/></button></div>
       <p>يرجى تسجيل حساب في تطبيق فرصتي للعمل أو تسجيل الدخول حتى تتمكن من إرسال طلب التقديم ومتابعته.</p>
@@ -449,9 +461,9 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
         <button className="job-owner-action promotion-action" disabled={busy || selected.is_promoted} onClick={() => void promoteJob(selected)}><Megaphone size={17}/> {selected.is_promoted ? "الوظيفة مروّجة بالفعل" : "ترويج الوظيفة (رسوم 200 ريال)"}</button>
         <button className="job-owner-action close-action" disabled={busy} onClick={() => void closeJob(selected)}><Lock size={17}/> إغلاق الوظيفة</button>
         <button className="job-owner-action" disabled={busy} onClick={() => void shareJob(selected)}><Share2 size={17}/> مشاركة الوظيفة</button>
-      </div> : <button className="primary-button" disabled={busy || applied.includes(selected.id) || role === "employer"} onClick={() => void apply(selected)}>
+      </div> : <div className="job-owner-actions"><button className="primary-button" disabled={busy || applied.includes(selected.id) || role === "employer"} onClick={() => void apply(selected)}>
         <Send size={17}/>{applied.includes(selected.id) ? "تم التقديم" : !session ? "سجّل الدخول للتقديم" : role === "employer" ? "التقديم للباحثين فقط" : busy ? "جارٍ الإرسال..." : "تقديم طلب"}
-      </button>}
+      </button><button className="job-owner-action" onClick={() => void shareJob(selected)}><Share2 size={17}/> مشاركة الوظيفة</button></div>}
     </section></div>}
   </section>;
 }
