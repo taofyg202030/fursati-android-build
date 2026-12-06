@@ -245,7 +245,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
 
     {role === "job_seeker" ? <>
       <div className="profile-form-section">
-        <h4>المعلومات المهنية</h4>
+        <h4>سيرتي الذاتية — المعلومات المهنية</h4>
         <label className="auth-field"><span>المهنة أو التخصص</span><select value={seeker.profession} onChange={e => setSeeker(s => ({...s, profession: e.target.value, other_profession: "", profession_fields: {}}))}><option value="">اختر مهنتك من التصنيفات</option>{Array.from(new Set(professionCategories.map(item => item.groupAr))).map(group => <optgroup key={group} label={group}>{professionCategories.filter(item => item.groupAr === group).map(item => <option key={item.slug} value={item.nameAr}>{item.nameAr}</option>)}</optgroup>)}<option value="__other__">مهنة أخرى — غير موجودة في القائمة</option></select></label>
         {seeker.profession === "__other__" && <label className="auth-field"><span>اكتب اسم مهنتك</span><input value={seeker.other_profession} maxLength={120} onChange={e => setSeeker(s => ({...s, other_profession: e.target.value}))} placeholder="اكتب المهنة التي تبحث عنها" /></label>}
         {professionCategories.find(item => item.nameAr === seeker.profession)?.fields.filter(field => field.key !== "experience_years").map(field => <label className="auth-field" key={field.key}><span>{field.label}</span><input value={seeker.profession_fields[field.key] ?? ""} onChange={e => setSeeker(s => ({...s, profession_fields: {...s.profession_fields, [field.key]: e.target.value}}))} placeholder={field.label}/></label>)}
@@ -256,6 +256,9 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
         <label className="auth-field"><span>العمل أو الخبرة السابقة</span><textarea rows={3} value={seeker.previous_work} onChange={e => setSeeker(s => ({...s, previous_work: e.target.value}))}/></label>
         <label className="auth-field"><span>المهارات (افصل بينها بفاصلة)</span><input value={seeker.skills} onChange={e => setSeeker(s => ({...s, skills: e.target.value}))} placeholder="التواصل، الصيانة، استخدام الحاسوب"/></label>
         <label className="auth-field"><span>نبذة مهنية</span><textarea rows={4} value={seeker.bio} onChange={e => setSeeker(s => ({...s, bio: e.target.value}))} placeholder="اكتب نبذة مختصرة عن خبراتك وما تبحث عنه"/></label>
+        <button type="button" className="primary-button profile-save" onClick={save} disabled={saving}>
+          <Save size={17}/>{saving ? "جارٍ حفظ السيرة الذاتية..." : "حفظ السيرة الذاتية"}
+        </button>
       </div>
       <div className="profile-form-section">
         <h4>تفضيلات العمل</h4>
@@ -277,9 +280,9 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
 
     {error && <p className="auth-error" role="alert">{error}</p>}
     {message && <p className="auth-success" role="status">{message}</p>}
-    <button className="primary-button profile-save" onClick={save} disabled={saving}>
-      <Save size={17}/>{saving ? "جارٍ الحفظ..." : "حفظ الملف الشخصي"}
-    </button>
+    {role === "employer" && <button className="primary-button profile-save" onClick={save} disabled={saving}>
+      <Save size={17}/>{saving ? "جارٍ الحفظ..." : "حفظ ملف المؤسسة"}
+    </button>}
     <button className="profile-signout" onClick={onSignOut}><LogOut size={16}/> تسجيل الخروج</button>
   </section>;
 }
