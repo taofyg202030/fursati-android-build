@@ -18,7 +18,8 @@ export default function FeaturedJobsTicker({ onSelect }: { onSelect: (title: str
       if (active && !error) setItems((data ?? []) as PromotedJob[]);
     };
     void load();
-    return () => { active = false; };
+    const timer = window.setInterval(() => { void load(); }, 30000);
+    return () => { active = false; window.clearInterval(timer); };
   }, []);
   if (!items.length) return null;
   return <section className="featured-ticker" aria-label="الوظائف المروّجة">
