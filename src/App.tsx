@@ -43,6 +43,7 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
   const [authError, setAuthError] = useState("");
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   useEffect(() => { if (sharedJobId) setTab("search"); }, [sharedJobId]);
 
@@ -52,6 +53,30 @@ export default function App() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => { setSession(nextSession); if (event === "PASSWORD_RECOVERY") setTab("account"); });
     return () => subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (!supabase || !session) { setUnreadNotifications(0); return; }
+    let active = true;
+    const refreshUnread = async () => {
+      const { count, error } = await supabase
+        .from("notifications")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", session.user.id)
+        .is("read_at", null);
+      if (active && !error && typeof count === "number") setUnreadNotifications(count);
+    };
+    void refreshUnread();
+    const channel = supabase.channel(`unread-notifications-${session.user.id}`)
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "notifications",
+        filter: `user_id=eq.${session.user.id}`
+      }, () => { void refreshUnread(); })
+      .subscribe();
+    return () => {
+      active = false;
+      void supabase?.removeChannel(channel);
+    };
+  }, [session]);
 
   const sendOtp = async () => {
     setAuthError("");
@@ -183,7 +208,7 @@ export default function App() {
       </>}
       </>
     </main>
-    <nav className="bottom-nav">{tabs.map(t => { const Icon = t.icon; return <button key={t.id} className={tab === t.id ? "nav-item active" : "nav-item"} onClick={() => setTab(t.id)}><Icon size={20}/><span>{t.label}</span></button>; })}</nav>
+    <nav className="bottom-nav">{tabs.map(t => { const Icon = t.icon; return <button key={t.id} className={tab === t.id ? "nav-item active" : "nav-item"} onClick={() => setTab(t.id)}><Icon size={20}/><span>{t.label}</span>{t.id === "alerts" && unreadNotifications > 0 && <span className="nav-unread-count" aria-label={`${unreadNotifications} إشعارات غير مقروءة`}>{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>}</button>; })}</nav>
     <footer className="prototype-note">نسخة قيد التطوير — إعلانات الوظائف المنشورة تُحمّل من قاعدة البيانات.</footer>
   </div>;
 }
