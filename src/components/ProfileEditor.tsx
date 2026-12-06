@@ -87,7 +87,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
             .from("job_seeker_profiles").select("*").eq("user_id", user.id).maybeSingle();
           if (profileError) throw profileError;
           if (active && data) setSeeker({
-            profession: data.profession ?? "",
+            profession: professionCategories.some(item => item.nameAr === data.profession) ? data.profession : (data.profession ? "__other__" : ""),
             other_profession: professionCategories.some(item => item.nameAr === data.profession) || !data.profession ? "" : data.profession,
             age: data.age == null ? "" : String(data.age),
             experience_years: data.experience_years == null ? "" : String(data.experience_years),
