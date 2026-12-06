@@ -33,7 +33,7 @@ type Category = {
   sort_order: number;
 };
 
-type Props = { session: Session | null; view: "home" | "search" };
+type Props = { session: Session | null; view: "home" | "search"; onRequireAuth?: () => void };
 
 type PublishCheckout = {
   id: string; amount_yer: number; purpose: string; receipt_status: string;
@@ -55,7 +55,7 @@ function salaryText(job: Job) {
   return min && max ? min + " - " + max + " ريال" : (min || max) + " ريال";
 }
 
-export default function JobsBoard({ session, view }: Props) {
+export default function JobsBoard({ session, view, onRequireAuth }: Props) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [applied, setApplied] = useState<string[]>([]);
@@ -211,7 +211,7 @@ export default function JobsBoard({ session, view }: Props) {
   };
 
   const apply = async (job: Job) => {
-    if (!session) { setError("سجّل الدخول أولاً حتى تتمكن من التقديم."); return; }
+    if (!session) { setError(""); setShowAuthPrompt(true); return; }
     if (role !== "job_seeker") { setError("التقديم متاح لحسابات الباحثين عن عمل."); return; }
     if (!supabase || applied.includes(job.id)) return;
     setBusy(true); setError(""); setNotice("");
@@ -302,6 +302,12 @@ export default function JobsBoard({ session, view }: Props) {
       </article>)}
     {!busy && filtered.length === 0 && <div className="empty-state">{jobs.length === 0 ? "لا توجد وظائف منشورة حالياً. ستظهر الإعلانات بعد نشرها من المؤسسات الموثقة." : "لا توجد نتائج مطابقة للبحث."}</div>}
 
+    {showAuthPrompt && <div className="job-detail-overlay"><section className="job-detail-panel">
+      <div className="job-form-heading"><h3>يلزم إنشاء حساب للمتابعة</h3><button className="icon-button" onClick={() => setShowAuthPrompt(false)} aria-label="إغلاق"><X size={18}/></button></div>
+      <p>يرجى تسجيل حساب في تطبيق فرصتي للعمل أو تسجيل الدخول حتى تتمكن من إرسال طلب التقديم ومتابعته.</p>
+      <p className="profile-hint">إنشاء الحساب والتصفح والبحث مجاني، ولا يوجد اشتراك.</p>
+      <button className="primary-button" onClick={() => { setShowAuthPrompt(false); onRequireAuth?.(); }}>إنشاء حساب / تسجيل الدخول</button>
+    </section></div>}
     {selected && <div className="job-detail-overlay"><section className="job-detail-panel">
       <div className="job-form-heading"><h3>{selected.title}</h3><button className="icon-button" onClick={() => setSelected(null)} aria-label="إغلاق"><X size={18}/></button></div>
       <p className="company">{selected.organization_name}</p>
