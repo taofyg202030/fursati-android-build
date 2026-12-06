@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { Bell, CheckCheck, RefreshCw } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { toArabicError } from "../lib/errorMessages";
 
 const notificationKindLabels: Record<string, string> = {
   payment_verified: "إيصال دفع",
@@ -45,7 +46,7 @@ export default function NotificationsPanel({ session }: { session: Session | nul
       if (loadError) throw loadError;
       setRows((data ?? []) as NotificationRow[]);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر تحميل الإشعارات.");
+      setError(toArabicError(cause, "تعذر تحميل الإشعارات."));
     } finally {
       setBusy(false);
     }
@@ -65,7 +66,7 @@ export default function NotificationsPanel({ session }: { session: Session | nul
       .eq("user_id", session.user.id)
       .is("read_at", null);
     if (updateError) {
-      setError(updateError.message);
+      setError(toArabicError(updateError, "تعذر تحديث الإشعار."));
     } else {
       setRows(current => current.map(row => row.id === id ? { ...row, read_at: new Date().toISOString() } : row));
       setNotice("تم تعليم الإشعار كمقروء.");
