@@ -125,9 +125,9 @@ export default function App() {
         <section className="hero"><div className="hero-copy"><span className="eyebrow"><Sparkles size={14}/> مستقبلك يبدأ بخطوة</span><h2>خطوتك نحو<br/>فرصة أفضل</h2><p>اكتشف فرص العمل المناسبة لمهاراتك وطموحك.</p><button className="primary-button" onClick={() => setTab("search")}>استكشف الوظائف <ChevronLeft size={17}/></button></div><div className="hero-art"><div className="art-circle"><BriefcaseBusiness size={58}/></div><span className="art-dot dot-one"/><span className="art-dot dot-two"/></div></section>
         <section className="stats"><div><strong>فرص جديدة</strong><span>تُضاف باستمرار</span></div><div><strong>بحث أسهل</strong><span>حسب مهنتك وموقعك</span></div><div><strong>تواصل موثوق</strong><span>بخطوات واضحة</span></div></section>
         <div className="section-heading"><div><span className="section-kicker">ابدأ من هنا</span><h2>أحدث فرص العمل</h2></div><button className="text-button" onClick={() => setTab("search")}>عرض الكل <ChevronLeft size={16}/></button></div>
-        <JobsBoard session={session} view="home"/>
+        <JobsBoard session={session} view="home" onRequireAuth={() => setTab("account")}/>
       </>}
-      {tab === "search" && <JobsBoard session={session} view="search"/>}
+      {tab === "search" && <JobsBoard session={session} view="search" onRequireAuth={() => setTab("account")}/>}
       {tab === "requests" && <ApplicationsPanel session={session}/>}
       {tab === "messages" && <ChatPanel session={session}/>}
       {tab === "alerts" && <NotificationsPanel session={session}/>}
