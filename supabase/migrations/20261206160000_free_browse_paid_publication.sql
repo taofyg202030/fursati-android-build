@@ -419,11 +419,19 @@ BEGIN
 
     INSERT INTO public.notifications(user_id, title, body, kind, related_id)
     VALUES
-      (v_unlock.requester_id, 'تم تأكيد دفعة فتح التواصل',
-       'تم تأكيد الدفع عبر إيصالات. ستُفتح المحادثة بعد اكتمال رسوم الطرفين وموافقتهما.',
+      (v_unlock.requester_id, 'تحديث رسوم فتح التواصل',
+       CASE WHEN v_unlock.requester_paid AND v_unlock.target_paid
+                  AND v_unlock.requester_approved AND v_unlock.target_approved
+            THEN 'اكتملت رسوم الطرفين وموافقتهما. أصبحت المحادثة متاحة الآن.'
+            ELSE 'تم تأكيد دفعة عبر إيصالات. راجع طلب التواصل لمعرفة المبلغ المتبقي والموافقة المطلوبة.'
+       END,
        'contact_payment_verified', v_unlock.id),
       (v_unlock.target_user_id, 'تحديث رسوم فتح التواصل',
-       'تم تأكيد دفعة مرتبطة بطلب التواصل. راجع الطلب لمعرفة المبلغ المتبقي والموافقة.',
+       CASE WHEN v_unlock.requester_paid AND v_unlock.target_paid
+                  AND v_unlock.requester_approved AND v_unlock.target_approved
+            THEN 'اكتملت رسوم الطرفين وموافقتهما. أصبحت المحادثة متاحة الآن.'
+            ELSE 'تم تأكيد دفعة عبر إيصالات. راجع طلب التواصل لمعرفة المبلغ المتبقي والموافقة المطلوبة.'
+       END,
        'contact_payment_verified', v_unlock.id);
   END IF;
 
