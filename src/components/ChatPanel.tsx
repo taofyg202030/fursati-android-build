@@ -23,6 +23,10 @@ type Conversation = {
   job_title: string;
   other_name: string;
   other_avatar: string;
+  payment_unlock_id?: string | null;
+  renewal_status?: string | null;
+  renewal_requester_paid?: boolean;
+  renewal_target_paid?: boolean;
 };
 type Message = {
   id: string; conversation_id: string; sender_id: string; body: string; created_at: string;
@@ -46,6 +50,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
+  const [paymentNotice, setPaymentNotice] = useState("");
   const imageInput = useRef<HTMLInputElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const audioChunks = useRef<Blob[]>([]);
@@ -81,11 +86,28 @@ export default function ChatPanel({ session }: { session: Session | null }) {
         participantProfiles.map((person): [string, ConversationParticipantProfile] => [person.conversation_id, person])
       );
       const jobMap = new Map((jobs ?? []).map(j => [j.id, j.title]));
+      const { data: renewals, error: renewalError } = await supabase.from("conversation_renewals")
+        .select("conversation_id,payment_unlock_id,status").in("conversation_id", ids);
+      if (renewalError) throw renewalError;
+      const renewalRows = renewals ?? [];
+      const paymentUnlockIds = renewalRows.map(item => item.payment_unlock_id);
+      const { data: paymentUnlocks, error: paymentUnlockError } = paymentUnlockIds.length
+        ? await supabase.from("contact_unlocks")
+            .select("id,requester_paid,target_paid").in("id", paymentUnlockIds)
+        : { data: [], error: null };
+      if (paymentUnlockError) throw paymentUnlockError;
+      const renewalMap = new Map(renewalRows.map(item => [item.conversation_id, item]));
+      const paymentUnlockMap = new Map((paymentUnlocks ?? []).map(item => [item.id, item]));
       const mapped = (rows ?? []).map(row => {
         const unlock = unlockMap.get(row.contact_unlock_id) ?? null;
         const profile = participantMap.get(row.id);
+        const renewal = renewalMap.get(row.id);
+        const renewalPayment = renewal ? paymentUnlockMap.get(renewal.payment_unlock_id) : null;
         return { ...row, contact_unlock: unlock, other_name: profile?.display_name || "مستخدم",
-          other_avatar: profile?.avatar_url || "", job_title: unlock ? jobMap.get(unlock.related_job_id) || "طلب عمل" : "محادثة" };
+          other_avatar: profile?.avatar_url || "", job_title: unlock ? jobMap.get(unlock.related_job_id) || "طلب عمل" : "محادثة",
+          payment_unlock_id: renewal?.payment_unlock_id ?? null, renewal_status: renewal?.status ?? null,
+          renewal_requester_paid: renewalPayment?.requester_paid ?? false,
+          renewal_target_paid: renewalPayment?.target_paid ?? false };
       });
       setConversations(mapped);
       setSelected(current => mapped.some(row => row.id === current) ? current : mapped[0]?.id ?? "");
@@ -124,8 +146,28 @@ export default function ChatPanel({ session }: { session: Session | null }) {
       if (error) throw error;
       setDraft("");
       await loadMessages();
+      await loadConversations();
     } catch (cause) { setError(toArabicError(cause, "تعذر إرسال الرسالة.")); }
     finally { setBusy(false); }
+  };
+
+  const startRenewalPayment = async (payForBoth: boolean) => {
+    if (!supabase || !active?.payment_unlock_id) return;
+    setBusy(true); setError(""); setPaymentNotice("");
+    try {
+      const { data, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
+        body: { purpose: "contact_unlock", contact_unlock_id: active.payment_unlock_id, pay_for_both: payForBoth }
+      });
+      if (paymentError) throw paymentError;
+      const payment = data?.payment;
+      if (!payment) throw new Error(data?.error || "تعذر إنشاء طلب الدفع.");
+      const details = payment.payment_code ? `رمز الدفع: ${payment.payment_code}` : "تم إنشاء طلب الدفع.";
+      setPaymentNotice(`${details} — المبلغ: ${payment.amount_yer} ريال. بعد الدفع سيُفتح التواصل تلقائياً عند تأكيد إيصال السداد.`);
+      if (payment.pay_url) window.open(payment.pay_url, "_blank", "noopener,noreferrer");
+      await loadConversations();
+    } catch (cause) {
+      setError(toArabicError(cause, "تعذر إنشاء طلب تجديد المحادثة."));
+    } finally { setBusy(false); }
   };
 
   const uploadMedia = async (file: File | Blob, kind: "image" | "audio") => {
@@ -223,7 +265,21 @@ export default function ChatPanel({ session }: { session: Session | null }) {
             <span className="chat-avatar">{active.other_avatar ? <img src={active.other_avatar} alt=""/> : active.other_name.slice(0,1)}</span>
             <span><strong>{active.other_name}</strong><small>{active.job_title}</small></span>
           </div><small>{active.word_limit} كلمة للمحادثة كاملة</small></div>
-          {!canSend && <div className="chat-locked"><LockKeyhole size={18}/> المحادثة مقفلة حتى تأكيد دفع الطرفين وموافقتهما.</div>}
+          {!canSend && (active.renewal_status === "pending" && active.payment_unlock_id ? <div className="chat-locked chat-renewal-panel">
+            <LockKeyhole size={18}/>
+            <div><strong>انتهى رصيد المحادثة البالغ 1000 كلمة.</strong>
+              <p>لتجديد الدردشة: يدفع كل طرف 200 ريال، أو يدفع أحدكما 400 ريال عن الطرفين. لا تُفتح المحادثة إلا بعد تأكيد الدفع.</p>
+              <div className="chat-tools">
+                {!active.renewal_requester_paid && active.contact_unlock?.requester_id === session.user.id ||
+                 !active.renewal_target_paid && active.contact_unlock?.target_user_id === session.user.id
+                  ? <button className="primary-button" disabled={busy} onClick={() => void startRenewalPayment(false)}>تجديد حصتي — 200 ريال</button> : null}
+                {!active.renewal_requester_paid && !active.renewal_target_paid
+                  ? <button className="secondary-button" disabled={busy} onClick={() => void startRenewalPayment(true)}>أدفع عن الطرفين — 400 ريال</button> : null}
+                <button className="text-button" disabled={busy} onClick={() => { void loadConversations(); void loadMessages(); }}>تحديث حالة الدفع</button>
+              </div>
+              {paymentNotice && <p role="status">{paymentNotice}</p>}
+            </div>
+          </div> : <div className="chat-locked"><LockKeyhole size={18}/> المحادثة مقفلة حتى تأكيد دفع الطرفين وموافقتهما.</div>)}
           <div className="chat-messages">{messages.length ? messages.map(message => <div key={message.id} className={message.sender_id === session.user.id ? "chat-bubble mine" : "chat-bubble"}>
             {message.message_type === "image" && mediaUrls[message.id] ? <a href={mediaUrls[message.id]} target="_blank" rel="noreferrer"><img className="chat-image" src={mediaUrls[message.id]} alt="صورة مرسلة"/></a> :
               message.message_type === "audio" && mediaUrls[message.id] ? <audio className="chat-audio" controls preload="metadata" src={mediaUrls[message.id]}/> :
