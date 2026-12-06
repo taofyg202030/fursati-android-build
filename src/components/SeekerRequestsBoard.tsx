@@ -1,0 +1,228 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { BriefcaseBusiness, RefreshCw, Search, ShieldCheck, WalletCards } from "lucide-react";
+import { supabase } from "../lib/supabase";
+import { professionCategories } from "../data/professions";
+
+type WorkRequest = {
+  id: string;
+  user_id: string;
+  profession_name: string;
+  profession_slug: string | null;
+  city: string;
+  experience_years: number | null;
+  work_shift: string[];
+  employment_type: string[];
+  skills: string[];
+  bio: string | null;
+  profession_fields: Record<string, string>;
+  status: "draft" | "published" | "closed";
+  published_at: string | null;
+};
+type Checkout = {
+  id: string;
+  amount_yer: number;
+  payment_code?: string | null;
+  pay_url?: string | null;
+  expires_at?: string | null;
+  receipt_status: string;
+};
+
+export default function SeekerRequestsBoard({ session }: { session: Session | null }) {
+  const [rows, setRows] = useState<WorkRequest[]>([]);
+  const [role, setRole] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [profession, setProfession] = useState("");
+  const [otherProfession, setOtherProfession] = useState("");
+  const [city, setCity] = useState("");
+  const [experience, setExperience] = useState("");
+  const [shift, setShift] = useState<string[]>([]);
+  const [employment, setEmployment] = useState<string[]>([]);
+  const [skills, setSkills] = useState("");
+  const [bio, setBio] = useState("");
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [checkout, setCheckout] = useState<Checkout | null>(null);
+  const [reference, setReference] = useState("");
+
+  const selectedProfession = professionCategories.find(item => item.slug === profession);
+  const custom = profession === "__other__";
+  const professionName = custom ? otherProfession.trim() : selectedProfession?.nameAr ?? "";
+  const professionFields = selectedProfession?.fields ?? [];
+
+  const load = useCallback(async () => {
+    if (!supabase) return;
+    setBusy(true); setError("");
+    try {
+      if (session) {
+        const { data: profile, error: profileError } = await supabase.from("profiles")
+          .select("role,city").eq("id", session.user.id).single();
+        if (profileError) throw profileError;
+        setRole(profile.role ?? "");
+        if (!city && profile.city) setCity(profile.city);
+      } else setRole("");
+      const { data, error: rowsError } = await supabase.from("job_seeker_requests")
+        .select("id,user_id,profession_name,profession_slug,city,experience_years,work_shift,employment_type,skills,bio,profession_fields,status,published_at")
+        .in("status", session ? ["published", "draft"] : ["published"])
+        .order("published_at", { ascending: false, nullsFirst: false }).limit(200);
+      if (rowsError) throw rowsError;
+      setRows((data ?? []) as WorkRequest[]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر تحميل طلبات الباحثين عن عمل.");
+    } finally { setBusy(false); }
+  }, [session]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    if (!checkout || checkout.receipt_status === "verified" || checkout.receipt_status === "failed" || !supabase || !session) return;
+    const client = supabase;
+    let active = true;
+    const timer = window.setInterval(async () => {
+      const { data, error: paymentError } = await client.from("payment_transactions")
+        .select("status,receipt_number").eq("id", checkout.id).eq("payer_id", session.user.id).maybeSingle();
+      if (!active || paymentError || !data) return;
+      if (data.status === "verified") {
+        setCheckout(current => current ? { ...current, receipt_status: "verified" } : current);
+        setNotice(data.receipt_number ? "تم تأكيد رسوم النشر وإصدار الإيصال " + data.receipt_number + ". ظهر طلبك في قائمة المهنة." : "تم تأكيد الدفع ونشر طلبك في قائمة المهنة.");
+        await load();
+      } else if (data.status === "failed") {
+        setCheckout(current => current ? { ...current, receipt_status: "failed" } : current);
+        setError("تعذر تأكيد الدفع. راجع سجل المدفوعات قبل إنشاء طلب جديد.");
+      } else if (data.status === "under_review") {
+        setCheckout(current => current ? { ...current, receipt_status: "under_review" } : current);
+      }
+    }, 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [checkout, session, load]);
+
+  const filtered = useMemo(() => rows.filter(row =>
+    row.status === "published" &&
+    [row.profession_name, row.city, row.bio, ...(row.skills ?? [])].join(" ").toLocaleLowerCase("ar")
+      .includes(query.trim().toLocaleLowerCase("ar"))
+  ), [rows, query]);
+
+  const toggle = (value: string, values: string[], setter: (next: string[]) => void) =>
+    setter(values.includes(value) ? values.filter(item => item !== value) : [...values, value]);
+
+  const publishRequest = async () => {
+    if (!supabase || !session) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      if (role !== "job_seeker") throw new Error("نشر طلب العمل متاح لحسابات الباحثين عن عمل فقط.");
+      if (!professionName || professionName.length < 2) throw new Error("اختر مهنتك أو اكتب اسم المهنة الأخرى.");
+      if (city.trim().length < 2) throw new Error("أدخل المدينة أو المحافظة.");
+      const years = experience.trim() ? Number(experience) : null;
+      if (years !== null && (!Number.isFinite(years) || years < 0 || years > 80)) throw new Error("تحقق من سنوات الخبرة.");
+      const { data: draft, error: insertError } = await supabase.from("job_seeker_requests").insert({
+        user_id: session.user.id,
+        profession_name: professionName,
+        profession_slug: selectedProfession?.slug ?? null,
+        city: city.trim(),
+        experience_years: years,
+        work_shift: shift,
+        employment_type: employment,
+        skills: skills.split(/[،,]/).map(item => item.trim()).filter(Boolean),
+        bio: bio.trim() || null,
+        profession_fields: fields,
+        status: "draft"
+      }).select("id").single();
+      if (insertError) throw insertError;
+      const { data, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
+        body: { purpose: "seeker_request_publish", seeker_request_id: draft.id }
+      });
+      if (paymentError) throw paymentError;
+      if (!data?.payment) throw new Error(data?.error || "تم حفظ الطلب كمسودة، لكن تعذر إنشاء طلب الدفع.");
+      setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
+      setReference("");
+      setNotice("تم حفظ طلبك كمسودة. لن يظهر للآخرين إلا بعد تأكيد رسوم النشر البالغة 200 ريال.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر إنشاء طلب العمل.");
+    } finally { setBusy(false); }
+  };
+
+  const submitReference = async () => {
+    if (!supabase || !checkout || !reference.trim()) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("esaalat-submit-reference", {
+        body: { payment_id: checkout.id, reference: reference.trim() }
+      });
+      if (invokeError) throw invokeError;
+      if (!data?.received) throw new Error(data?.error || "تعذر إرسال مرجع التحويل.");
+      setCheckout(current => current ? { ...current, receipt_status: "under_review" } : current);
+      setNotice("تم إرسال مرجع التحويل للتحقق. سيظهر طلبك بعد وصول تأكيد الدفع الموثق.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر إرسال المرجع.");
+    } finally { setBusy(false); }
+  };
+
+  return <section className="applications-panel seeker-requests-board">
+    <div className="jobs-board-heading">
+      <div><span className="section-kicker">فرص مقدمي العمل</span><h2>جميع الباحثين عن عمل</h2></div>
+      <button className="text-button" onClick={() => void load()} disabled={busy}><RefreshCw size={15}/> تحديث</button>
+    </div>
+    {session && role === "job_seeker" && <button className="primary-button jobs-create-button" onClick={() => setShowForm(value => !value)}>
+      <BriefcaseBusiness size={17}/>{showForm ? "إغلاق نموذج طلب العمل" : "انشر طلبك للبحث عن عمل — 200 ريال"}
+    </button>}
+    {!session && <p className="profile-hint">تصفح طلبات الباحثين مجاني. سجّل الدخول لنشر طلبك المهني.</p>}
+    {error && <p className="auth-error" role="alert">{error}</p>}
+    {notice && <p className="auth-success" role="status">{notice}</p>}
+    {showForm && <div className="job-publish-form">
+      <h3>بيانات طلب العمل</h3>
+      <label className="auth-field"><span>اختر مهنتك من قائمة المنصة</span>
+        <select value={profession} onChange={event => { setProfession(event.target.value); setOtherProfession(""); setFields({}); }}>
+          <option value="">اختر المهنة</option>
+          {Array.from(new Set(professionCategories.map(item => item.groupAr))).map(group =>
+            <optgroup key={group} label={group}>{professionCategories.filter(item => item.groupAr === group).map(item =>
+              <option key={item.slug} value={item.slug}>{item.nameAr}</option>)}</optgroup>)}
+          <option value="__other__">مهنة أخرى — غير موجودة في القائمة</option>
+        </select>
+      </label>
+      {custom && <label className="auth-field"><span>اسم المهنة الأخرى</span><input value={otherProfession} onChange={event => setOtherProfession(event.target.value)} maxLength={120} placeholder="اكتب اسم مهنتك"/></label>}
+      {professionFields.length > 0 && <div className="profile-form-section"><h4>حقول مهنية خاصة بـ {selectedProfession?.nameAr}</h4>
+        {professionFields.filter(field => field.key !== "experience_years").map(field => <label className="auth-field" key={field.key}><span>{field.label}</span>
+          <input value={fields[field.key] ?? ""} onChange={event => setFields(current => ({ ...current, [field.key]: event.target.value }))}/></label>)}
+      </div>}
+      <div className="profile-two-columns">
+        <label className="auth-field"><span>المدينة / المحافظة</span><input value={city} onChange={event => setCity(event.target.value)} placeholder="صنعاء"/></label>
+        <label className="auth-field"><span>سنوات الخبرة</span><input type="number" min="0" max="80" value={experience} onChange={event => setExperience(event.target.value)}/></label>
+      </div>
+      <fieldset className="profile-choice-group"><legend>فترة العمل</legend><div className="profile-choice-options">
+        {["صباحي","مسائي","ليلي","مرن"].map(value => <label className="profile-check" key={value}><input type="checkbox" checked={shift.includes(value)} onChange={() => toggle(value, shift, setShift)}/><span>{value}</span></label>)}
+      </div></fieldset>
+      <fieldset className="profile-choice-group"><legend>نوع الدوام</legend><div className="profile-choice-options">
+        {["دوام كامل","دوام جزئي","عمل يومي","عمل مؤقت","عن بُعد"].map(value => <label className="profile-check" key={value}><input type="checkbox" checked={employment.includes(value)} onChange={() => toggle(value, employment, setEmployment)}/><span>{value}</span></label>)}
+      </div></fieldset>
+      <label className="auth-field"><span>المهارات</span><input value={skills} onChange={event => setSkills(event.target.value)} placeholder="افصل المهارات بفاصلة"/></label>
+      <label className="auth-field"><span>نبذة عن خبرتك وما تبحث عنه</span><textarea rows={4} value={bio} onChange={event => setBio(event.target.value)}/></label>
+      <p className="profile-hint">يُحفظ الطلب كمسودة أولاً، ولا يظهر في القوائم العامة إلا بعد تأكيد إيصالات لرسوم النشر 200 ريال.</p>
+      <button className="primary-button" disabled={busy} onClick={() => void publishRequest()}>{busy ? "جارٍ الحفظ وتجهيز الدفع..." : "حفظ الطلب ومتابعة دفع 200 ريال"}</button>
+    </div>}
+    {checkout && <div className="checkout-card">
+      <strong>رسوم نشر طلب العمل</strong><p>المبلغ: <b>{checkout.amount_yer} ريال يمني</b></p>
+      <p className="checkout-status"><ShieldCheck size={17}/>{checkout.receipt_status === "verified" ? "تم تأكيد الدفع ونشر الطلب" : checkout.receipt_status === "failed" ? "تعذر تأكيد الدفع" : checkout.receipt_status === "under_review" ? "مرجع التحويل قيد المراجعة" : "بانتظار تأكيد إيصالات"}</p>
+      {checkout.payment_code && <p>كود إيصالات: <b dir="ltr">{checkout.payment_code}</b></p>}
+      {checkout.pay_url && <p><a className="payment-link" href={checkout.pay_url} target="_blank" rel="noreferrer">فتح صفحة الدفع</a></p>}
+      {checkout.receipt_status !== "verified" && checkout.receipt_status !== "failed" && <>
+        <label htmlFor="seeker-request-reference">مرجع التحويل</label>
+        <input id="seeker-request-reference" value={reference} onChange={event => setReference(event.target.value)} dir="ltr" maxLength={128} placeholder="أدخل مرجع العملية بعد التحويل"/>
+        <button className="primary-button" disabled={busy || !reference.trim()} onClick={() => void submitReference()}>{busy ? "جارٍ الإرسال..." : "إرسال المرجع للتحقق"}</button>
+      </>}
+    </div>}
+    <label className="auth-field"><span>ابحث عن مهنة أو مدينة أو مهارة</span><div className="occupation-search-input"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث عن سائقين، أطباء، مهندسين..."/></div></label>
+    {busy && rows.length === 0 ? <div className="empty-state">جارٍ تحميل الطلبات...</div> : filtered.length === 0 ? <div className="empty-state">لا توجد طلبات منشورة مطابقة حالياً.</div> :
+      filtered.map(row => <article className="application-card" key={row.id}>
+        <div><strong>{row.profession_name}</strong><span>{row.city} · {row.experience_years == null ? "الخبرة غير محددة" : row.experience_years + " سنة خبرة"}</span>
+          <small>{[...(row.work_shift ?? []), ...(row.employment_type ?? [])].join(" · ")}</small>
+          {row.skills?.length > 0 && <small>المهارات: {row.skills.join("، ")}</small>}
+          {row.bio && <p>{row.bio}</p>}
+          {Object.entries(row.profession_fields ?? {}).filter(([, value]) => value).map(([key, value]) => <small key={key}>{key}: {value}</small>)}
+        </div>
+        <span className="application-status status-accepted">طلب عمل منشور</span>
+      </article>)}
+  </section>;
+}
