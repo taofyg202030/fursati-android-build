@@ -894,14 +894,18 @@ export const professionCategories: ProfessionCategory[] = [
     work_location: ["موقع زراعي", "مصنع", "ورشة", "ميداني", "حسب الاتفاق"]
   };
   const optionalKeys = new Set(["portfolio_url", "work_samples", "license_expiry", "route_experience", "uniform_required"]);
-  const fields = (technicalFields[item.slug] ?? sharedFields).map(([key, label]) => ({
-    key, label,
+  const baseFields: ProfessionField[] = technicalFields[item.slug] ?? sharedFields.map(([key, label]) => ({ key, label }));
+  const fields = baseFields.map(field => {
+    const { key, label } = field;
+    return {
+    ...field,
     ...(choices[key] ? { options: choices[key] } : {}),
     ...(key === "portfolio_url" ? { inputType: "url", placeholder: "https://" } : {}),
     ...(key === "license_expiry" ? { inputType: "date" } : {}),
     required: !optionalKeys.has(key),
     ...(!choices[key] && !["portfolio_url","license_expiry"].includes(key) ? { placeholder: "اكتب " + label + " بالتفصيل" } : {})
-  }));
+  };
+  });
   return { ...item, fields };
 });
 
