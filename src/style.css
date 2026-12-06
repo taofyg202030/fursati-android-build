@@ -104,3 +104,21 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .status-withdrawn { background:#f0f1f2; color:#737b80 !important; }
 .application-actions { display:flex; flex-wrap:wrap; gap:8px; border-top:1px solid #eff2ef; padding-top:8px; }
 .danger-text { color:#b43c36; }
+
+
+/* Visual profession picker for publishing jobs */
+.job-category-picker{display:grid;gap:14px;padding:15px;background:#fff;border:1px solid #e5ece6;border-radius:18px}
+.job-category-picker h3{margin:4px 0 0;font-size:17px}
+.job-category-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.job-category-tile{position:relative;min-height:150px;padding:16px 13px;border:1px solid #dfe7e1;border-radius:19px;background:#fff;display:flex;flex-direction:column;align-items:flex-end;justify-content:flex-start;text-align:right;color:#20392e;gap:9px;box-shadow:0 3px 12px #173c2b08}
+.job-category-tile:active,.job-profession-tile:active{transform:scale(.985);border-color:#8ab8a2}
+.job-category-icon{width:48px;height:48px;border-radius:15px;background:#eaf4ee;display:grid;place-items:center;font-size:25px}
+.job-category-tile strong{font-size:15px;margin-top:3px}
+.job-category-tile>span:nth-last-child(2){font-size:11px;color:#849188}
+.job-category-arrow{position:absolute;left:13px;top:17px;color:#83a093;font-size:20px}
+.job-profession-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.job-profession-tile{display:grid;gap:7px;text-align:right;padding:13px 11px;border:1px solid #e3ebe4;border-radius:13px;background:#f9fbf9;color:#254537}
+.job-profession-tile strong{font-size:13px}
+.job-profession-tile span{font-size:10px;color:#788a7f}
+.job-category-back{justify-self:start}
+@media(max-width:360px){.job-category-tile{min-height:135px;padding:12px 10px}.job-category-tile strong{font-size:13px}}
