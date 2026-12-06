@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import ProfileEditor from "./components/ProfileEditor";
+import SettingsPanel from "./components/SettingsPanel";
 import AdminDashboard from "./components/AdminDashboard";
 import JobsBoard from "./components/JobsBoard";
 import ApplicationsPanel from "./components/ApplicationsPanel";
@@ -152,7 +153,7 @@ export default function App() {
           <p className="auth-footnote">لا تُطلب رسوم التسجيل أثناء التحقق. أي رسوم تُعالج لاحقاً عبر مسار دفع مستقل وآمن.</p>
         </div>
       </>}
-      <div className="settings-list"><div><Bell size={18}/> إعدادات الإشعارات <span>قريباً</span></div></div></>}
+      <SettingsPanel session={session}/></>}
       </>
     </main>
     <nav className="bottom-nav">{tabs.map(t => { const Icon = t.icon; return <button key={t.id} className={tab === t.id ? "nav-item active" : "nav-item"} onClick={() => setTab(t.id)}><Icon size={20}/><span>{t.label}</span></button>; })}</nav>
