@@ -165,6 +165,15 @@ CREATE TRIGGER guard_job_publication_before_write
   BEFORE INSERT OR UPDATE OF status, employer_id ON public.jobs
   FOR EACH ROW EXECUTE FUNCTION public.guard_job_publication();
 
+-- Prevent duplicate contact requests for the same job and pair, regardless of direction.
+CREATE UNIQUE INDEX IF NOT EXISTS contact_unlocks_one_pair_per_job
+  ON public.contact_unlocks (
+    related_job_id,
+    LEAST(requester_id, target_user_id),
+    GREATEST(requester_id, target_user_id)
+  )
+  WHERE related_job_id IS NOT NULL;
+
 -- Both sides of an accepted application may initiate a contact request.
 CREATE OR REPLACE FUNCTION public.validate_contact_unlock_request()
 RETURNS trigger
