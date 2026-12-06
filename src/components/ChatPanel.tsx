@@ -250,7 +250,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
 
   return <section className="chat-panel">
     <div className="jobs-board-heading"><div><span className="section-kicker">التواصل الآمن</span><h2>محادثاتي</h2></div>
-      <button className="text-button" onClick={() => { void loadConversations(); void loadMessages(); }} disabled={busy}><RefreshCw size={15}/> تحديث</button></div>
+      <button className="text-button" onClick={() => { void loadConversations(); void loadMessages(); void loadRenewal(); }} disabled={busy}><RefreshCw size={15}/> تحديث</button></div>
     {error && <p className="auth-error" role="alert">{error}</p>}
     {!conversations.length ? <div className="empty-state">{busy ? "جارٍ تحميل المحادثات..." : "لا توجد محادثات مفتوحة حتى الآن. تظهر المحادثة بعد اكتمال الدفع وموافقة الطرفين."}</div> :
       <div className="chat-layout">
