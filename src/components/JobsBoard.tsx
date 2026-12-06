@@ -71,16 +71,23 @@ export default function JobsBoard({ session, view }: Props) {
     if (!supabase) { setError("الاتصال بقاعدة البيانات غير مهيأ."); return; }
     setBusy(true); setError("");
     try {
-      const { data: jobRows, error: jobsError } = await supabase.from("public_job_listings")
-        .select("id,employer_id,title,description,city,district,employment_type,work_shift,salary_min,salary_max,requirements,published_at,organization_name,category_id,category_name,category_group,profession_fields,profession_field_definitions")
-        .order("published_at", { ascending: false }).limit(100);
-      if (jobsError) throw jobsError;
-      setJobs((jobRows ?? []) as Job[]);
+      // Load profession categories independently so a public jobs-view error
+      // cannot prevent the category picker and profession-specific fields.
       const { data: categoryRows, error: categoryError } = await supabase.from("job_categories")
         .select("id,slug,name_ar,parent_id,profession_fields,sort_order")
         .eq("is_active", true).order("sort_order");
       if (categoryError) throw categoryError;
       setCategories((categoryRows ?? []) as Category[]);
+
+      const { data: jobRows, error: jobsError } = await supabase.from("public_job_listings")
+        .select("id,employer_id,title,description,city,district,employment_type,work_shift,salary_min,salary_max,requirements,published_at,organization_name,category_id,category_name,category_group,profession_fields,profession_field_definitions")
+        .order("published_at", { ascending: false }).limit(100);
+      if (jobsError) {
+        setJobs([]);
+        setError("تعذر تحميل الوظائف المنشورة، لكن يمكنك استعراض الأقسام وتجهيز إعلانك. تفاصيل الاتصال: " + jobsError.message);
+      } else {
+        setJobs((jobRows ?? []) as Job[]);
+      }
       if (session) {
         const [{ data: profile, error: profileError }, { data: employer, error: employerError }, { data: apps, error: appsError }] = await Promise.all([
           supabase.from("profiles").select("role").eq("id", session.user.id).maybeSingle(),
@@ -110,7 +117,7 @@ export default function JobsBoard({ session, view }: Props) {
     if (!supabase || !session) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      if ((role !== "employer" && role !== "admin") || verification !== "verified") throw new Error("نشر الوظائف متاح للمؤسسات الموثقة وحساب مالك المنصة المعتمد فقط.");
+      if (role !== "admin" && (role !== "employer" || verification !== "verified")) throw new Error("نشر الوظائف متاح للمؤسسات الموثقة وحساب مالك المنصة المعتمد فقط.");
       if (!form.category_id) throw new Error("اختر المهنة أو التصنيف الوظيفي أولاً.");
       const chosenProfession = professionCategories.find(item => item.slug === selectedCategory?.slug);
       if (!chosenProfession) throw new Error("تعذر تحميل حقول المهنة المختارة.");
@@ -179,7 +186,7 @@ export default function JobsBoard({ session, view }: Props) {
       <button className="text-button" onClick={() => void load()} disabled={busy}><RefreshCw size={15}/> تحديث</button>
     </div>
 
-    {(role === "employer" || role === "admin") && (verification === "verified" ?
+    {(role === "admin" || (role === "employer" && verification === "verified")) && (true ?
       <button className="primary-button jobs-create-button" onClick={() => { setShowCategoryPicker(v => !v); setShowForm(false); setSelectedGroupId(null); setError(""); }}><PlusCircle size={17}/> {showCategoryPicker || showForm ? "إغلاق نشر الوظيفة" : "انشر وظيفة في قسمها"}</button> :
       <p className="profile-hint jobs-verification-hint">{role === "admin" ? "يلزم اعتماد جهة العمل التابعة لمالك المنصة قبل إظهار إعلاناته للعامة." : "حساب المؤسسة غير موثق بعد. بعد اعتماد الإدارة ستتمكن من نشر الوظائف."}</p>)}
 
