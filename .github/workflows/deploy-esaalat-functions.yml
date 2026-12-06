@@ -18,7 +18,7 @@ jobs:
       - name: Checkout integration branch
         uses: actions/checkout@v4
         with:
-          ref: feature/free-browse-paid-publish-contact
+          ref: feature/esaalat-payment-integration
 
       - name: Set up Deno
         uses: denoland/setup-deno@v2
