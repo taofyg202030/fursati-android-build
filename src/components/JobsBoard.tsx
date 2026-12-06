@@ -152,6 +152,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       if (data.status === "verified") {
         setCheckout(current => current ? { ...current, receipt_status: "verified", receipt_number: data.receipt_number } : current);
         if (checkout.purpose === "job_promote") {
+          window.dispatchEvent(new Event("fursati-promoted-job-updated"));
           setNotice(data.receipt_number ? `تم تأكيد رسوم الترويج وإصدار الإيصال رقم ${data.receipt_number}. ظهرت الوظيفة في الشريط العلوي للجميع.` : "تم تأكيد رسوم الترويج وظهرت الوظيفة في الشريط العلوي للجميع.");
         } else {
           setPendingJobId(null); setShowForm(false); setForm(emptyForm);
