@@ -55,29 +55,31 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!supabase || !session) { setUnreadNotifications(0); return; }
+    const client = supabase;
+    if (!client || !session) { setUnreadNotifications(0); return; }
+    const userId = session.user.id;
     let active = true;
     const refreshUnread = async () => {
-      const { count, error } = await supabase
+      const { count, error } = await client
         .from("notifications")
         .select("id", { count: "exact", head: true })
-        .eq("user_id", session.user.id)
+        .eq("user_id", userId)
         .is("read_at", null);
       if (active && !error && typeof count === "number") setUnreadNotifications(count);
     };
     void refreshUnread();
     const localReadUpdate = () => { void refreshUnread(); };
     window.addEventListener("fursati-notifications-read", localReadUpdate);
-    const channel = supabase.channel(`unread-notifications-${session.user.id}`)
+    const channel = client.channel(`unread-notifications-${userId}`)
       .on("postgres_changes", {
         event: "*", schema: "public", table: "notifications",
-        filter: `user_id=eq.${session.user.id}`
+        filter: `user_id=eq.${userId}`
       }, () => { void refreshUnread(); })
       .subscribe();
     return () => {
       active = false;
       window.removeEventListener("fursati-notifications-read", localReadUpdate);
-      void supabase?.removeChannel(channel);
+      void client.removeChannel(channel);
     };
   }, [session]);
 
