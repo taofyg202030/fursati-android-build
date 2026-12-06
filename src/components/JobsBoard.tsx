@@ -198,7 +198,7 @@ export default function JobsBoard({ session, view }: Props) {
         work_shift: form.work_shift,
         salary_min: min,
         salary_max: max,
-        requirements: form.requirements.split(/[،,\\n]/).map(value => value.trim()).filter(Boolean),
+        requirements: form.requirements.split(/[،,\n]/).map(value => value.trim()).filter(Boolean),
         status: "draft"
       }).select("id").single();
       if (insertError) throw insertError;
