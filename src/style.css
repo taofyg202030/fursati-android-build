@@ -258,3 +258,24 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .profession-workspace-heading{padding:15px;margin:0 0 8px;border:1px solid #dfeae2;border-radius:16px;background:#f5faf6}
 .profession-workspace-heading h2{margin:5px 0;color:#244c3b;font-size:20px}
 .profession-workspace-heading p{margin:4px 0 8px;color:#738278;font-size:12px;line-height:1.7}
+
+/* Account settings and privacy controls */
+.account-settings{display:grid;gap:15px;margin:18px 0 30px;padding:16px;border:1px solid #e3ebe5;border-radius:18px;background:#fff}
+.settings-heading{display:flex;align-items:center;justify-content:space-between;color:#28765a}
+.settings-heading h3{margin:5px 0 0;color:#244c3b;font-size:18px}
+.settings-section{display:grid;gap:10px;padding-top:13px;border-top:1px solid #edf1ed}
+.settings-section h4{display:flex;align-items:center;gap:7px;margin:0;color:#315b49;font-size:14px}
+.settings-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 11px;border:1px solid #edf1ed;border-radius:12px;background:#fbfdfb;cursor:pointer}
+.settings-toggle>span{display:grid;gap:4px}
+.settings-toggle strong{font-size:12px;color:#31463a}
+.settings-toggle small,.settings-note{font-size:10px;line-height:1.7;color:#7a887f}
+.settings-toggle input{width:19px;height:19px;accent-color:#28765a;flex:0 0 auto}
+.settings-save,.password-section .secondary-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:43px}
+.settings-field{display:grid;gap:6px;font-size:11px;font-weight:700;color:#52675c}
+.settings-field input{width:100%;min-height:43px;padding:10px 12px;border:1px solid #dfe8e1;border-radius:10px;background:#fff;font:inherit;font-weight:400}
+.password-input-wrap{display:flex;align-items:center;gap:6px}
+.password-input-wrap input{flex:1;min-width:0}
+.password-input-wrap button{width:42px;min-height:42px;display:grid;place-items:center;border:1px solid #dfe8e1;border-radius:10px;background:#f7faf7;color:#527464}
+.settings-error,.settings-success{margin:0;padding:10px 12px;border-radius:10px;font-size:11px;line-height:1.7}
+.settings-error{background:#fff0ef;color:#a53e37}
+.settings-success{background:#eef8f0;color:#286c48}
