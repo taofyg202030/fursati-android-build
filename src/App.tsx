@@ -27,6 +27,7 @@ const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
 export default function App() {
   const [tab, setTab] = useState<Tab>("home");
   const [searchTerm, setSearchTerm] = useState("");
+  const [selectedProfession, setSelectedProfession] = useState("");
   const [role, setRole] = useState<"باحث عن عمل" | "صاحب عمل">("باحث عن عمل");
   const [session, setSession] = useState<Session | null>(null);
   const [authMode, setAuthMode] = useState<"signup" | "login">("signup");
@@ -128,12 +129,12 @@ export default function App() {
       {tab === "home" && <>
         <section className="hero"><div className="hero-copy"><span className="eyebrow"><Sparkles size={14}/> مستقبلك يبدأ بخطوة</span><h2>خطوتك نحو<br/>فرصة أفضل</h2><p>اكتشف فرص العمل المناسبة لمهاراتك وطموحك.</p><button className="primary-button" onClick={() => setTab("search")}>استكشف الوظائف <ChevronLeft size={17}/></button></div><div className="hero-art"><div className="art-circle"><BriefcaseBusiness size={58}/></div><span className="art-dot dot-one"/><span className="art-dot dot-two"/></div></section>
         <section className="stats"><div><strong>فرص جديدة</strong><span>تُضاف باستمرار</span></div><div><strong>بحث أسهل</strong><span>حسب مهنتك وموقعك</span></div><div><strong>تواصل موثوق</strong><span>بخطوات واضحة</span></div></section>
-        <OccupationCategories onExplore={term => { if (term === "مهنة أخرى") { setTab("account"); } else { setSearchTerm(term); setTab("search"); } }}/>
+        <OccupationCategories onExplore={term => { if (term === "مهنة أخرى") { setTab("account"); } else { setSelectedProfession(term); setSearchTerm(term); setTab("search"); } }}/>
         <JobsBoard session={session} view="home" onRequireAuth={() => setTab("account")}/>
         <SeekerRequestsBoard session={session}/>
         <PlatformOverview/>
       </>}
-      {tab === "search" && <><JobsBoard session={session} view="search" initialQuery={searchTerm} onRequireAuth={() => setTab("account")}/><SeekerRequestsBoard session={session} initialQuery={searchTerm}/></>}
+      {tab === "search" && <><div className="profession-workspace"><div className="profession-workspace-heading"><span className="section-kicker">المهنة المختارة</span><h2>{selectedProfession || "كل الوظائف"}</h2><p>الحقول المهنية وأزرار النشر الخاصة بهذه المهنة تظهر هنا.</p><button className="text-button" onClick={() => { setSelectedProfession(""); setSearchTerm(""); setTab("home"); }}>العودة إلى المجالات</button></div><JobsBoard session={session} view="search" initialQuery={selectedProfession || searchTerm} selectedProfessionName={selectedProfession} onRequireAuth={() => setTab("account")}/><SeekerRequestsBoard session={session} initialQuery={selectedProfession || searchTerm} initialProfessionName={selectedProfession}/></div></>}
       {tab === "requests" && <ApplicationsPanel session={session}/>}
       {tab === "messages" && <ChatPanel session={session}/>}
       {tab === "alerts" && <NotificationsPanel session={session}/>}
