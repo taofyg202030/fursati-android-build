@@ -8,7 +8,7 @@ type Row = {
   job_title: string; city: string; employment_type: string; employer_id: string;
 };
 type Unlock = {
-  id: string; requester_id: string; target_user_id: string; related_job_id: string;
+  id: string; requester_id: string; target_user_id: string; related_job_id: string | null; related_seeker_request_id: string | null;
   requester_paid: boolean; target_paid: boolean; requester_approved: boolean; target_approved: boolean; status: string;
   job_title: string;
 };
@@ -59,17 +59,23 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
         }
       }else setRows([]);
       const {data:unlockRows,error:unlockError}=await supabase.from("contact_unlocks")
-        .select("id,requester_id,target_user_id,related_job_id,requester_paid,target_paid,requester_approved,target_approved,status")
+        .select("id,requester_id,target_user_id,related_job_id,related_seeker_request_id,requester_paid,target_paid,requester_approved,target_approved,status")
         .or(`requester_id.eq.${session.user.id},target_user_id.eq.${session.user.id}`).order("created_at",{ascending:false});
       if(unlockError)throw unlockError;
-      const ids=[...new Set((unlockRows??[]).map(u=>u.related_job_id).filter(Boolean))];
+      const ids=[...new Set((unlockRows??[]).map(u=>u.related_job_id).filter((id):id is string=>Boolean(id)))];
+      const requestIds=[...new Set((unlockRows??[]).map(u=>u.related_seeker_request_id).filter((id):id is string=>Boolean(id)))];
       let titles=new Map<string,string>();
       if(ids.length){
         const {data:jobs,error:jobsError}=await supabase.from("jobs").select("id,title").in("id",ids);
         if(jobsError)throw jobsError;
         titles=new Map((jobs??[]).map(j=>[j.id,j.title]));
       }
-      setUnlocks((unlockRows??[]).map(u=>({...u,job_title:titles.get(u.related_job_id)??"طلب عمل"})));
+      if(requestIds.length){
+        const {data:requests,error:requestsError}=await supabase.from("job_seeker_requests").select("id,profession_name").in("id",requestIds);
+        if(requestsError)throw requestsError;
+        for(const request of requests??[]) titles.set(request.id, "مقابلة: "+request.profession_name);
+      }
+      setUnlocks((unlockRows??[]).map(u=>({...u,job_title:(u.related_job_id?titles.get(u.related_job_id):undefined)??(u.related_seeker_request_id?titles.get(u.related_seeker_request_id):undefined)??"طلب عمل"})));
     }catch(cause){setError(cause instanceof Error?cause.message:"تعذر تحميل الطلبات.");}
     finally{setBusy(false);}
   },[session]);
