@@ -39,7 +39,7 @@ type Category = {
   sort_order: number;
 };
 
-type Props = { session: Session | null; view: "home" | "search"; initialQuery?: string; selectedProfessionName?: string; onRequireAuth?: () => void };
+type Props = { session: Session | null; view: "home" | "search"; initialQuery?: string; initialJobId?: string; selectedProfessionName?: string; onRequireAuth?: () => void };
 
 type PublishCheckout = {
   id: string; amount_yer: number; purpose: string; receipt_status: string;
@@ -61,7 +61,7 @@ function salaryText(job: Job) {
   return min && max ? min + " - " + max + " ريال" : (min || max) + " ريال";
 }
 
-export default function JobsBoard({ session, view, initialQuery = "", selectedProfessionName = "", onRequireAuth }: Props) {
+export default function JobsBoard({ session, view, initialQuery = "", initialJobId = "", selectedProfessionName = "", onRequireAuth }: Props) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [draftJobs, setDraftJobs] = useState<{ id: string; title: string }[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -127,6 +127,8 @@ export default function JobsBoard({ session, view, initialQuery = "", selectedPr
   }, [session]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => { if (initialJobId && jobs.length) { const match = jobs.find(job => job.id === initialJobId); if (match) setSelected(match); } }, [initialJobId, jobs]);
 
   useEffect(() => {
     if (!selectedProfessionName || !categories.length || role !== "employer" || verification !== "verified") return;
@@ -352,7 +354,7 @@ export default function JobsBoard({ session, view, initialQuery = "", selectedPr
 
     {showForm && <div className="job-publish-form">
       {!editingJobId && <p className="profile-hint">رسوم نشر طلب الموظفين 200 ريال يمني. سيُحفظ الطلب كمسودة ولن يظهر للباحثين إلا بعد تأكيد إيصال الدفع من إيصالات.</p>}
-      <div className="job-form-heading"><h3>{editingJobId ? "تعديل الوظيفة" : "نشر طلب موظفين"}</h3><button className="icon-button" onClick={() => setShowForm(false)} aria-label="إغلاق"><X size={18}/></button></div>
+      <div className="job-form-heading"><h3>{editingJobId ? "تعديل الوظيفة" : "نشر طلب موظفين"}</h3><button className="icon-button" onClick={() => { setShowForm(false); setEditingJobId(null); setForm(emptyForm); }} aria-label="إغلاق"><X size={18}/></button></div>
       <label className="auth-field"><span>المهنة / التصنيف (مطلوب)</span><select required value={form.category_id} onChange={e => setForm(current => ({ ...current, category_id: e.target.value, profession_fields: {} }))}><option value="">اختر المهنة</option>{categories.filter(category => category.parent_id !== null).map(category => { const parent = categoryParents.find(item => item.id === category.parent_id); return <option key={category.id} value={category.id}>{parent ? parent.name_ar + " — " : ""}{category.name_ar}</option>; })}</select></label>
       {professionFields.length > 0 && <div className="profile-form-section"><h4>بيانات خاصة بالمهنة</h4>{professionFields.map(([key, label]) => <label className="auth-field" key={key}><span>{label}</span><input value={form.profession_fields[key] ?? ""} onChange={e => setForm(current => ({ ...current, profession_fields: { ...current.profession_fields, [key]: e.target.value } }))} /></label>)}</div>}
       <label className="auth-field"><span>المسمى الوظيفي</span><input value={form.title} maxLength={160} onChange={e => setForm(s => ({...s, title:e.target.value}))} placeholder="مثلاً: محاسب، معلم رياضيات"/></label>
