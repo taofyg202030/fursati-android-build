@@ -18,6 +18,30 @@ CREATE INDEX IF NOT EXISTS jobs_promoted_ticker_idx
   ON public.jobs(promoted_at DESC)
   WHERE status = 'published' AND is_promoted = true;
 
+-- Owners may edit job content and close their own listing, but promotion flags
+-- can only be changed by the trusted payment finalizer.
+CREATE OR REPLACE FUNCTION public.protect_job_promotion_fields()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $
+BEGIN
+  IF (NEW.is_promoted IS DISTINCT FROM OLD.is_promoted
+      OR NEW.promoted_at IS DISTINCT FROM OLD.promoted_at)
+     AND COALESCE(auth.role(), '') <> 'service_role'
+     AND NOT public.is_admin() THEN
+    RAISE EXCEPTION 'Job promotion can only be activated by verified payment finalization';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS protect_job_promotion_fields_before_update ON public.jobs;
+CREATE TRIGGER protect_job_promotion_fields_before_update
+  BEFORE UPDATE ON public.jobs
+  FOR EACH ROW EXECUTE FUNCTION public.protect_job_promotion_fields();
+
 CREATE OR REPLACE FUNCTION public.validate_payment_transaction()
 RETURNS trigger
 LANGUAGE plpgsql
