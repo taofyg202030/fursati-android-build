@@ -148,7 +148,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
     try{
       const {error}=await supabase.rpc("approve_contact_unlock",{p_unlock_id:unlockId});
       if(error)throw error;
-      setNotice("تم تسجيل موافقتك. لن يُفتح التواصل إلا بعد دفع 400 ريال وموافقة الطرفين.");
+      setNotice("تم تسجيل موافقتك. تُستكمل الرسوم بدفع 200 ريال من كل طرف أو 400 ريال من طرف واحد، ولا يُفتح التواصل إلا بموافقة الطرفين.");
       await load();
     }catch(cause){setError(cause instanceof Error?cause.message:"تعذر تسجيل الموافقة.");}
     finally{setBusy(false);}
@@ -186,10 +186,10 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
         <button className="text-button danger-text" disabled={busy} onClick={()=>void updateStatus(row.id,"rejected")}><XCircle size={15}/> رفض</button>
       </div>}
       {role==="employer"&&row.status==="accepted"&&<div className="application-actions">
-        <button className="primary-button" disabled={busy} onClick={()=>void createWorkRequest(row)}><WalletCards size={16}/> طلبه للعمل وفتح الربط</button>
+        <button className="primary-button" disabled={busy} onClick={()=>void createWorkRequest(row)}><WalletCards size={16}/> طلب مقابلة العمل — 200 ريال</button>
       </div>}
       {role==="job_seeker"&&(row.status==="submitted"||row.status==="reviewing")&&<button className="text-button" disabled={busy} onClick={()=>void updateStatus(row.id,"withdrawn")}><RotateCcw size={15}/> سحب الطلب</button>}
-      {role==="job_seeker"&&row.status==="accepted"&&<button className="primary-button" disabled={busy} onClick={()=>void createWorkRequest(row)}><WalletCards size={16}/> طلب التواصل مع المؤسسة</button>}
+      {role==="job_seeker"&&row.status==="accepted"&&<button className="primary-button" disabled={busy} onClick={()=>void createWorkRequest(row)}><WalletCards size={16}/> طلب العمل لدى المؤسسة — 200 ريال</button>}
     </article>)}
     {unlocks.length>0&&<><div className="payment-history-heading"><h3>طلبات العمل والربط</h3><span>{unlocks.length} طلب</span></div>
       {unlocks.map(u=>{
