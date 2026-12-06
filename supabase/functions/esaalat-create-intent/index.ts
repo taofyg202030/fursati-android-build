@@ -296,7 +296,7 @@ Deno.serve(async (req) => {
       amount: String(amount),
       currency: "YER",
       external_order_id: paymentId,
-      notes: purpose === "job_publish" ? "رسوم نشر إعلان في منصة فرصتي للعمل" : purpose === "seeker_request_publish" ? "رسوم نشر طلب باحث عن عمل في منصة فرصتي للعمل" : "رسوم فتح التواصل - حصة طرف واحد",
+      notes: purpose === "job_publish" ? "رسوم نشر طلب موظفين للمؤسسات في منصة فرصتي للعمل" : purpose === "seeker_request_publish" ? "رسوم نشر طلب وظيفة للباحث عن عمل في منصة فرصتي للعمل" : amount === 400 ? "رسوم فتح بيانات الطرفين والتواصل في منصة فرصتي للعمل" : "رسوم فتح بيانات الطرف الآخر - حصة طرف واحد في منصة فرصتي للعمل",
     }),
   });
   let intent: Record<string, unknown>;
