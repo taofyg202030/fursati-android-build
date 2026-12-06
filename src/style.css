@@ -275,3 +275,24 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .job-owner-action.promotion-action{background:#fff6e4;border-color:#f0d79e;color:#8a641e}
 .job-owner-action.close-action{background:#fff0ef;border-color:#f2d6d3;color:#a33d37}
 @media(max-width:480px){.featured-ticker{margin-inline:12px}.featured-ticker-item{min-width:175px}}
+
+/* Unread notification count in the bottom navigation */
+.bottom-nav .nav-item { position: relative; }
+.bottom-nav .nav-unread-count {
+  position: absolute;
+  top: 1px;
+  inset-inline-start: calc(50% + 8px);
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #b42318;
+  color: #fff;
+  font-size: 10px;
+  line-height: 1;
+  font-weight: 700;
+  border: 2px solid #fff;
+}
