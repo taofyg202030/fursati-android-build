@@ -49,7 +49,7 @@ export default function App() {
   useEffect(() => {
     if (!supabase) return;
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => { setSession(nextSession); if (event === "PASSWORD_RECOVERY") setTab("account"); });
     return () => subscription.unsubscribe();
   }, []);
 
@@ -123,7 +123,7 @@ export default function App() {
     setAuthMessage("");
     if (!supabase) { setAuthError("إعداد الاتصال بقاعدة البيانات غير مكتمل."); return; }
     const email = authIdentifier.trim();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setAuthError("استعادة كلمة المرور متاحة حالياً عبر البريد الإلكتروني. أدخل البريد المرتبط بحسابك.");
       return;
     }
