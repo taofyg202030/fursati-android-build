@@ -537,3 +537,59 @@ $$;
 
 REVOKE ALL ON FUNCTION public.approve_contact_unlock(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.approve_contact_unlock(uuid) TO authenticated;
+
+
+-- Restore the basic self-profile update rule if an earlier registration gate replaced it.
+DROP POLICY IF EXISTS "users update own profile" ON public.profiles;
+CREATE POLICY "users update own profile"
+  ON public.profiles FOR UPDATE TO authenticated
+  USING (id = auth.uid() OR public.is_admin())
+  WITH CHECK (id = auth.uid() OR public.is_admin());
+
+-- Serialize all pending and verified contact-payment reservations so concurrent
+-- 200/400 requests can never reserve more than 400 YER for one contact request.
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_contact_unlock_payment_per_payer
+  ON public.payment_transactions(contact_unlock_id, payer_id)
+  WHERE purpose = 'contact_unlock'
+    AND contact_unlock_id IS NOT NULL
+    AND status IN ('pending', 'under_review', 'verified');
+
+CREATE OR REPLACE FUNCTION public.enforce_contact_payment_reserved_total()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_reserved_total numeric(12,2);
+BEGIN
+  IF NEW.purpose <> 'contact_unlock'
+     OR NEW.contact_unlock_id IS NULL
+     OR NEW.status NOT IN ('pending', 'under_review', 'verified') THEN
+    RETURN NEW;
+  END IF;
+
+  PERFORM 1 FROM public.contact_unlocks
+  WHERE id = NEW.contact_unlock_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Contact unlock request does not exist'; END IF;
+
+  SELECT COALESCE(SUM(amount_yer), 0) INTO v_reserved_total
+  FROM public.payment_transactions
+  WHERE contact_unlock_id = NEW.contact_unlock_id
+    AND purpose = 'contact_unlock'
+    AND status IN ('pending', 'under_review', 'verified')
+    AND id <> NEW.id;
+
+  IF v_reserved_total + NEW.amount_yer > 400 THEN
+    RAISE EXCEPTION 'Contact unlock reserved payments cannot exceed 400 YER';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS enforce_contact_payment_reserved_total_before_write
+  ON public.payment_transactions;
+CREATE TRIGGER enforce_contact_payment_reserved_total_before_write
+  BEFORE INSERT OR UPDATE OF status, amount_yer, contact_unlock_id, purpose
+  ON public.payment_transactions
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_contact_payment_reserved_total();
