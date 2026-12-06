@@ -28,7 +28,7 @@ type Checkout = {
   receipt_status: string;
 };
 
-export default function SeekerRequestsBoard({ session }: { session: Session | null }) {
+export default function SeekerRequestsBoard({ session, initialQuery = "" }: { session: Session | null; initialQuery?: string }) {
   const [rows, setRows] = useState<WorkRequest[]>([]);
   const [role, setRole] = useState("");
   const [showForm, setShowForm] = useState(false);
@@ -41,7 +41,7 @@ export default function SeekerRequestsBoard({ session }: { session: Session | nu
   const [skills, setSkills] = useState("");
   const [bio, setBio] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
