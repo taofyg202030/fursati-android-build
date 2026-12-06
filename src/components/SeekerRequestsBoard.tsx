@@ -143,6 +143,39 @@ export default function SeekerRequestsBoard({ session, initialQuery = "" }: { se
     } finally { setBusy(false); }
   };
 
+  const requestInterview = async (row: WorkRequest) => {
+    if (!supabase || !session) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      if (role !== "employer") throw new Error("طلب المقابلة متاح للمؤسسات الموثقة فقط.");
+      const { data: employer, error: employerError } = await supabase.from("employer_profiles")
+        .select("verification_status").eq("user_id", session.user.id).maybeSingle();
+      if (employerError) throw employerError;
+      if (employer?.verification_status !== "verified") throw new Error("يجب توثيق المؤسسة قبل إرسال طلب مقابلة.");
+      const { data: existing, error: lookupError } = await supabase.from("contact_unlocks")
+        .select("id").eq("related_seeker_request_id", row.id)
+        .eq("requester_id", session.user.id).eq("target_user_id", row.user_id).maybeSingle();
+      if (lookupError) throw lookupError;
+      if (existing) {
+        setNotice("سبق إرسال طلب مقابلة لهذا الباحث. افتح قسم الطلبات لمتابعة الدفع والموافقة.");
+        return;
+      }
+      const { data: unlock, error: insertError } = await supabase.from("contact_unlocks").insert({
+        requester_id: session.user.id,
+        target_user_id: row.user_id,
+        related_job_id: null,
+        related_seeker_request_id: row.id,
+        status: "locked"
+      }).select("id").single();
+      if (insertError) throw insertError;
+      const { error: approveError } = await supabase.rpc("approve_contact_unlock", { p_unlock_id: unlock.id });
+      if (approveError) throw approveError;
+      setNotice("تم إرسال طلب المقابلة إلى الباحث. انتقل إلى قسم «الطلبات» لإكمال دفع 200 ريال أو دفع 400 ريال عن الطرفين. لن يُفتح التواصل قبل موافقته.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر إرسال طلب المقابلة.");
+    } finally { setBusy(false); }
+  };
+
   const resumeDraftPayment = async (requestId: string) => {
     if (!supabase) return;
     setBusy(true); setError(""); setNotice("");
@@ -243,6 +276,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "" }: { se
           {Object.entries(row.profession_fields ?? {}).filter(([, value]) => value).map(([key, value]) => <small key={key}>{professionCategories.find(item => item.slug === row.profession_slug)?.fields.find(field => field.key === key)?.label ?? key}: {value}</small>)}
         </div>
         <span className="application-status status-accepted">طلب عمل منشور</span>
+        {session && role === "employer" && row.user_id !== session.user.id && <button className="primary-button" disabled={busy} onClick={() => void requestInterview(row)}><BriefcaseBusiness size={15}/> طلب مقابلة العمل — 200 ريال</button>}
       </article>)}
   </section>;
 }
