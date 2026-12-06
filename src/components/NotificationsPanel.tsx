@@ -70,6 +70,7 @@ export default function NotificationsPanel({ session }: { session: Session | nul
     } else {
       setRows(current => current.map(row => row.id === id ? { ...row, read_at: new Date().toISOString() } : row));
       setNotice("تم تعليم الإشعار كمقروء.");
+      window.dispatchEvent(new Event("fursati-notifications-read"));
     }
     setBusy(false);
   };
@@ -92,6 +93,7 @@ export default function NotificationsPanel({ session }: { session: Session | nul
     } else {
       setRows(current => current.map(row => ({ ...row, read_at: row.read_at ?? now })));
       setNotice("تم تعليم جميع الإشعارات كمقروءة.");
+      window.dispatchEvent(new Event("fursati-notifications-read"));
     }
     setBusy(false);
   };
