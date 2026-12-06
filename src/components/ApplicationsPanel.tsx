@@ -12,6 +12,7 @@ type Unlock = {
   requester_paid: boolean; target_paid: boolean; requester_approved: boolean; target_approved: boolean; status: string;
   job_title: string;
 };
+type ContactDetails = { display_name?: string | null; phone_number?: string | null; email?: string | null };
 type Checkout = { id: string; amount_yer: number; payment_code?: string | null; pay_url?: string | null; expires_at?: string | null; receipt_status?: string };
 
 const statusLabels: Record<string,string> = {
@@ -23,6 +24,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
   const [role,setRole]=useState("");
   const [rows,setRows]=useState<Row[]>([]);
   const [unlocks,setUnlocks]=useState<Unlock[]>([]);
+  const [contactDetails,setContactDetails]=useState<Record<string,ContactDetails>>({});
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
@@ -30,7 +32,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
   const [reference,setReference]=useState("");
 
   const load=useCallback(async()=>{
-    if(!supabase||!session){setRows([]);setUnlocks([]);return;}
+    if(!supabase||!session){setRows([]);setUnlocks([]);setContactDetails({});return;}
     setBusy(true);setError("");
     try{
       const {data:profile,error:profileError}=await supabase.from("profiles").select("role").eq("id",session.user.id).single();
@@ -76,6 +78,11 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
         for(const request of requests??[]) titles.set(request.id, "مقابلة: "+request.profession_name);
       }
       setUnlocks((unlockRows??[]).map(u=>({...u,job_title:(u.related_job_id?titles.get(u.related_job_id):undefined)??(u.related_seeker_request_id?titles.get(u.related_seeker_request_id):undefined)??"طلب عمل"})));
+      const detailRows = await Promise.all((unlockRows ?? []).filter(u => u.status === "available").map(async u => {
+        const { data, error } = await supabase.rpc("get_unlocked_contact_details", { p_unlock_id: u.id });
+        return !error && data ? [u.id, data as ContactDetails] as const : null;
+      }));
+      setContactDetails(Object.fromEntries(detailRows.filter((item): item is readonly [string, ContactDetails] => item !== null)));
     }catch(cause){setError(cause instanceof Error?cause.message:"تعذر تحميل الطلبات.");}
     finally{setBusy(false);}
   },[session]);
@@ -106,7 +113,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
     setBusy(true);setError("");setNotice("");
     const {error}=await supabase.from("applications").update({status,updated_at:new Date().toISOString()}).eq("id",id);
     if(error)setError(error.message);
-    else{setNotice("تم تحديث حالة الطلب. لإرسال عرض عمل مدفوع استخدم زر «طلبه للعمل» بعد القبول.");await load();}
+    else{setNotice("تم تحديث حالة الطلب. بعد القبول يمكنك الضغط على «عرض بيانات الطرف الآخر» لبدء إجراء فتح البيانات المدفوع.");await load();}
     setBusy(false);
   };
 
@@ -126,7 +133,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
         });
         if(createError)throw createError;
       }
-      setNotice("تم إرسال طلب التواصل للطرف الآخر. الرسوم 200 ريال لكل طرف أو 400 ريال يدفعها طرف واحد.");
+      setNotice("تم إنشاء طلب فتح البيانات. يمكنك دفع 200 ريال لحصتك أو 400 ريال عن الطرفين. لن يظهر رقم الهاتف أو تُفتح المحادثة قبل تأكيد الدفع وموافقة الطرفين.");
       await load();
     }catch(cause){setError(cause instanceof Error?cause.message:"تعذر إرسال طلب العمل.");}
     finally{setBusy(false);}
@@ -192,10 +199,10 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
         <button className="text-button danger-text" disabled={busy} onClick={()=>void updateStatus(row.id,"rejected")}><XCircle size={15}/> رفض</button>
       </div>}
       {role==="employer"&&row.status==="accepted"&&<div className="application-actions">
-        <button className="primary-button" disabled={busy} onClick={()=>void createWorkRequest(row)}><WalletCards size={16}/> طلب مقابلة العمل — 200 ريال</button>
+        <button className="primary-button" disabled={busy} onClick={()=>void createWorkRequest(row)}><WalletCards size={16}/> عرض بيانات الباحث عن عمل — 200 ريال</button>
       </div>}
       {role==="job_seeker"&&(row.status==="submitted"||row.status==="reviewing")&&<button className="text-button" disabled={busy} onClick={()=>void updateStatus(row.id,"withdrawn")}><RotateCcw size={15}/> سحب الطلب</button>}
-      {role==="job_seeker"&&row.status==="accepted"&&<button className="primary-button" disabled={busy} onClick={()=>void createWorkRequest(row)}><WalletCards size={16}/> طلب العمل لدى المؤسسة — 200 ريال</button>}
+      {role==="job_seeker"&&row.status==="accepted"&&<button className="primary-button" disabled={busy} onClick={()=>void createWorkRequest(row)}><WalletCards size={16}/> عرض بيانات صاحب العمل — 200 ريال</button>}
     </article>)}
     {unlocks.length>0&&<><div className="payment-history-heading"><h3>طلبات العمل والربط</h3><span>{unlocks.length} طلب</span></div>
       {unlocks.map(u=>{
@@ -205,7 +212,13 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
           <div><strong>{u.job_title}</strong><span>{u.related_seeker_request_id ? (u.requester_id===session.user.id?"طلب مقابلة أرسلته":"طلب مقابلة واردة إليك") : (u.requester_id===session.user.id?"طلب عمل أرسلته":"طلب عمل وارد إليك")}</span>
             <small>الدفع: {bothPaid?"اكتمل 400 ريال":minePaid?"دفعت حصتك 200 ريال": "200 ريال لكل طرف"}</small>
             <small>الموافقة: {u.requester_approved&&u.target_approved?"موافقة الطرفين": "بانتظار موافقة الطرفين"}</small></div>
-          <span className={"application-status "+(u.status==="available"?"status-accepted":"")}>{u.status==="available"?"التواصل متاح": "مقفل حتى اكتمال الشروط"}</span>
+          <span className={"application-status "+(u.status==="available"?"status-accepted":"")}>{u.status==="available"?"تم فتح البيانات والتواصل": "البيانات ورقم الهاتف مقفلة حتى اكتمال الشروط"}</span>
+          {u.status==="available"&&<div className="profile-form-section"><strong>بيانات التواصل التي فُتحت بعد الدفع والموافقة</strong>
+            {contactDetails[u.id]?.display_name&&<small>الاسم: {contactDetails[u.id].display_name}</small>}
+            {contactDetails[u.id]?.phone_number&&<small>رقم الهاتف: <b dir="ltr">{contactDetails[u.id].phone_number}</b></small>}
+            {contactDetails[u.id]?.email&&<small>البريد الإلكتروني: <b dir="ltr">{contactDetails[u.id].email}</b></small>}
+            {!contactDetails[u.id]&&<small>تم استيفاء شروط الفتح؛ حدّث الصفحة لتحميل بيانات التواصل.</small>}
+          </div>}
           {u.status!=="available"&&<div className="application-actions">
             {!minePaid&&<button className="text-button" disabled={busy} onClick={()=>void createContactPayment(u.id,false)}>ادفع 200 ريال</button>}
             {!u.requester_paid&&!u.target_paid&&<button className="text-button" disabled={busy} onClick={()=>void createContactPayment(u.id,true)}>ادفع 400 ريال عن الطرفين</button>}
