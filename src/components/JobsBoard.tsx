@@ -249,7 +249,7 @@ export default function JobsBoard({ session, view, initialQuery = "", onRequireA
   return <section className="jobs-board">
     <div className="jobs-board-heading">
       <div><span className="section-kicker">{view === "home" ? "فرص حقيقية من قاعدة البيانات" : "ابحث في الوظائف المنشورة"}</span>
-        <h2>{view === "home" ? "أحدث فرص العمل" : "الوظائف المتاحة"}</h2></div>
+        <h2>{view === "home" ? "أحدث الوظائف" : "الوظائف المتاحة"}</h2></div>
       <button className="text-button" onClick={() => void load()} disabled={busy}><RefreshCw size={15}/> تحديث</button>
     </div>
 
@@ -318,8 +318,10 @@ export default function JobsBoard({ session, view, initialQuery = "", onRequireA
     {notice && <p className="auth-success" role="status">{notice}</p>}
     {busy && jobs.length === 0 ? <div className="empty-state">جارٍ تحميل الوظائف...</div> :
       filtered.slice(0, view === "home" ? 4 : 100).map(job => <article className="job-card" key={job.id}>
-        <div className="job-top"><div className="company-mark">{(job.organization_name || "م").slice(0,1)}</div><span className="job-status-label">منشورة</span></div>
+        <div className="job-top"><div className="company-mark">{(job.organization_name || "م").slice(0,1)}</div><span className="job-status-label">مؤسسة موثقة</span></div>
         <h3>{job.title}</h3><p className="company">{job.organization_name}</p>
+        {job.profession_fields && Object.entries(job.profession_fields).filter(([, value]) => Boolean(value)).slice(0,2).map(([key, value]) => <p className="company" key={key}>{job.profession_field_definitions?.find(field => field[0] === key)?.[1] ?? key}: {value}</p>)}
+        {job.requirements?.length ? <p className="company">المتطلبات: {job.requirements.slice(0,2).join("، ")}</p> : null}
         {job.category_name && <div className="job-meta"><span>{job.category_group ? job.category_group + " · " : ""}{job.category_name}</span></div>}
         <div className="job-meta"><span><MapPin size={14}/>{job.city}{job.district ? "، " + job.district : ""}</span><span><BriefcaseBusiness size={14}/>{job.employment_type}</span></div>
         <div className="job-meta"><span><Clock3 size={14}/>{job.work_shift || "الفترة غير محددة"}</span></div>
