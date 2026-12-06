@@ -5,7 +5,7 @@ import { ClipboardList, RefreshCw, CheckCircle2, XCircle, RotateCcw, WalletCards
 
 type Row = {
   id: string; job_id: string; applicant_id: string; status: string; created_at: string;
-  job_title: string; city: string; employment_type: string;
+  job_title: string; city: string; employment_type: string; employer_id: string;
 };
 type Unlock = {
   id: string; requester_id: string; target_user_id: string; related_job_id: string;
@@ -36,23 +36,23 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
       const {data:profile,error:profileError}=await supabase.from("profiles").select("role").eq("id",session.user.id).single();
       if(profileError)throw profileError;
       setRole(profile.role);
-      let jobRows:{id:string;title:string;city:string;employment_type:string}[]=[];
+      let jobRows:{id:string;title:string;city:string;employment_type:string;employer_id:string}[]=[];
       if(profile.role==="employer"){
-        const {data,error}=await supabase.from("jobs").select("id,title,city,employment_type").eq("employer_id",session.user.id);
+        const {data,error}=await supabase.from("jobs").select("id,title,city,employment_type,employer_id").eq("employer_id",session.user.id);
         if(error)throw error;
         jobRows=data??[];
         if(jobRows.length){
           const {data:apps,error:appsError}=await supabase.from("applications").select("id,job_id,applicant_id,status,created_at").in("job_id",jobRows.map(j=>j.id)).order("created_at",{ascending:false});
           if(appsError)throw appsError;
           const byId=new Map(jobRows.map(j=>[j.id,j]));
-          setRows((apps??[]).map(a=>({...a,job_title:byId.get(a.job_id)?.title??"وظيفة",city:byId.get(a.job_id)?.city??"",employment_type:byId.get(a.job_id)?.employment_type??""})));
+          setRows((apps??[]).map(a=>({...a,job_title:byId.get(a.job_id)?.title??"وظيفة",city:byId.get(a.job_id)?.city??"",employment_type:byId.get(a.job_id)?.employment_type??"",employer_id:byId.get(a.job_id)?.employer_id??""})));
         }else setRows([]);
       }else if(profile.role==="job_seeker"){
         const {data:apps,error:appsError}=await supabase.from("applications").select("id,job_id,applicant_id,status,created_at").eq("applicant_id",session.user.id).order("created_at",{ascending:false});
         if(appsError)throw appsError;
         if(!apps?.length)setRows([]);
         else{
-          const {data:jobs,error:jobsError}=await supabase.from("jobs").select("id,title,city,employment_type").in("id",apps.map(a=>a.job_id));
+          const {data:jobs,error:jobsError}=await supabase.from("jobs").select("id,title,city,employment_type,employer_id").in("id",apps.map(a=>a.job_id));
           if(jobsError)throw jobsError;
           const byId=new Map((jobs??[]).map(j=>[j.id,j]));
           setRows(apps.map(a=>({...a,job_title:byId.get(a.job_id)?.title??"وظيفة غير متاحة",city:byId.get(a.job_id)?.city??"",employment_type:byId.get(a.job_id)?.employment_type??""})));
@@ -109,15 +109,15 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
     setBusy(true);setError("");setNotice("");
     try{
       const {data:existing,error:lookupError}=await supabase.from("contact_unlocks").select("id")
-        .eq("requester_id",session.user.id).eq("target_user_id",row.applicant_id).eq("related_job_id",row.job_id).maybeSingle();
+        .eq("requester_id",session.user.id).eq("target_user_id",role==="employer"?row.applicant_id:row.employer_id).eq("related_job_id",row.job_id).maybeSingle();
       if(lookupError)throw lookupError;
       if(!existing){
         const {error:createError}=await supabase.from("contact_unlocks").insert({
-          requester_id:session.user.id,target_user_id:row.applicant_id,related_job_id:row.job_id,status:"locked"
+          requester_id:session.user.id,target_user_id:role==="employer"?row.applicant_id:row.employer_id,related_job_id:row.job_id,status:"locked"
         });
         if(createError)throw createError;
       }
-      setNotice("تم إرسال طلب العمل للباحث. أصبحت رسوم الربط متاحة للطرفين: 200 ريال لكل طرف أو 400 ريال يدفعها طرف واحد.");
+      setNotice("تم إرسال طلب التواصل للطرف الآخر. الرسوم 200 ريال لكل طرف أو 400 ريال يدفعها طرف واحد.");
       await load();
     }catch(cause){setError(cause instanceof Error?cause.message:"تعذر إرسال طلب العمل.");}
     finally{setBusy(false);}
@@ -186,6 +186,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
         <button className="primary-button" disabled={busy} onClick={()=>void createWorkRequest(row)}><WalletCards size={16}/> طلبه للعمل وفتح الربط</button>
       </div>}
       {role==="job_seeker"&&(row.status==="submitted"||row.status==="reviewing")&&<button className="text-button" disabled={busy} onClick={()=>void updateStatus(row.id,"withdrawn")}><RotateCcw size={15}/> سحب الطلب</button>}
+      {role==="job_seeker"&&row.status==="accepted"&&<button className="primary-button" disabled={busy} onClick={()=>void createWorkRequest(row)}><WalletCards size={16}/> طلب التواصل مع المؤسسة</button>}
     </article>)}
     {unlocks.length>0&&<><div className="payment-history-heading"><h3>طلبات العمل والربط</h3><span>{unlocks.length} طلب</span></div>
       {unlocks.map(u=>{
