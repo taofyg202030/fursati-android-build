@@ -12,6 +12,7 @@ import PaymentCenter from "./components/PaymentCenter";
 import OccupationCategories from "./components/OccupationCategories";
 import PlatformOverview from "./components/PlatformOverview";
 import SeekerRequestsBoard from "./components/SeekerRequestsBoard";
+import FeaturedJobsTicker from "./components/FeaturedJobsTicker";
 import { Bell, BriefcaseBusiness, ChevronLeft, CircleUserRound, ClipboardList, Home, Search, Sparkles, MessageCircle } from "lucide-react";
 import "./style.css";
 
@@ -125,6 +126,7 @@ export default function App() {
 
   return <div className="app-shell">
     <header className="topbar"><div><div className="brand-kicker">منصة الفرص الموثوقة</div><h1>فرصتي <span>للعمل</span></h1></div><button className="profile-chip" onClick={() => setTab("account")}><CircleUserRound size={21}/></button></header>
+    <FeaturedJobsTicker onSelect={title => { setSearchTerm(title); setSelectedProfession(""); setTab("search"); }}/>
     <main>
       <>
       {tab === "home" && <>
