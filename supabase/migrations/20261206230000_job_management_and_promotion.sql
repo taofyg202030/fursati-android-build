@@ -25,7 +25,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $$
 BEGIN
   IF (NEW.is_promoted IS DISTINCT FROM OLD.is_promoted
       OR NEW.promoted_at IS DISTINCT FROM OLD.promoted_at)
@@ -35,7 +35,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS protect_job_promotion_fields_before_update ON public.jobs;
 CREATE TRIGGER protect_job_promotion_fields_before_update
