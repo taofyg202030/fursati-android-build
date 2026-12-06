@@ -336,6 +336,26 @@ GRANT EXECUTE ON FUNCTION public.finalize_esaalat_payment(uuid, text, text, time
 COMMENT ON TABLE public.job_seeker_requests IS
   'Public job-seeker requests, visible only after trusted confirmation of the 200 YER publication fee.';
 
-GRANT SELECT ON public.job_seeker_requests TO anon, authenticated;
+REVOKE SELECT ON public.job_seeker_requests FROM anon, authenticated;
+GRANT SELECT (
+  id, profession_name, profession_slug, city, experience_years,
+  work_shift, employment_type, skills, bio, profession_fields, status, published_at
+) ON public.job_seeker_requests TO anon, authenticated;
 GRANT INSERT, UPDATE ON public.job_seeker_requests TO authenticated;
 GRANT ALL ON public.job_seeker_requests TO service_role;
+
+CREATE OR REPLACE FUNCTION public.get_my_seeker_request_drafts()
+RETURNS TABLE(id uuid, profession_name text, created_at timestamptz)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $
+  SELECT r.id, r.profession_name, r.created_at
+  FROM public.job_seeker_requests r
+  WHERE r.user_id = auth.uid() AND r.status = 'draft'
+  ORDER BY r.created_at DESC;
+$;
+
+REVOKE ALL ON FUNCTION public.get_my_seeker_request_drafts() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_my_seeker_request_drafts() TO authenticated;
