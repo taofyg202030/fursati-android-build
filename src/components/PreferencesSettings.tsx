@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { Bell, Eye, Save, ShieldCheck } from "lucide-react";
+import { Bell, Save, ShieldCheck } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
 
