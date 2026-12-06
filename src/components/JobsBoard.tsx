@@ -59,6 +59,8 @@ export default function JobsBoard({ session, view }: Props) {
   const [cityFilter, setCityFilter] = useState("");
   const [selected, setSelected] = useState<Job | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [showCategoryPicker, setShowCategoryPicker] = useState(false);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -162,6 +164,8 @@ export default function JobsBoard({ session, view }: Props) {
   const selectedCategory = categories.find(category => category.id === form.category_id);
   const professionFields = selectedCategory?.profession_fields ?? [];
   const categoryParents = categories.filter(category => category.parent_id === null);
+  const selectedGroup = categoryParents.find(category => category.id === selectedGroupId);
+  const groupProfessions = categories.filter(category => category.parent_id === selectedGroupId);
 
   return <section className="jobs-board">
     <div className="jobs-board-heading">
@@ -171,12 +175,26 @@ export default function JobsBoard({ session, view }: Props) {
     </div>
 
     {(role === "employer" || role === "admin") && (verification === "verified" ?
-      <button className="primary-button jobs-create-button" onClick={() => { setShowForm(v => !v); setError(""); }}><PlusCircle size={17}/> {showForm ? "إغلاق نموذج الإعلان" : "إضافة وظيفة جديدة"}</button> :
+      <button className="primary-button jobs-create-button" onClick={() => { setShowCategoryPicker(v => !v); setShowForm(false); setSelectedGroupId(null); setError(""); }}><PlusCircle size={17}/> {showCategoryPicker || showForm ? "إغلاق نشر الوظيفة" : "انشر وظيفة في قسمها"}</button> :
       <p className="profile-hint jobs-verification-hint">{role === "admin" ? "يلزم اعتماد جهة العمل التابعة لمالك المنصة قبل إظهار إعلاناته للعامة." : "حساب المؤسسة غير موثق بعد. بعد اعتماد الإدارة ستتمكن من نشر الوظائف."}</p>)}
 
+    {showCategoryPicker && <div className="job-category-picker">
+      <div className="job-form-heading"><div><span className="section-kicker">اختر المجال أولاً</span><h3>{selectedGroup ? selectedGroup.name_ar : "في أي قسم تريد نشر الوظيفة؟"}</h3></div>
+        <button className="icon-button" onClick={() => { setShowCategoryPicker(false); setSelectedGroupId(null); }} aria-label="إغلاق"><X size={18}/></button></div>
+      {!selectedGroup ? <div className="job-category-grid">{categoryParents.map((category,index) => <button className="job-category-tile" key={category.id} onClick={() => setSelectedGroupId(category.id)}>
+        <span className="job-category-icon">{["⚕️","🏗️","🎓","🛠️","💻","🚚","🍽️","🧾","🛍️","🌱"][index % 10]}</span><strong>{category.name_ar}</strong><span>استكشف المهن المتاحة</span><span className="job-category-arrow">←</span>
+      </button>)}</div> : <>
+        <button className="text-button job-category-back" onClick={() => setSelectedGroupId(null)}>← العودة إلى الأقسام</button>
+        <div className="job-profession-grid">{groupProfessions.map(category => <button className="job-profession-tile" key={category.id} onClick={() => {
+          setForm(current => ({ ...current, category_id: category.id, profession_fields: {} }));
+          setShowCategoryPicker(false); setShowForm(true);
+        }}><strong>{category.name_ar}</strong><span>إنشاء إعلان لهذه المهنة ←</span></button>)}</div>
+      </>}
+    </div>}
+
     {showForm && <div className="job-publish-form">
-      <div className="job-form-heading"><h3>إعلان وظيفة جديدة</h3><button className="icon-button" onClick={() => setShowForm(false)} aria-label="إغلاق"><X size={18}/></button></div>
-      <label className="auth-field"><span>المهنة / التصنيف (مطلوب)</span><select required value={form.category_id} onChange={e => setForm(current => ({ ...current, category_id: e.target.value, profession_fields: {} }))}><option value="">اختر المهنة</option>{categories.filter(category => category.parent_id !== null).map(category => { const parent = categoryParents.find(item => item.id === category.parent_id); return <option key={category.id} value={category.id}>{parent ? parent.name_ar + " — " : ""}{category.name_ar}</option>; })}</select></label>
+      <div className="job-form-heading"><div><span className="section-kicker">القسم المحدد</span><h3>نشر وظيفة: {selectedCategory?.name_ar ?? "وظيفة جديدة"}</h3></div><button className="icon-button" onClick={() => { setShowForm(false); setShowCategoryPicker(true); }} aria-label="تغيير القسم"><X size={18}/></button></div>
+      <button className="text-button" onClick={() => { setShowForm(false); setShowCategoryPicker(true); setSelectedGroupId(selectedCategory?.parent_id ?? null); }}>تغيير المهنة</button>
       {professionFields.length > 0 && <div className="profile-form-section"><h4>بيانات خاصة بالمهنة</h4>{professionFields.map(([key, label]) => <label className="auth-field" key={key}><span>{label}</span><input value={form.profession_fields[key] ?? ""} onChange={e => setForm(current => ({ ...current, profession_fields: { ...current.profession_fields, [key]: e.target.value } }))} /></label>)}</div>}
       <label className="auth-field"><span>المسمى الوظيفي</span><input value={form.title} maxLength={160} onChange={e => setForm(s => ({...s, title:e.target.value}))} placeholder="مثلاً: محاسب، معلم رياضيات"/></label>
       <label className="auth-field"><span>وصف الوظيفة والمهام</span><textarea rows={5} value={form.description} onChange={e => setForm(s => ({...s, description:e.target.value}))}/></label>
