@@ -49,6 +49,11 @@ DROP POLICY IF EXISTS "paid seekers manage own professional profile" ON public.j
 DROP POLICY IF EXISTS "paid employers submit own verification profile" ON public.employer_profiles;
 DROP POLICY IF EXISTS "paid employers update own unverified profile" ON public.employer_profiles;
 DROP POLICY IF EXISTS "paid employers update own jobs" ON public.jobs;
+DROP POLICY IF EXISTS "employers update own jobs" ON public.jobs;
+CREATE POLICY "employers update own jobs"
+  ON public.jobs FOR UPDATE TO authenticated
+  USING (employer_id = auth.uid() OR public.is_admin())
+  WITH CHECK (employer_id = auth.uid() OR public.is_admin());
 DROP POLICY IF EXISTS "paid verified employers create jobs" ON public.jobs;
 DROP POLICY IF EXISTS "paid seekers apply to published jobs" ON public.applications;
 DROP POLICY IF EXISTS "paid participants update applications" ON public.applications;
@@ -431,3 +436,103 @@ COMMENT ON COLUMN public.payment_transactions.job_id IS
   'Job listing funded by a one-time 200 YER publication payment.';
 COMMENT ON FUNCTION public.finalize_esaalat_payment(uuid, text, text, timestamptz) IS
   'Atomically verifies Esaalat payment, publishes paid drafts, or advances a contact unlock.';
+
+
+-- Prevent clients from forging Esaalat intent IDs, wallet IDs or receipt numbers.
+CREATE OR REPLACE FUNCTION public.guard_esaalat_payment_metadata()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF COALESCE(auth.role(), '') = 'service_role' THEN
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.provider = 'esaalat'
+       OR NEW.esaalat_intent_id IS NOT NULL
+       OR NEW.esaalat_order_id IS NOT NULL
+       OR NEW.esaalat_payment_code IS NOT NULL
+       OR NEW.receipt_number IS NOT NULL
+       OR NEW.esaalat_wallet_id IS NOT NULL
+       OR NEW.esaalat_provider IS NOT NULL THEN
+      RAISE EXCEPTION 'Esaalat payment metadata is server-managed';
+    END IF;
+  ELSE
+    IF NEW.esaalat_intent_id IS DISTINCT FROM OLD.esaalat_intent_id
+       OR NEW.esaalat_order_id IS DISTINCT FROM OLD.esaalat_order_id
+       OR NEW.esaalat_payment_code IS DISTINCT FROM OLD.esaalat_payment_code
+       OR NEW.receipt_number IS DISTINCT FROM OLD.receipt_number
+       OR NEW.esaalat_wallet_id IS DISTINCT FROM OLD.esaalat_wallet_id
+       OR NEW.esaalat_provider IS DISTINCT FROM OLD.esaalat_provider THEN
+      RAISE EXCEPTION 'Esaalat payment metadata is server-managed';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS guard_esaalat_payment_metadata_before_write ON public.payment_transactions;
+CREATE TRIGGER guard_esaalat_payment_metadata_before_write
+  BEFORE INSERT OR UPDATE ON public.payment_transactions
+  FOR EACH ROW EXECUTE FUNCTION public.guard_esaalat_payment_metadata();
+
+-- Consent remains independent for each participant; a conversation is created
+-- only after both shares have been paid and both participants have approved.
+CREATE OR REPLACE FUNCTION public.approve_contact_unlock(p_unlock_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_unlock public.contact_unlocks%rowtype;
+  v_conversation_id uuid;
+BEGIN
+  IF v_user_id IS NULL THEN RAISE EXCEPTION 'Authentication required'; END IF;
+
+  SELECT * INTO v_unlock FROM public.contact_unlocks
+  WHERE id = p_unlock_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Contact request not found'; END IF;
+  IF v_user_id NOT IN (v_unlock.requester_id, v_unlock.target_user_id) THEN
+    RAISE EXCEPTION 'Only participants may approve this request';
+  END IF;
+  IF v_unlock.status = 'revoked' THEN RAISE EXCEPTION 'This contact request is revoked'; END IF;
+
+  IF v_user_id = v_unlock.requester_id THEN
+    UPDATE public.contact_unlocks SET requester_approved = true, updated_at = now() WHERE id = p_unlock_id;
+  ELSE
+    UPDATE public.contact_unlocks SET target_approved = true, updated_at = now() WHERE id = p_unlock_id;
+  END IF;
+
+  SELECT * INTO v_unlock FROM public.contact_unlocks
+  WHERE id = p_unlock_id FOR UPDATE;
+
+  IF v_unlock.requester_paid AND v_unlock.target_paid
+     AND v_unlock.requester_approved AND v_unlock.target_approved THEN
+    INSERT INTO public.conversations(contact_unlock_id, word_limit, is_open)
+    VALUES (p_unlock_id, 1000, true)
+    ON CONFLICT (contact_unlock_id) DO UPDATE SET is_open = true
+    RETURNING id INTO v_conversation_id;
+
+    IF v_conversation_id IS NULL THEN
+      SELECT id INTO v_conversation_id FROM public.conversations WHERE contact_unlock_id = p_unlock_id;
+    END IF;
+
+    INSERT INTO public.conversation_members(conversation_id, user_id)
+    VALUES (v_conversation_id, v_unlock.requester_id),
+           (v_conversation_id, v_unlock.target_user_id)
+    ON CONFLICT (conversation_id, user_id) DO NOTHING;
+
+    UPDATE public.contact_unlocks SET status = 'available', updated_at = now()
+    WHERE id = p_unlock_id;
+  END IF;
+  RETURN true;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.approve_contact_unlock(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.approve_contact_unlock(uuid) TO authenticated;
