@@ -127,6 +127,10 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
       if (baseError) throw baseError;
 
       if (role === "job_seeker") {
+        const selectedProfession = professionCategories.find(item => item.nameAr === seeker.profession);
+        if (!selectedProfession) throw new Error("اختر المهنة من قائمة التصنيفات.");
+        const missingProfessionField = selectedProfession.fields.find(field => field.required && !String(seeker.profession_fields[field.key] ?? "").trim());
+        if (missingProfessionField) throw new Error("أكمل الحقل المطلوب: " + missingProfessionField.label);
         const age = seeker.age.trim() ? Number(seeker.age) : null;
         const experience = seeker.experience_years.trim() ? Number(seeker.experience_years) : null;
         if (age !== null && (!Number.isInteger(age) || age < 15 || age > 100)) throw new Error("العمر يجب أن يكون بين 15 و100 سنة.");
@@ -187,7 +191,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
       <div className="profile-form-section">
         <h4>المعلومات المهنية</h4>
         <label className="auth-field"><span>المهنة أو التخصص</span><select value={seeker.profession} onChange={e => setSeeker(s => ({...s, profession: e.target.value, profession_fields: {}}))}><option value="">اختر مهنتك من التصنيفات</option>{Array.from(new Set(professionCategories.map(item => item.groupAr))).map(group => <optgroup key={group} label={group}>{professionCategories.filter(item => item.groupAr === group).map(item => <option key={item.slug} value={item.nameAr}>{item.nameAr}</option>)}</optgroup>)}</select></label>
-        {professionCategories.find(item => item.nameAr === seeker.profession)?.fields.map(field => <label className="auth-field" key={field.key}><span>{field.label}</span><input value={seeker.profession_fields[field.key] ?? ""} onChange={e => setSeeker(s => ({...s, profession_fields: {...s.profession_fields, [field.key]: e.target.value}}))} placeholder={field.label}/></label>)}
+        {professionCategories.find(item => item.nameAr === seeker.profession)?.fields.map(field => <label className="auth-field" key={field.key}><span>{field.label}{field.required ? " *" : " (اختياري)"}</span>{field.options ? <select required={field.required} value={seeker.profession_fields[field.key] ?? ""} onChange={e => setSeeker(s => ({...s, profession_fields: {...s.profession_fields, [field.key]: e.target.value}}))}><option value="">اختر {field.label}</option>{field.options.map(option => <option key={option} value={option}>{option}</option>)}</select> : <input required={field.required} type={field.inputType ?? "text"} value={seeker.profession_fields[field.key] ?? ""} onChange={e => setSeeker(s => ({...s, profession_fields: {...s.profession_fields, [field.key]: e.target.value}}))} placeholder={field.placeholder ?? field.label}/>}</label>)}
         <div className="profile-two-columns">
           <label className="auth-field"><span>العمر</span><input type="number" min="15" max="100" value={seeker.age} onChange={e => setSeeker(s => ({...s, age: e.target.value}))}/></label>
           <label className="auth-field"><span>سنوات الخبرة</span><input type="number" min="0" max="80" step="0.5" value={seeker.experience_years} onChange={e => setSeeker(s => ({...s, experience_years: e.target.value}))}/></label>
