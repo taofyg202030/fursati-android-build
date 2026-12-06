@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import ProfileEditor from "./components/ProfileEditor";
@@ -8,6 +8,9 @@ import ApplicationsPanel from "./components/ApplicationsPanel";
 import ChatPanel from "./components/ChatPanel";
 import NotificationsPanel from "./components/NotificationsPanel";
 import PaymentCenter from "./components/PaymentCenter";
+import OccupationCategories from "./components/OccupationCategories";
+import PlatformOverview from "./components/PlatformOverview";
+import SeekerRequestsBoard from "./components/SeekerRequestsBoard";
 import { Bell, BriefcaseBusiness, ChevronLeft, CircleUserRound, ClipboardList, Home, Search, Sparkles, MessageCircle } from "lucide-react";
 import "./style.css";
 
@@ -23,9 +26,10 @@ const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("home");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [selectedProfession, setSelectedProfession] = useState("");
   const [role, setRole] = useState<"باحث عن عمل" | "صاحب عمل">("باحث عن عمل");
   const [session, setSession] = useState<Session | null>(null);
-  const [registrationPaid, setRegistrationPaid] = useState<boolean | null>(null);
   const [authMode, setAuthMode] = useState<"signup" | "login">("signup");
   const [authIdentifier, setAuthIdentifier] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -41,21 +45,6 @@ export default function App() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
     return () => subscription.unsubscribe();
   }, []);
-
-  useEffect(() => {
-    if (!session) { setRegistrationPaid(null); return; }
-    if (!supabase) { setRegistrationPaid(false); return; }
-    let active = true;
-    setRegistrationPaid(null);
-    supabase.from("profiles").select("registration_paid").eq("id", session.user.id).single()
-      .then(({ data, error }) => {
-        if (!active) return;
-        setRegistrationPaid(!error && data?.registration_paid === true);
-      });
-    return () => { active = false; };
-  }, [session]);
-
-  const handleRegistrationPaid = useCallback(() => setRegistrationPaid(true), []);
 
   const sendOtp = async () => {
     setAuthError("");
@@ -136,26 +125,24 @@ export default function App() {
   return <div className="app-shell">
     <header className="topbar"><div><div className="brand-kicker">منصة الفرص الموثوقة</div><h1>فرصتي <span>للعمل</span></h1></div><button className="profile-chip" onClick={() => setTab("account")}><CircleUserRound size={21}/></button></header>
     <main>
-      {session && registrationPaid === null ? (
-        <div className="registration-gate"><h2>جارٍ التحقق من حالة التسجيل</h2><p>نراجع حالة رسوم التسجيل قبل فتح خدمات الحساب.</p></div>
-      ) : session && registrationPaid === false ? (
-        <section className="registration-gate"><span className="section-kicker">خطوة مطلوبة قبل المتابعة</span><h2>أكمل رسوم التسجيل</h2><p>رسوم التسجيل 200 ريال يمني لمرة واحدة. ستُفتح خدمات الحساب بعد تأكيد إيصالات للدفع.</p><PaymentCenter session={session} onRegistrationPaid={handleRegistrationPaid}/><button className="text-button" onClick={() => void signOut()}>تسجيل الخروج</button></section>
-      ) : <>
+      <>
       {tab === "home" && <>
         <section className="hero"><div className="hero-copy"><span className="eyebrow"><Sparkles size={14}/> مستقبلك يبدأ بخطوة</span><h2>خطوتك نحو<br/>فرصة أفضل</h2><p>اكتشف فرص العمل المناسبة لمهاراتك وطموحك.</p><button className="primary-button" onClick={() => setTab("search")}>استكشف الوظائف <ChevronLeft size={17}/></button></div><div className="hero-art"><div className="art-circle"><BriefcaseBusiness size={58}/></div><span className="art-dot dot-one"/><span className="art-dot dot-two"/></div></section>
         <section className="stats"><div><strong>فرص جديدة</strong><span>تُضاف باستمرار</span></div><div><strong>بحث أسهل</strong><span>حسب مهنتك وموقعك</span></div><div><strong>تواصل موثوق</strong><span>بخطوات واضحة</span></div></section>
-        <div className="section-heading"><div><span className="section-kicker">ابدأ من هنا</span><h2>أحدث فرص العمل</h2></div><button className="text-button" onClick={() => setTab("search")}>عرض الكل <ChevronLeft size={16}/></button></div>
-        <JobsBoard session={session} view="home"/>
+        <OccupationCategories onExplore={term => { if (term === "مهنة أخرى") { setTab("account"); } else { setSelectedProfession(term); setSearchTerm(term); setTab("search"); } }}/>
+        <JobsBoard session={session} view="home" onRequireAuth={() => setTab("account")}/>
+        <SeekerRequestsBoard session={session}/>
+        <PlatformOverview/>
       </>}
-      {tab === "search" && <JobsBoard session={session} view="search"/>}
+      {tab === "search" && <><div className="profession-workspace"><div className="profession-workspace-heading"><span className="section-kicker">المهنة المختارة</span><h2>{selectedProfession || "كل الوظائف"}</h2><p>تصفح منشورات الشركات الباحثة عن موظفين والوظائف المنشورة، وطلبات الباحثين عن عمل المرتبطة بهذه المهنة. النشر متاح حسب نوع الحساب وصلاحياته.</p><button className="text-button" onClick={() => { setSelectedProfession(""); setSearchTerm(""); setTab("home"); }}>العودة إلى المجالات</button></div><JobsBoard session={session} view="search" initialQuery={selectedProfession || searchTerm} selectedProfessionName={selectedProfession} onRequireAuth={() => setTab("account")}/><SeekerRequestsBoard session={session} initialQuery={selectedProfession || searchTerm} initialProfessionName={selectedProfession}/></div></>}
       {tab === "requests" && <ApplicationsPanel session={session}/>}
       {tab === "messages" && <ChatPanel session={session}/>}
       {tab === "alerts" && <NotificationsPanel session={session}/>}
       {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>تسجيل آمن برمز تحقق لمرة واحدة.</p></div>
-      {session ? <><AdminDashboard/><ProfileEditor session={session} onSignOut={signOut}/><PaymentCenter session={session} onRegistrationPaid={handleRegistrationPaid}/></> : <>
+      {session ? <><AdminDashboard/><ProfileEditor session={session} onSignOut={signOut}/><PaymentCenter session={session}/></> : <>
         <div className="auth-card">
           <div className="auth-mode"><button className={authMode === "signup" ? "selected" : ""} onClick={() => {setAuthMode("signup");setOtpSent(false);setAuthError("");}}>إنشاء حساب</button><button className={authMode === "login" ? "selected" : ""} onClick={() => {setAuthMode("login");setOtpSent(false);setAuthError("");}}>تسجيل الدخول</button></div>
-          <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>
+          {authMode === "signup" && <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>}
           {authMode === "signup" && <label className="auth-field"><span>الاسم الظاهر</span><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="اكتب اسمك" autoComplete="name"/></label>}
           <label className="auth-field"><span>البريد الإلكتروني أو الهاتف</span><input value={authIdentifier} onChange={e => {setAuthIdentifier(e.target.value);setOtpSent(false);}} placeholder="name@example.com أو +9677XXXXXXXX" autoComplete="username" dir="ltr"/></label>
           {otpSent && <label className="auth-field"><span>رمز التحقق</span><input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, "").slice(0,8))} placeholder="00000000" inputMode="numeric" autoComplete="one-time-code" dir="ltr"/></label>}
@@ -166,7 +153,7 @@ export default function App() {
         </div>
       </>}
       <div className="settings-list"><div><Bell size={18}/> إعدادات الإشعارات <span>قريباً</span></div></div></>}
-      </>}
+      </>
     </main>
     <nav className="bottom-nav">{tabs.map(t => { const Icon = t.icon; return <button key={t.id} className={tab === t.id ? "nav-item active" : "nav-item"} onClick={() => setTab(t.id)}><Icon size={20}/><span>{t.label}</span></button>; })}</nav>
     <footer className="prototype-note">نسخة قيد التطوير — إعلانات الوظائف المنشورة تُحمّل من قاعدة البيانات.</footer>

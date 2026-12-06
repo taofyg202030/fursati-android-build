@@ -8,6 +8,7 @@ import { professionCategories } from "../data/professions";
 type Role = "job_seeker" | "employer";
 type SeekerProfile = {
   profession: string;
+  other_profession: string;
   age: string;
   experience_years: string;
   previous_work: string;
@@ -26,7 +27,7 @@ type EmployerProfile = {
 };
 
 const emptySeeker: SeekerProfile = {
-  profession: "", age: "", experience_years: "", previous_work: "",
+  profession: "", other_profession: "", age: "", experience_years: "", previous_work: "",
   work_shift: [], employment_type: [], skills: "", bio: "", hide_name: false, profession_fields: {}
 };
 const emptyEmployer: EmployerProfile = {
@@ -86,7 +87,8 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
             .from("job_seeker_profiles").select("*").eq("user_id", user.id).maybeSingle();
           if (profileError) throw profileError;
           if (active && data) setSeeker({
-            profession: data.profession ?? "",
+            profession: professionCategories.some(item => item.nameAr === data.profession) ? data.profession : (data.profession ? "__other__" : ""),
+            other_profession: professionCategories.some(item => item.nameAr === data.profession) || !data.profession ? "" : data.profession,
             age: data.age == null ? "" : String(data.age),
             experience_years: data.experience_years == null ? "" : String(data.experience_years),
             previous_work: data.previous_work ?? "",
@@ -147,10 +149,12 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
     setSaving(true); setError(""); setMessage("");
     try {
       if (displayName.trim().length < 2) throw new Error("اكتب اسماً لا يقل عن حرفين.");
-      const { error: baseError } = await supabase.from("profiles")
-        .update({ display_name: displayName.trim(), city: city.trim() || null })
-        .eq("id", user.id);
+      if (role === "job_seeker" && seeker.profession === "__other__" && seeker.other_profession.trim().length < 2) throw new Error("اكتب اسم المهنة الأخرى قبل حفظ الملف.");
+      const { data: savedBase, error: baseError } = await supabase.from("profiles")
+        .update({ display_name: displayName.trim(), city: city.trim() || null, updated_at: new Date().toISOString() })
+        .eq("id", user.id).select("id").single();
       if (baseError) throw baseError;
+      if (!savedBase) throw new Error("لم يتم تأكيد حفظ البيانات الأساسية. أعد المحاولة.");
 
       if (role === "job_seeker") {
         const age = seeker.age.trim() ? Number(seeker.age) : null;
@@ -159,7 +163,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
         if (experience !== null && (!Number.isFinite(experience) || experience < 0 || experience > 80)) throw new Error("سنوات الخبرة يجب أن تكون بين 0 و80.");
         const { error: seekerError } = await supabase.from("job_seeker_profiles").upsert({
           user_id: user.id,
-          profession: seeker.profession.trim() || null,
+          profession: (seeker.profession === "__other__" ? seeker.other_profession : seeker.profession).trim() || null,
           profession_fields: seeker.profession_fields,
           age,
           experience_years: experience,
@@ -172,6 +176,23 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
           updated_at: new Date().toISOString()
         }, { onConflict: "user_id" });
         if (seekerError) throw seekerError;
+        const { data: savedSeeker, error: verifySeekerError } = await supabase
+          .from("job_seeker_profiles").select("*").eq("user_id", user.id).single();
+        if (verifySeekerError) throw verifySeekerError;
+        if (!savedSeeker) throw new Error("تعذر التأكد من تثبيت بيانات الباحث عن عمل.");
+        setSeeker({
+          profession: professionCategories.some(item => item.nameAr === savedSeeker.profession) ? savedSeeker.profession : "__other__",
+          other_profession: professionCategories.some(item => item.nameAr === savedSeeker.profession) || !savedSeeker.profession ? "" : savedSeeker.profession,
+          age: savedSeeker.age == null ? "" : String(savedSeeker.age),
+          experience_years: savedSeeker.experience_years == null ? "" : String(savedSeeker.experience_years),
+          previous_work: savedSeeker.previous_work ?? "",
+          work_shift: savedSeeker.work_shift ?? [],
+          employment_type: savedSeeker.employment_type ?? [],
+          skills: (savedSeeker.skills ?? []).join("، "),
+          bio: savedSeeker.bio ?? "",
+          hide_name: Boolean(savedSeeker.hide_name),
+          profession_fields: (savedSeeker.profession_fields ?? {}) as Record<string, string>
+        });
       } else {
         if (!employer.organization_name.trim()) throw new Error("أدخل اسم المؤسسة أو جهة العمل.");
         const { error: employerError } = await supabase.from("employer_profiles").upsert({
@@ -182,8 +203,19 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
           updated_at: new Date().toISOString()
         }, { onConflict: "user_id" });
         if (employerError) throw employerError;
+        const { data: savedEmployer, error: verifyEmployerError } = await supabase
+          .from("employer_profiles").select("organization_name, organization_type, description, verification_status")
+          .eq("user_id", user.id).single();
+        if (verifyEmployerError) throw verifyEmployerError;
+        if (!savedEmployer) throw new Error("تعذر التأكد من تثبيت بيانات المؤسسة.");
+        setEmployer({
+          organization_name: savedEmployer.organization_name ?? "",
+          organization_type: savedEmployer.organization_type ?? "",
+          description: savedEmployer.description ?? "",
+          verification_status: savedEmployer.verification_status ?? "not_submitted"
+        });
       }
-      setMessage("تم حفظ بيانات ملفك الشخصي في قاعدة البيانات.");
+      setMessage("تم حفظ البيانات والتأكد من وجودها في قاعدة البيانات. ستظهر تلقائياً عند دخولك مرة أخرى.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذر حفظ البيانات. حاول مرة أخرى.");
     } finally {
@@ -213,9 +245,10 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
 
     {role === "job_seeker" ? <>
       <div className="profile-form-section">
-        <h4>المعلومات المهنية</h4>
-        <label className="auth-field"><span>المهنة أو التخصص</span><select value={seeker.profession} onChange={e => setSeeker(s => ({...s, profession: e.target.value, profession_fields: {}}))}><option value="">اختر مهنتك من التصنيفات</option>{Array.from(new Set(professionCategories.map(item => item.groupAr))).map(group => <optgroup key={group} label={group}>{professionCategories.filter(item => item.groupAr === group).map(item => <option key={item.slug} value={item.nameAr}>{item.nameAr}</option>)}</optgroup>)}</select></label>
-        {professionCategories.find(item => item.nameAr === seeker.profession)?.fields.map(field => <label className="auth-field" key={field.key}><span>{field.label}</span><input value={seeker.profession_fields[field.key] ?? ""} onChange={e => setSeeker(s => ({...s, profession_fields: {...s.profession_fields, [field.key]: e.target.value}}))} placeholder={field.label}/></label>)}
+        <h4>سيرتي الذاتية — المعلومات المهنية</h4>
+        <label className="auth-field"><span>المهنة أو التخصص</span><select value={seeker.profession} onChange={e => setSeeker(s => ({...s, profession: e.target.value, other_profession: "", profession_fields: {}}))}><option value="">اختر مهنتك من التصنيفات</option>{Array.from(new Set(professionCategories.map(item => item.groupAr))).map(group => <optgroup key={group} label={group}>{professionCategories.filter(item => item.groupAr === group).map(item => <option key={item.slug} value={item.nameAr}>{item.nameAr}</option>)}</optgroup>)}<option value="__other__">مهنة أخرى — غير موجودة في القائمة</option></select></label>
+        {seeker.profession === "__other__" && <label className="auth-field"><span>اكتب اسم مهنتك</span><input value={seeker.other_profession} maxLength={120} onChange={e => setSeeker(s => ({...s, other_profession: e.target.value}))} placeholder="اكتب المهنة التي تبحث عنها" /></label>}
+        {professionCategories.find(item => item.nameAr === seeker.profession)?.fields.filter(field => field.key !== "experience_years").map(field => <label className="auth-field" key={field.key}><span>{field.label}</span><input value={seeker.profession_fields[field.key] ?? ""} onChange={e => setSeeker(s => ({...s, profession_fields: {...s.profession_fields, [field.key]: e.target.value}}))} placeholder={field.label}/></label>)}
         <div className="profile-two-columns">
           <label className="auth-field"><span>العمر</span><input type="number" min="15" max="100" value={seeker.age} onChange={e => setSeeker(s => ({...s, age: e.target.value}))}/></label>
           <label className="auth-field"><span>سنوات الخبرة</span><input type="number" min="0" max="80" step="0.5" value={seeker.experience_years} onChange={e => setSeeker(s => ({...s, experience_years: e.target.value}))}/></label>
@@ -223,6 +256,9 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
         <label className="auth-field"><span>العمل أو الخبرة السابقة</span><textarea rows={3} value={seeker.previous_work} onChange={e => setSeeker(s => ({...s, previous_work: e.target.value}))}/></label>
         <label className="auth-field"><span>المهارات (افصل بينها بفاصلة)</span><input value={seeker.skills} onChange={e => setSeeker(s => ({...s, skills: e.target.value}))} placeholder="التواصل، الصيانة، استخدام الحاسوب"/></label>
         <label className="auth-field"><span>نبذة مهنية</span><textarea rows={4} value={seeker.bio} onChange={e => setSeeker(s => ({...s, bio: e.target.value}))} placeholder="اكتب نبذة مختصرة عن خبراتك وما تبحث عنه"/></label>
+        <button type="button" className="primary-button profile-save" onClick={save} disabled={saving}>
+          <Save size={17}/>{saving ? "جارٍ حفظ السيرة الذاتية..." : "حفظ السيرة الذاتية"}
+        </button>
       </div>
       <div className="profile-form-section">
         <h4>تفضيلات العمل</h4>
@@ -244,9 +280,9 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
 
     {error && <p className="auth-error" role="alert">{error}</p>}
     {message && <p className="auth-success" role="status">{message}</p>}
-    <button className="primary-button profile-save" onClick={save} disabled={saving}>
-      <Save size={17}/>{saving ? "جارٍ الحفظ..." : "حفظ الملف الشخصي"}
-    </button>
+    {role === "employer" && <button className="primary-button profile-save" onClick={save} disabled={saving}>
+      <Save size={17}/>{saving ? "جارٍ الحفظ..." : "حفظ ملف المؤسسة"}
+    </button>}
     <button className="profile-signout" onClick={onSignOut}><LogOut size={16}/> تسجيل الخروج</button>
   </section>;
 }
