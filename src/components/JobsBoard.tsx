@@ -34,7 +34,7 @@ type Category = {
   sort_order: number;
 };
 
-type Props = { session: Session | null; view: "home" | "search"; initialQuery?: string; onRequireAuth?: () => void };
+type Props = { session: Session | null; view: "home" | "search"; initialQuery?: string; selectedProfessionName?: string; onRequireAuth?: () => void };
 
 type PublishCheckout = {
   id: string; amount_yer: number; purpose: string; receipt_status: string;
@@ -56,7 +56,7 @@ function salaryText(job: Job) {
   return min && max ? min + " - " + max + " ريال" : (min || max) + " ريال";
 }
 
-export default function JobsBoard({ session, view, initialQuery = "", onRequireAuth }: Props) {
+export default function JobsBoard({ session, view, initialQuery = "", selectedProfessionName = "", onRequireAuth }: Props) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [draftJobs, setDraftJobs] = useState<{ id: string; title: string }[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -118,6 +118,16 @@ export default function JobsBoard({ session, view, initialQuery = "", onRequireA
   }, [session]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    if (!selectedProfessionName || !categories.length || role !== "employer" || verification !== "verified") return;
+    const match = categories.find(category => category.parent_id !== null && category.name_ar === selectedProfessionName);
+    if (!match) return;
+    setForm(current => ({ ...current, category_id: match.id, title: current.title || selectedProfessionName }));
+    setShowForm(true);
+    setError("");
+  }, [selectedProfessionName, categories, role, verification]);
+
 
   useEffect(() => {
     const client = supabase;
