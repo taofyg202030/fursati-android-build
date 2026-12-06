@@ -8,6 +8,7 @@ type Conversation = {
   id: string;
   contact_unlock_id: string;
   word_limit: number;
+  word_count_used: number;
   is_open: boolean;
   created_at: string;
   contact_unlock: {
@@ -65,7 +66,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
       const ids = (memberships ?? []).map(item => item.conversation_id);
       if (!ids.length) { setConversations([]); setSelected(""); return; }
       const { data: rows, error: conversationError } = await supabase
-        .from("conversations").select("id,contact_unlock_id,word_limit,is_open,created_at")
+        .from("conversations").select("id,contact_unlock_id,word_limit,word_count_used,is_open,created_at")
         .in("id", ids).order("created_at", { ascending: false });
       if (conversationError) throw conversationError;
       const unlockIds = (rows ?? []).map(row => row.contact_unlock_id);
@@ -264,7 +265,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
           <div className="chat-window-heading"><div className="chat-contact">
             <span className="chat-avatar">{active.other_avatar ? <img src={active.other_avatar} alt=""/> : active.other_name.slice(0,1)}</span>
             <span><strong>{active.other_name}</strong><small>{active.job_title}</small></span>
-          </div><small>{active.word_limit} كلمة للمحادثة كاملة</small></div>
+          </div><small>{Math.max(0, active.word_limit - active.word_count_used)} كلمة متبقية من {active.word_limit}</small></div>
           {!canSend && (active.renewal_status === "pending" && active.payment_unlock_id ? <div className="chat-locked chat-renewal-panel">
             <LockKeyhole size={18}/>
             <div><strong>انتهى رصيد المحادثة البالغ 1000 كلمة.</strong>
