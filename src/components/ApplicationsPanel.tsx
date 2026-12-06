@@ -202,7 +202,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
         const minePaid=u.requester_id===session.user.id?u.requester_paid:u.target_paid;
         const bothPaid=u.requester_paid&&u.target_paid;
         return <article className="application-card" key={u.id}>
-          <div><strong>{u.job_title}</strong><span>{u.requester_id===session.user.id?"طلب عمل أرسلته":"طلب عمل وارد إليك"}</span>
+          <div><strong>{u.job_title}</strong><span>{u.related_seeker_request_id ? (u.requester_id===session.user.id?"طلب مقابلة أرسلته":"طلب مقابلة واردة إليك") : (u.requester_id===session.user.id?"طلب عمل أرسلته":"طلب عمل وارد إليك")}</span>
             <small>الدفع: {bothPaid?"اكتمل 400 ريال":minePaid?"دفعت حصتك 200 ريال": "200 ريال لكل طرف"}</small>
             <small>الموافقة: {u.requester_approved&&u.target_approved?"موافقة الطرفين": "بانتظار موافقة الطرفين"}</small></div>
           <span className={"application-status "+(u.status==="available"?"status-accepted":"")}>{u.status==="available"?"التواصل متاح": "مقفل حتى اكتمال الشروط"}</span>
