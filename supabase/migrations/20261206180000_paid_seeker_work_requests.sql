@@ -350,12 +350,12 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $$
   SELECT r.id, r.profession_name, r.created_at
   FROM public.job_seeker_requests r
   WHERE r.user_id = auth.uid() AND r.status = 'draft'
   ORDER BY r.created_at DESC;
-$;
+$$;
 
 REVOKE ALL ON FUNCTION public.get_my_seeker_request_drafts() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_my_seeker_request_drafts() TO authenticated;
