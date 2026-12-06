@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
+import { toArabicError } from "../lib/errorMessages";
 import { LogOut, Save, UserRound, BriefcaseBusiness, Camera } from "lucide-react";
 import EmployerVerificationForm from "./EmployerVerificationForm";
 import { professionCategories } from "../data/professions";
@@ -112,7 +113,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
           });
         }
       } catch (cause) {
-        if (active) setError(cause instanceof Error ? cause.message : "تعذر تحميل الملف الشخصي.");
+        if (active) setError(toArabicError(cause, "تعذر تحميل الملف الشخصي."));
       } finally {
         if (active) setLoading(false);
       }
@@ -140,7 +141,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
       setAvatarUrl(data.publicUrl);
       setMessage("تم تحديث صورة الملف الشخصي.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر رفع الصورة.");
+      setError(toArabicError(cause, "تعذر رفع الصورة."));
     } finally { setAvatarUploading(false); }
   };
 
@@ -217,7 +218,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
       }
       setMessage("تم حفظ البيانات والتأكد من وجودها في قاعدة البيانات. ستظهر تلقائياً عند دخولك مرة أخرى.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر حفظ البيانات. حاول مرة أخرى.");
+      setError(toArabicError(cause, "تعذر حفظ البيانات. حاول مرة أخرى."));
     } finally {
       setSaving(false);
     }
