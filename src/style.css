@@ -296,3 +296,15 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
   font-weight: 700;
   border: 2px solid #fff;
 }
+
+
+/* Account privacy and notification preferences */
+.preferences-settings{display:grid;gap:13px;margin:14px 0 26px}
+.preferences-settings .profile-form-section h4{display:flex;align-items:center;gap:8px}
+.preference-list{display:grid;margin-top:12px}
+.preference-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 0;border-bottom:1px solid #edf1ed;cursor:pointer}
+.preference-row:last-child{border-bottom:0}
+.preference-copy{display:grid;gap:4px;min-width:0}
+.preference-copy strong{font-size:13px;color:#294c3c}
+.preference-copy small{font-size:11px;line-height:1.65;color:#829087}
+.preference-row input{flex:0 0 auto;width:20px;height:20px;accent-color:#1b7456}
