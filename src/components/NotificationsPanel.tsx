@@ -3,6 +3,15 @@ import type { Session } from "@supabase/supabase-js";
 import { Bell, CheckCheck, RefreshCw } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
+const notificationKindLabels: Record<string, string> = {
+  payment_verified: "إيصال دفع",
+  job_published: "نشر إعلان",
+  contact_payment_verified: "رسوم فتح التواصل",
+  application_received: "طلب تقديم جديد",
+  application_status: "تحديث طلب تقديم",
+  employer_verification: "توثيق مؤسسة"
+};
+
 type NotificationRow = {
   id: string;
   title: string;
@@ -106,7 +115,7 @@ export default function NotificationsPanel({ session }: { session: Session | nul
       rows.map(row => <article className={row.read_at ? "notification-card is-read" : "notification-card is-unread"} key={row.id}>
         <div className="notification-card-top"><strong>{row.title}</strong><small>{new Date(row.created_at).toLocaleString("ar-YE")}</small></div>
         <p>{row.body}</p>
-        <div className="notification-card-bottom"><span>{row.kind}</span>{!row.read_at && <button className="text-button" disabled={busy} onClick={() => void markRead(row.id)}>تعليم كمقروء</button>}</div>
+        <div className="notification-card-bottom"><span>{notificationKindLabels[row.kind] ?? "إشعار"}</span>{!row.read_at && <button className="text-button" disabled={busy} onClick={() => void markRead(row.id)}>تعليم كمقروء</button>}</div>
       </article>)
     }
   </section>;
