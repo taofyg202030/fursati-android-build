@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 import { BriefcaseBusiness, MapPin, Clock3, Send, PlusCircle, RefreshCw, X } from "lucide-react";
+import { professionCategories } from "../data/professions";
 
 type Job = {
   id: string;
@@ -111,6 +112,10 @@ export default function JobsBoard({ session, view }: Props) {
     try {
       if ((role !== "employer" && role !== "admin") || verification !== "verified") throw new Error("نشر الوظائف متاح للمؤسسات الموثقة وحساب مالك المنصة المعتمد فقط.");
       if (!form.category_id) throw new Error("اختر المهنة أو التصنيف الوظيفي أولاً.");
+      const chosenProfession = professionCategories.find(item => item.slug === selectedCategory?.slug);
+      if (!chosenProfession) throw new Error("تعذر تحميل حقول المهنة المختارة.");
+      const missingField = chosenProfession.fields.find(field => field.required && !String(form.profession_fields[field.key] ?? "").trim());
+      if (missingField) throw new Error("أكمل الحقل المطلوب للمهنة: " + missingField.label);
       if (form.title.trim().length < 4 || form.description.trim().length < 20 || form.city.trim().length < 2) {
         throw new Error("أكمل المسمى والوصف (20 حرفاً على الأقل) والمدينة.");
       }
@@ -162,7 +167,7 @@ export default function JobsBoard({ session, view }: Props) {
   };
 
   const selectedCategory = categories.find(category => category.id === form.category_id);
-  const professionFields = selectedCategory?.profession_fields ?? [];
+  const professionFields = professionCategories.find(item => item.slug === selectedCategory?.slug)?.fields ?? [];
   const categoryParents = categories.filter(category => category.parent_id === null);
   const selectedGroup = categoryParents.find(category => category.id === selectedGroupId);
   const groupProfessions = categories.filter(category => category.parent_id === selectedGroupId);
@@ -195,7 +200,7 @@ export default function JobsBoard({ session, view }: Props) {
     {showForm && <div className="job-publish-form">
       <div className="job-form-heading"><div><span className="section-kicker">القسم المحدد</span><h3>نشر وظيفة: {selectedCategory?.name_ar ?? "وظيفة جديدة"}</h3></div><button className="icon-button" onClick={() => { setShowForm(false); setShowCategoryPicker(true); }} aria-label="تغيير القسم"><X size={18}/></button></div>
       <button className="text-button" onClick={() => { setShowForm(false); setShowCategoryPicker(true); setSelectedGroupId(selectedCategory?.parent_id ?? null); }}>تغيير المهنة</button>
-      {professionFields.length > 0 && <div className="profile-form-section"><h4>بيانات خاصة بالمهنة</h4>{professionFields.map(([key, label]) => <label className="auth-field" key={key}><span>{label}</span><input value={form.profession_fields[key] ?? ""} onChange={e => setForm(current => ({ ...current, profession_fields: { ...current.profession_fields, [key]: e.target.value } }))} /></label>)}</div>}
+      {professionFields.length > 0 && <div className="profile-form-section"><h4>بيانات خاصة بالمهنة</h4>{professionFields.map(field => <label className="auth-field" key={field.key}><span>{field.label}{field.required ? " *" : " (اختياري)"}</span>{field.options ? <select required={field.required} value={form.profession_fields[field.key] ?? ""} onChange={e => setForm(current => ({ ...current, profession_fields: { ...current.profession_fields, [field.key]: e.target.value } }))}><option value="">اختر {field.label}</option>{field.options.map(option => <option key={option} value={option}>{option}</option>)}</select> : <input required={field.required} type={field.inputType ?? "text"} placeholder={field.placeholder ?? field.label} value={form.profession_fields[field.key] ?? ""} onChange={e => setForm(current => ({ ...current, profession_fields: { ...current.profession_fields, [field.key]: e.target.value } }))} />}</label>)}</div>}
       <label className="auth-field"><span>المسمى الوظيفي</span><input value={form.title} maxLength={160} onChange={e => setForm(s => ({...s, title:e.target.value}))} placeholder="مثلاً: محاسب، معلم رياضيات"/></label>
       <label className="auth-field"><span>وصف الوظيفة والمهام</span><textarea rows={5} value={form.description} onChange={e => setForm(s => ({...s, description:e.target.value}))}/></label>
       <div className="profile-two-columns">
