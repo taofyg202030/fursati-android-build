@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
+import { toArabicError } from "../lib/errorMessages";
 import { ClipboardList, RefreshCw, CheckCircle2, XCircle, RotateCcw, WalletCards, ShieldCheck } from "lucide-react";
 
 type Row = {
@@ -113,7 +114,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
     if(!supabase)return;
     setBusy(true);setError("");setNotice("");
     const {error}=await supabase.from("applications").update({status,updated_at:new Date().toISOString()}).eq("id",id);
-    if(error)setError(error.message);
+    if(error)setError(toArabicError(error, "تعذر تنفيذ العملية."));
     else{setNotice("تم تحديث حالة الطلب. بعد القبول يمكنك الضغط على «عرض بيانات الطرف الآخر» لبدء إجراء فتح البيانات المدفوع.");await load();}
     setBusy(false);
   };
