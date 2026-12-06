@@ -4,6 +4,14 @@ import { BriefcaseBusiness, RefreshCw, Search, ShieldCheck } from "lucide-react"
 import { supabase } from "../lib/supabase";
 import { professionCategories } from "../data/professions";
 
+function readableError(cause: unknown, fallback: string) {
+  if (cause && typeof cause === "object" && "message" in cause) {
+    const message = (cause as { message?: unknown }).message;
+    if (typeof message === "string" && message.trim()) return message;
+  }
+  return cause instanceof Error ? cause.message : fallback;
+}
+
 type WorkRequest = {
   id: string;
   profession_name: string;
@@ -73,7 +81,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         setDrafts((ownDrafts ?? []) as DraftWorkRequest[]);
       } else setDrafts([]);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر تحميل طلبات الباحثين عن عمل.");
+      setError(readableError(cause, "تعذر تحميل طلبات الباحثين عن عمل."));
     } finally { setBusy(false); }
   }, [session]);
 
