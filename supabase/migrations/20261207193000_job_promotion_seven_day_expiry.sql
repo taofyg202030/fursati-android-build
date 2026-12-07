@@ -146,3 +146,44 @@ AS $function$
   AND cu.renewal_for_conversation_id IS NULL AND cu.status='locked'
  ORDER BY cu.created_at DESC;
 $function$;
+
+
+-- Allow either side of an accepted application to initiate a paid interview request.
+CREATE OR REPLACE FUNCTION public.request_job_application_contact(p_application_id uuid)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $function$
+DECLARE
+  v_user_id uuid := auth.uid(); v_job public.jobs%rowtype; v_app public.applications%rowtype;
+  v_requester uuid; v_target uuid; v_org_name text; v_unlock_id uuid; v_requester_is_employer boolean;
+BEGIN
+  IF v_user_id IS NULL THEN RAISE EXCEPTION 'Authentication required'; END IF;
+  SELECT * INTO v_app FROM public.applications WHERE id=p_application_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Application not found'; END IF;
+  SELECT * INTO v_job FROM public.jobs WHERE id=v_app.job_id AND status='published';
+  IF NOT FOUND THEN RAISE EXCEPTION 'Published job not found'; END IF;
+  IF v_app.status::text <> 'accepted' THEN RAISE EXCEPTION 'The application must be accepted before requesting contact'; END IF;
+  IF v_user_id=v_job.employer_id THEN
+    IF NOT EXISTS(SELECT 1 FROM public.profiles p WHERE p.id=v_user_id AND p.role='employer')
+      OR NOT EXISTS(SELECT 1 FROM public.employer_profiles ep WHERE ep.user_id=v_user_id AND ep.verification_status='verified') THEN
+      RAISE EXCEPTION 'Only verified employers may request contact with applicants'; END IF;
+    v_requester:=v_user_id; v_target:=v_app.applicant_id; v_requester_is_employer:=true;
+  ELSIF v_user_id=v_app.applicant_id THEN
+    IF NOT EXISTS(SELECT 1 FROM public.profiles p WHERE p.id=v_user_id AND p.role='job_seeker') THEN RAISE EXCEPTION 'Only the applicant may request contact with the employer'; END IF;
+    IF NOT EXISTS(SELECT 1 FROM public.employer_profiles ep WHERE ep.user_id=v_job.employer_id AND ep.verification_status='verified') THEN RAISE EXCEPTION 'The employer is not verified'; END IF;
+    v_requester:=v_user_id; v_target:=v_job.employer_id; v_requester_is_employer:=false;
+  ELSE RAISE EXCEPTION 'Only the employer or the accepted applicant may request contact'; END IF;
+  IF EXISTS(SELECT 1 FROM public.account_preferences ap WHERE ap.user_id=v_target AND COALESCE(ap.privacy_settings ->> 'allow_contact_requests','true')='false') THEN
+    RAISE EXCEPTION 'This user does not accept contact requests'; END IF;
+  SELECT id INTO v_unlock_id FROM public.contact_unlocks WHERE requester_id=v_requester AND target_user_id=v_target
+    AND related_job_id=v_job.id AND renewal_for_conversation_id IS NULL ORDER BY created_at DESC LIMIT 1;
+  IF v_unlock_id IS NOT NULL THEN RETURN v_unlock_id; END IF;
+  INSERT INTO public.contact_unlocks(requester_id,target_user_id,related_job_id,status) VALUES(v_requester,v_target,v_job.id,'locked') RETURNING id INTO v_unlock_id;
+  SELECT COALESCE(NULLIF(ep.organization_name,''),NULLIF(p.display_name,''),'جهة عمل') INTO v_org_name
+  FROM public.profiles p LEFT JOIN public.employer_profiles ep ON ep.user_id=p.id WHERE p.id=v_job.employer_id;
+  INSERT INTO public.notifications(user_id,title,body,kind,related_id) VALUES(v_target,'طلب مقابلة بخصوص وظيفة',
+    CASE WHEN v_requester_is_employer THEN format('ترغب %s في مقابلتك بخصوص وظيفة %s. راجع الطلب ووافق على التواصل. رسوم فتح المحادثة 200 ريال لكل طرف، أو 400 ريال إذا دفع أحد الطرفين عنكما. لن تُكشف بيانات الاتصال إلا بعد موافقة الطرفين واكتمال الدفع والسماح الصريح بمشاركة البيانات.',v_org_name,v_job.title)
+    ELSE format('يرغب أحد المتقدمين المقبولين في التواصل بخصوص وظيفة %s. راجع الطلب ووافق على التواصل. رسوم فتح المحادثة 200 ريال لكل طرف، أو 400 ريال إذا دفع أحد الطرفين عنكما.',v_job.title) END,
+    'contact_request_received',v_unlock_id);
+  RETURN v_unlock_id;
+END;
+$function$;
