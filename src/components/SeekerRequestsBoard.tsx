@@ -325,7 +325,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       <strong>{checkout.purpose === "contact_unlock" ? "رسوم فتح التواصل" : "رسوم نشر طلب العمل"}</strong><p>المبلغ: <b>{checkout.amount_yer} ريال يمني</b></p>
       <p className="checkout-status"><ShieldCheck size={17}/>{checkout.receipt_status === "verified" ? "تم تأكيد الدفع ونشر الطلب" : checkout.receipt_status === "failed" ? "تعذر تأكيد الدفع" : checkout.receipt_status === "under_review" ? "مرجع التحويل قيد المراجعة" : "بانتظار تأكيد الدفع"}</p>
       {checkout.payment_code && <p>كود الدفع: <b dir="ltr">{checkout.payment_code}</b></p>}
-      {checkout.pay_url && <p><a className="payment-link" href={checkout.pay_url} target="_blank" rel="noreferrer">فتح صفحة الدفع</a></p>}
+      {checkout.pay_url && <p><a className="payment-link" href={checkout.pay_url} target="_self">فتح صفحة الدفع</a></p>}
       {checkout.receipt_status !== "verified" && checkout.receipt_status !== "failed" && <>
         <label htmlFor="seeker-request-reference">مرجع التحويل</label>
         <input id="seeker-request-reference" value={reference} onChange={event => setReference(event.target.value)} dir="ltr" maxLength={128} placeholder="أدخل مرجع العملية بعد التحويل"/>
