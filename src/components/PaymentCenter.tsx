@@ -74,7 +74,7 @@ export default function PaymentCenter({ session }: { session: Session }) {
       <div><span className="section-kicker">سجل الدفع</span><h3><WalletCards size={20}/> المدفوعات والإيصالات</h3></div>
       <button className="text-button" onClick={() => void refresh()} disabled={busy}><RefreshCw size={15}/> تحديث</button>
     </div>
-    <p className="profile-hint">التصفح والبحث والتسجيل مجاني. تظهر هنا إيصالات نشر الإعلانات وفتح التواصل فقط.</p>
+    <p className="profile-hint">التصفح والبحث والتسجيل مجاني. تظهر هنا عمليات الدفع عبر محفظة جيب ورسوم نشر الإعلانات وفتح التواصل.</p>
     {error && <p className="auth-error" role="alert">{error}</p>}
     {notice && <p className="auth-success" role="status">{notice}</p>}
     <div className="payment-history-heading"><h4>سجل الإيصالات</h4><span>{payments.length} عملية</span></div>
@@ -86,7 +86,7 @@ export default function PaymentCenter({ session }: { session: Session }) {
         {payment.status === "verified" && payment.receipt_number && <div className="receipt-confirmed">
           <strong>رقم الإيصال: <span dir="ltr">{payment.receipt_number}</span></strong>
           <p>تاريخ التأكيد: {payment.verified_at ? new Date(payment.verified_at).toLocaleString("ar-YE") : "—"}</p>
-          <p>وسيلة الدفع: {payment.provider === "esaalat" ? "إيصالات" : payment.provider}</p>
+          <p>وسيلة الدفع: {payment.provider === "esaalat" ? "محفظة جيب عبر إيصالات" : payment.provider}</p>
           {payment.provider_reference && <p>مرجع التحويل: <span dir="ltr">{payment.provider_reference}</span></p>}
           <button className="text-button" onClick={() => printReceipt(`receipt-${payment.id}`)}><Printer size={15}/> طباعة / حفظ PDF</button>
         </div>}
