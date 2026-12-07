@@ -32,7 +32,7 @@ $function$;
 CREATE OR REPLACE FUNCTION private.public_job_listings_data()
 RETURNS TABLE(
   id uuid, employer_id uuid, title text, description text, city text, district text,
-  employment_type text, work_shift text, salary_min numeric, salary_max numeric,
+  employment_type text, work_shift text, salary_min numeric(12,2), salary_max numeric(12,2),
   requirements text[], published_at timestamptz, organization_name text,
   category_id uuid, category_name text, category_group text,
   profession_fields jsonb, profession_field_definitions jsonb,
