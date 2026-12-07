@@ -65,11 +65,16 @@ jobs:
           test "$VITE_SUPABASE_URL" = "https://hjgfanngpczyuwbtdkvf.supabase.co"
           case "$VITE_SUPABASE_ANON_KEY" in sb_publishable_*) ;; *) echo "Expected a publishable key"; exit 1 ;; esac
 
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
       - name: Type-check Esaalat Edge Functions
         run: |
-          npx --yes deno-bin check supabase/functions/esaalat-create-intent/index.ts
-          npx --yes deno-bin check supabase/functions/esaalat-submit-reference/index.ts
-          npx --yes deno-bin check supabase/functions/esaalat-webhook/index.ts
+          deno check supabase/functions/esaalat-create-intent/index.ts
+          deno check supabase/functions/esaalat-submit-reference/index.ts
+          deno check supabase/functions/esaalat-webhook/index.ts
 
       - name: Build web app against production
         env:
@@ -95,7 +100,7 @@ jobs:
           if "android.permission.RECORD_AUDIO" not in content:
               if "<application" not in content:
                   raise SystemExit("AndroidManifest.xml has no application element")
-              content = content.replace("<application", permission + "\\n    <application", 1)
+              content = content.replace("<application", permission + "\n    <application", 1)
               manifest.write_text(content)
           PY
 
