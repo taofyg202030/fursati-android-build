@@ -28,6 +28,7 @@ type Job = {
   profession_field_definitions?: [string, string][] | null;
   is_promoted?: boolean;
   promoted_at?: string | null;
+  promoted_until?: string | null;
 };
 
 type Category = {
@@ -92,7 +93,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
     setBusy(true); setError("");
     try {
       const { data: jobRows, error: jobsError } = await supabase.from("public_job_listings")
-        .select("id,employer_id,title,description,city,district,employment_type,work_shift,salary_min,salary_max,requirements,published_at,organization_name,category_id,category_name,category_group,profession_fields,profession_field_definitions,is_promoted,promoted_at")
+        .select("id,employer_id,title,description,city,district,employment_type,work_shift,salary_min,salary_max,requirements,published_at,organization_name,category_id,category_name,category_group,profession_fields,profession_field_definitions,is_promoted,promoted_at,promoted_until")
         .order("published_at", { ascending: false }).limit(100);
       if (jobsError) throw jobsError;
       setJobs((jobRows ?? []) as Job[]);
@@ -365,7 +366,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       if (verification !== "verified") { setError("يلزم توثيق حساب المؤسسة واعتماده قبل نشر طلب موظفين."); return; }
       if (showForm) { setShowForm(false); setEditingJobId(null); setForm(emptyForm); }
       else { setEditingJobId(null); setForm(emptyForm); setShowForm(true); }
-    }}><PlusCircle size={17}/> {showForm ? "إغلاق نموذج طلب الموظفين" : "نشر طلب موظفين"}</button>
+    }}><PlusCircle size={17}/> {showForm ? "إغلاق نموذج طلب الموظفين" : "نشر طلب موظفين — 200 ريال"}</button>
 
     {showForm && <div className="job-publish-form">
       {!editingJobId && <p className="profile-hint">رسوم نشر طلب الموظفين 200 ريال يمني. سيُحفظ الطلب كمسودة ولن يظهر للباحثين إلا بعد تأكيد إيصال الدفع من إيصالات.</p>}
