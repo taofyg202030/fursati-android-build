@@ -68,7 +68,12 @@ WITH (security_invoker=true,security_barrier=true)
 AS SELECT * FROM private.public_employers_data();
 CREATE OR REPLACE VIEW public.public_job_listings
 WITH (security_invoker=true,security_barrier=true)
-AS SELECT * FROM private.public_job_listings_data();
+AS
+SELECT id,employer_id,title,description,city,district,employment_type,work_shift,
+  salary_min::numeric(12,2) AS salary_min,salary_max::numeric(12,2) AS salary_max,
+  requirements,published_at,organization_name,category_id,category_name,category_group,
+  profession_fields,profession_field_definitions,is_promoted,promoted_at,promoted_until
+FROM private.public_job_listings_data();
 
 GRANT SELECT ON public.public_profiles TO anon,authenticated;
 GRANT SELECT ON public.public_employers TO anon,authenticated;
