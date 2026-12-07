@@ -403,7 +403,9 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       <strong>الإعلان محفوظ كمسودة ولم يُنشر بعد</strong><p>يلزم دفع 200 ريال يمني لتفعيل النشر.</p>
       <button className="primary-button" disabled={busy} onClick={() => void retryPublicationCheckout()}>{busy ? "جارٍ التجهيز..." : "استكمال دفع رسوم النشر 200 ريال"}</button>
     </div>}
-    {checkout && <div className="checkout-card">
+    {checkout && <div className="job-detail-overlay payment-checkout-overlay"><section className="job-detail-panel checkout-page">
+      <div className="job-form-heading"><h3>إتمام الدفع قبل نشر الإعلان</h3><button className="icon-button" onClick={() => setCheckout(null)} aria-label="إغلاق صفحة الدفع والعودة للمسودة"><X size={18}/></button></div>
+      <p className="profile-hint">أكمل الدفع من خلال إيصالات. سيظل الإعلان مسودة حتى يصل تأكيد الدفع الموثق.</p>
       <div className="checkout-status"><strong>{checkout.receipt_status === "verified" ? (checkout.purpose === "job_promote" ? "تم تأكيد الترويج" : "تم تأكيد الدفع ونشر الإعلان") : checkout.receipt_status === "under_review" ? "مرجع التحويل قيد التحقق" : checkout.receipt_status === "failed" ? "تعذر تأكيد الدفع" : "بانتظار تأكيد الدفع"}</strong></div>
       <p>{checkout.purpose === "job_promote" ? "رسوم ترويج الوظيفة: " : "رسوم نشر الإعلان: "}<strong>{checkout.amount_yer} ريال يمني</strong></p>
       {checkout.payment_code && <p>كود إيصالات: <strong dir="ltr">{checkout.payment_code}</strong></p>}
@@ -418,7 +420,9 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       {checkout.receipt_status === "under_review" && <p>تم إرسال المرجع. انتظر إشعار تأكيد الدفع؛ لا تعِد إرسال المرجع.</p>}
       {checkout.receipt_status === "verified" && checkout.receipt_number && <p>رقم الإيصال: <strong dir="ltr">{checkout.receipt_number}</strong></p>}
       {checkout.receipt_status === "failed" && pendingJobId && <button className="primary-button" disabled={busy} onClick={() => void retryPublicationCheckout(pendingJobId)}>إعادة طلب دفع رسوم النشر 200 ريال</button>}
-    </div>}
+      {checkout.receipt_status === "pending" && !checkout.payment_code && !checkout.pay_url && <p className="auth-error">لم تصل بيانات الدفع من إيصالات. لا تحوّل أي مبلغ قبل ظهور كود الدفع أو رابط رسمي.</p>}
+      <button className="text-button" onClick={() => setCheckout(null)}>العودة إلى الإعلان كمسودة</button>
+    </section></div>}
 
     {view === "search" && <div className="jobs-filters">
       <label className="search-box"><input value={query} onChange={e => setQuery(e.target.value)} placeholder="المسمى الوظيفي أو المؤسسة أو المهارة"/></label>
