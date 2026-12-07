@@ -15,9 +15,6 @@ type WorkRequest = {
   experience_years: number | null;
   work_shift: string[];
   employment_type: string[];
-  skills: string[];
-  bio: string | null;
-  profession_fields: Record<string, string>;
   status: "draft" | "published" | "closed";
   published_at: string | null;
 };
@@ -132,7 +129,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
 
   const filtered = useMemo(() => rows.filter(row =>
     row.status === "published" &&
-    [row.profession_name, row.city, row.bio, ...(row.skills ?? [])].join(" ").toLocaleLowerCase("ar")
+    [row.profession_name, row.profession_slug ?? "", row.city, ...(row.work_shift ?? []), ...(row.employment_type ?? [])].join(" ").toLocaleLowerCase("ar")
       .includes(query.trim().toLocaleLowerCase("ar"))
   ), [rows, query]);
 
