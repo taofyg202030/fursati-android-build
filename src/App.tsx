@@ -87,7 +87,6 @@ export default function App() {
 
   const sendOtp = async () => {
     if (authRequestLock.current) return;
-    authRequestLock.current = true;
     setAuthError("");
     setAuthMessage("");
     if (!supabase) {
@@ -104,6 +103,7 @@ export default function App() {
       setAuthError("أدخل الاسم الذي سيظهر في ملفك.");
       return;
     }
+    authRequestLock.current = true;
     setAuthBusy(true);
     try {
       const options = {
@@ -129,7 +129,6 @@ export default function App() {
 
   const verifyOtp = async () => {
     if (authRequestLock.current) return;
-    authRequestLock.current = true;
     setAuthError("");
     setAuthMessage("");
     if (!supabase) return;
@@ -139,6 +138,7 @@ export default function App() {
       setAuthError("أدخل رمز التحقق المكوّن من 6 إلى 8 أرقام.");
       return;
     }
+    authRequestLock.current = true;
     setAuthBusy(true);
     try {
       const result = isEmail
@@ -158,7 +158,6 @@ export default function App() {
 
   const sendPasswordRecovery = async () => {
     if (authRequestLock.current) return;
-    authRequestLock.current = true;
     setAuthError("");
     setAuthMessage("");
     if (!supabase) { setAuthError("إعداد الاتصال بقاعدة البيانات غير مكتمل."); return; }
@@ -167,6 +166,7 @@ export default function App() {
       setAuthError("استعادة كلمة المرور متاحة حالياً عبر البريد الإلكتروني. أدخل البريد المرتبط بحسابك.");
       return;
     }
+    authRequestLock.current = true;
     setAuthBusy(true);
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset-password` });
