@@ -10,6 +10,9 @@ type Preferences = {
     show_online_status: boolean;
     read_receipts: boolean;
     allow_contact_requests: boolean;
+    share_name: boolean;
+    share_phone: boolean;
+    share_email: boolean;
   };
   notifications: {
     applications: boolean;
@@ -28,7 +31,10 @@ const defaults: Preferences = {
     hide_profile_from_directory: false,
     show_online_status: false,
     read_receipts: true,
-    allow_contact_requests: true
+    allow_contact_requests: true,
+    share_name: false,
+    share_phone: false,
+    share_email: false
   },
   notifications: {
     applications: true,
@@ -46,7 +52,10 @@ const privacyItems: { key: keyof Preferences["privacy"]; title: string; detail: 
   { key: "hide_profile_from_directory", title: "إخفاء ملفي من دليل الباحثين", detail: "يمنع ظهور ملفك في نتائج دليل الباحثين عند تفعيل هذا الخيار بعد ربطه بواجهة الدليل." },
   { key: "show_online_status", title: "إظهار حالة النشاط", detail: "السماح بإظهار أنك نشط داخل التطبيق." },
   { key: "read_receipts", title: "إظهار تأكيد قراءة الرسائل", detail: "السماح للطرف الآخر بمعرفة أن رسالته قُرئت." },
-  { key: "allow_contact_requests", title: "استقبال طلبات التواصل", detail: "السماح باستقبال طلبات التواصل المتعلقة بالوظائف." }
+  { key: "allow_contact_requests", title: "استقبال طلبات التواصل", detail: "السماح باستقبال طلبات التواصل المتعلقة بالوظائف." },
+  { key: "share_name", title: "السماح بمشاركة اسمي", detail: "لا يظهر اسمك للطرف الآخر إلا بعد الدفع والموافقة المتبادلة وتفعيل هذا الخيار." },
+  { key: "share_phone", title: "السماح بمشاركة رقم هاتفي", detail: "يبقى رقم هاتفك مخفياً حتى تفعّل هذا الخيار صراحةً، وحتى بعد اكتمال رسوم التواصل." },
+  { key: "share_email", title: "السماح بمشاركة بريدي الإلكتروني", detail: "يبقى بريدك الإلكتروني مخفياً حتى تفعّل هذا الخيار صراحةً، وحتى بعد اكتمال رسوم التواصل." }
 ];
 
 const notificationItems: { key: keyof Preferences["notifications"]; title: string; detail: string }[] = [
@@ -119,7 +128,7 @@ export default function PreferencesSettings({ session }: { session: Session }) {
   return <section className="preferences-settings">
     <div className="profile-form-section">
       <h4><ShieldCheck size={18}/> إعدادات الخصوصية</h4>
-      <p className="profile-hint">تحكم في تفضيلات ظهور ملفك والتواصل وقراءة الرسائل. تبقى بيانات الهاتف والبريد والوثائق مخفية عن العرض العام، ولا يكفي تغيير هذه الخيارات لكشفها.</p>
+      <p className="profile-hint">تحكم في ظهور ملفك وطلبات التواصل. لا يكشف الدفع وحده اسمك أو هاتفك أو بريدك؛ يجب أن تسمح صراحةً بمشاركة كل بيان من الخيارات أدناه.</p>
       <div className="preference-list">
         {privacyItems.map(item => <label className="preference-row" key={item.key}>
           <span className="preference-copy"><strong>{item.title}</strong><small>{item.detail}</small></span>
