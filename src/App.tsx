@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import { toArabicError } from "./lib/errorMessages";
@@ -42,6 +42,7 @@ export default function App() {
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
+  const authRequestLock = useRef(false);
   const [authMessage, setAuthMessage] = useState("");
   const [authError, setAuthError] = useState("");
   const [unreadNotifications, setUnreadNotifications] = useState(0);
@@ -85,6 +86,8 @@ export default function App() {
   }, [session]);
 
   const sendOtp = async () => {
+    if (authRequestLock.current) return;
+    authRequestLock.current = true;
     setAuthError("");
     setAuthMessage("");
     if (!supabase) {
@@ -119,11 +122,14 @@ export default function App() {
     } catch (error) {
       setAuthError(toArabicError(error, "تعذر إرسال رمز التحقق. تحقق من الإعدادات وحاول مجدداً."));
     } finally {
+      authRequestLock.current = false;
       setAuthBusy(false);
     }
   };
 
   const verifyOtp = async () => {
+    if (authRequestLock.current) return;
+    authRequestLock.current = true;
     setAuthError("");
     setAuthMessage("");
     if (!supabase) return;
@@ -145,11 +151,14 @@ export default function App() {
     } catch (error) {
       setAuthError(toArabicError(error, "رمز التحقق غير صحيح أو انتهت صلاحيته."));
     } finally {
+      authRequestLock.current = false;
       setAuthBusy(false);
     }
   };
 
   const sendPasswordRecovery = async () => {
+    if (authRequestLock.current) return;
+    authRequestLock.current = true;
     setAuthError("");
     setAuthMessage("");
     if (!supabase) { setAuthError("إعداد الاتصال بقاعدة البيانات غير مكتمل."); return; }
@@ -165,7 +174,7 @@ export default function App() {
       setAuthMessage("إذا كان البريد مرتبطاً بحساب، فستصلك رسالة لاستعادة كلمة المرور. افحص الوارد والبريد غير المرغوب فيه.");
     } catch (cause) {
       setAuthError(toArabicError(cause, "تعذر إرسال رابط استعادة كلمة المرور."));
-    } finally { setAuthBusy(false); }
+    } finally { authRequestLock.current = false; setAuthBusy(false); }
   };
 
   const signOut = async () => {
