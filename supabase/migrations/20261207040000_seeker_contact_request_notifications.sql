@@ -106,7 +106,12 @@ BEGIN
     RAISE EXCEPTION 'Could not create or find the interview request';
   END IF;
 
-  IF v_created THEN
+  IF v_created OR NOT EXISTS (
+    SELECT 1 FROM public.notifications n
+    WHERE n.user_id = v_request.user_id
+      AND n.kind = 'contact_request_received'
+      AND n.related_id = v_unlock_id
+  ) THEN
     SELECT COALESCE(NULLIF(ep.organization_name, ''), NULLIF(p.display_name, ''), 'جهة عمل')
     INTO v_organization_name
     FROM public.profiles p
