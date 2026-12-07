@@ -35,6 +35,14 @@ type Message = {
   media_path?: string | null;
   media_mime_type?: string | null;
 };
+type RenewalCheckout = {
+  id: string;
+  amount_yer: number;
+  payment_code?: string | null;
+  pay_url?: string | null;
+  expires_at?: string | null;
+  receipt_status: string;
+};
 type ConversationParticipantProfile = {
   conversation_id: string;
   user_id: string;
@@ -52,6 +60,8 @@ export default function ChatPanel({ session }: { session: Session | null }) {
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
   const [paymentNotice, setPaymentNotice] = useState("");
+  const [renewalCheckout, setRenewalCheckout] = useState<RenewalCheckout | null>(null);
+  const [renewalReference, setRenewalReference] = useState("");
   const imageInput = useRef<HTMLInputElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const audioChunks = useRef<Blob[]>([]);
@@ -160,7 +170,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
 
   const startRenewalPayment = async (payForBoth: boolean) => {
     if (!supabase || !active?.payment_unlock_id) return;
-    setBusy(true); setError(""); setPaymentNotice("");
+    setBusy(true); setError(""); setPaymentNotice(""); setRenewalCheckout(null); setRenewalReference("");
     try {
       const { data, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
         body: { purpose: "contact_unlock", contact_unlock_id: active.payment_unlock_id, pay_for_both: payForBoth }
@@ -168,12 +178,31 @@ export default function ChatPanel({ session }: { session: Session | null }) {
       if (paymentError) throw paymentError;
       const payment = data?.payment;
       if (!payment) throw new Error(data?.error || "تعذر إنشاء طلب الدفع.");
-      const details = payment.payment_code ? `رمز الدفع: ${payment.payment_code}` : "تم إنشاء طلب الدفع.";
-      setPaymentNotice(`${details} — المبلغ: ${payment.amount_yer} ريال. بعد الدفع سيُفتح التواصل تلقائياً عند تأكيد إيصال السداد.`);
-      if (payment.pay_url) window.open(payment.pay_url, "_blank", "noopener,noreferrer");
-      await loadConversations();
+      setRenewalCheckout({ ...payment, receipt_status: payment.receipt_status ?? "pending" } as RenewalCheckout);
+      setPaymentNotice("تم إنشاء طلب الدفع لدى إيصالات. افتح صفحة الدفع الآمنة، ثم أرسل مرجع التحويل للتحقق.");
     } catch (cause) {
       setError(toArabicError(cause, "تعذر إنشاء طلب تجديد المحادثة."));
+    } finally { setBusy(false); }
+  };
+
+  const submitRenewalReference = async () => {
+    if (!supabase || !renewalCheckout || !renewalReference.trim()) return;
+    setBusy(true); setError(""); setPaymentNotice("");
+    try {
+      const { data, error: referenceError } = await supabase.functions.invoke("esaalat-submit-reference", {
+        body: { payment_id: renewalCheckout.id, reference: renewalReference.trim() }
+      });
+      if (referenceError) throw referenceError;
+      if (!data?.received) throw new Error(data?.error || "تعذر إرسال مرجع التحويل.");
+      setRenewalCheckout(current => current ? {
+        ...current, receipt_status: data.verified ? "verified" : "under_review"
+      } : current);
+      setPaymentNotice(data.verified
+        ? "تم تأكيد الدفع. حدّث المحادثة لمتابعة التجديد."
+        : "وصل مرجع التحويل إلى إيصالات، وننتظر تأكيد الدفع الموثق. لن تُفتح المحادثة قبل التأكيد.");
+      await loadConversations();
+    } catch (cause) {
+      setError(toArabicError(cause, "تعذر إرسال مرجع التحويل."));
     } finally { setBusy(false); }
   };
 
@@ -285,6 +314,26 @@ export default function ChatPanel({ session }: { session: Session | null }) {
                 <button className="text-button" disabled={busy} onClick={() => { void loadConversations(); void loadMessages(); }}>تحديث حالة الدفع</button>
               </div>
               {paymentNotice && <p role="status">{paymentNotice}</p>}
+              {renewalCheckout && <div className="checkout-card chat-renewal-checkout">
+                <strong>طلب دفع عبر إيصالات</strong>
+                <p>المبلغ المطلوب: <b>{renewalCheckout.amount_yer} ريال يمني</b></p>
+                {renewalCheckout.payment_code && <div className="payment-code-row">
+                  <p>كود الدفع: <strong dir="ltr">{renewalCheckout.payment_code}</strong></p>
+                  <button type="button" className="text-button" onClick={() => {
+                    void navigator.clipboard.writeText(renewalCheckout.payment_code || "")
+                      .then(() => setPaymentNotice("تم نسخ كود الدفع."), () => setError("تعذر نسخ الكود؛ انسخه يدوياً."));
+                  }}>نسخ الكود</button>
+                </div>}
+                {renewalCheckout.pay_url && <p><a className="payment-link" href={renewalCheckout.pay_url} target="_blank" rel="noreferrer">فتح صفحة الدفع الآمنة في إيصالات</a></p>}
+                {renewalCheckout.expires_at && <small>ينتهي الطلب: {new Date(renewalCheckout.expires_at).toLocaleString("ar-YE")}</small>}
+                {renewalCheckout.receipt_status === "pending" && <>
+                  <label htmlFor="chat-renewal-reference">مرجع عملية جيب بعد التحويل</label>
+                  <input id="chat-renewal-reference" value={renewalReference} onChange={event => setRenewalReference(event.target.value)} dir="ltr" maxLength={128} placeholder="أدخل مرجع العملية"/>
+                  <button className="primary-button" disabled={busy || !renewalReference.trim()} onClick={() => void submitRenewalReference()}>{busy ? "جارٍ الإرسال..." : "إرسال المرجع للتحقق"}</button>
+                </>}
+                {renewalCheckout.receipt_status === "under_review" && <p>المرجع قيد التحقق. تبقى المحادثة مقفلة حتى تأكيد إيصالات.</p>}
+                {renewalCheckout.receipt_status === "verified" && <p>تم تأكيد الدفع. حدّث المحادثة لتفعيل الرصيد الجديد.</p>}
+              </div>}
             </div>
           </div> : <div className="chat-locked"><LockKeyhole size={18}/> المحادثة مقفلة حتى تأكيد دفع الطرفين وموافقتهما.</div>)}
           <div className="chat-messages">{messages.length ? messages.map(message => <div key={message.id} className={message.sender_id === session.user.id ? "chat-bubble mine" : "chat-bubble"}>
