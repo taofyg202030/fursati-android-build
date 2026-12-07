@@ -45,11 +45,12 @@ DO $block$
 DECLARE v_definition text;
 BEGIN
   SELECT pg_get_functiondef('public.validate_payment_transaction()'::regprocedure) INTO v_definition;
-  IF position('OR v_job.is_promoted THEN' in v_definition) = 0 THEN
+  IF position('OR v_job.is_promoted THEN' in v_definition) > 0 THEN
+    v_definition := replace(v_definition, 'OR v_job.is_promoted THEN',
+      'OR (v_job.is_promoted AND v_job.promoted_until > now()) THEN');
+  ELSIF position('OR (v_job.is_promoted AND v_job.promoted_until > now()) THEN' in v_definition) = 0 THEN
     RAISE EXCEPTION 'Could not safely patch job promotion validator';
   END IF;
-  v_definition := replace(v_definition, 'OR v_job.is_promoted THEN',
-    'OR (v_job.is_promoted AND v_job.promoted_until > now()) THEN');
   EXECUTE v_definition;
 END;
 $block$;
@@ -74,11 +75,12 @@ DO $block$
 DECLARE v_definition text;
 BEGIN
   SELECT pg_get_functiondef('public.finalize_esaalat_payment(uuid,text,text,timestamp with time zone)'::regprocedure) INTO v_definition;
-  IF position('ظهرت الوظيفة في شريط الترويج أعلى التطبيق للجميع.' in v_definition) = 0 THEN
+  IF position('ظهرت الوظيفة في شريط الترويج أعلى التطبيق للجميع.' in v_definition) > 0 THEN
+    v_definition := replace(v_definition, 'ظهرت الوظيفة في شريط الترويج أعلى التطبيق للجميع.',
+      'سيظهر إعلانك للمشتركين في شريط الترويج لمدة 7 أيام كاملة.');
+  ELSIF position('سيظهر إعلانك للمشتركين في شريط الترويج لمدة 7 أيام كاملة.' in v_definition) = 0 THEN
     RAISE EXCEPTION 'Could not safely update promotion notification text';
   END IF;
-  v_definition := replace(v_definition, 'ظهرت الوظيفة في شريط الترويج أعلى التطبيق للجميع.',
-    'سيظهر إعلانك للمشتركين في شريط الترويج لمدة 7 أيام كاملة.');
   EXECUTE v_definition;
 END;
 $block$;
