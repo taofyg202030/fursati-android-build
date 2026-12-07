@@ -82,3 +82,67 @@ BEGIN
   EXECUTE v_definition;
 END;
 $block$;
+
+
+-- Let a verified employer request paid contact after accepting a job application.
+CREATE OR REPLACE FUNCTION public.request_job_application_contact(p_application_id uuid)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $function$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_job public.jobs%rowtype;
+  v_app public.applications%rowtype;
+  v_unlock_id uuid;
+  v_org_name text;
+BEGIN
+  IF v_user_id IS NULL THEN RAISE EXCEPTION 'Authentication required'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = v_user_id AND p.role = 'employer')
+     OR NOT EXISTS (SELECT 1 FROM public.employer_profiles ep WHERE ep.user_id = v_user_id AND ep.verification_status = 'verified') THEN
+    RAISE EXCEPTION 'Only verified employers may request contact with applicants';
+  END IF;
+  SELECT * INTO v_app FROM public.applications WHERE id = p_application_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Application not found'; END IF;
+  SELECT * INTO v_job FROM public.jobs WHERE id = v_app.job_id AND employer_id = v_user_id AND status = 'published';
+  IF NOT FOUND THEN RAISE EXCEPTION 'The published job does not belong to this employer'; END IF;
+  IF v_app.status::text <> 'accepted' THEN RAISE EXCEPTION 'Accept the application before requesting contact'; END IF;
+  IF v_app.applicant_id = v_user_id THEN RAISE EXCEPTION 'You cannot request contact with yourself'; END IF;
+  IF EXISTS (SELECT 1 FROM public.account_preferences ap WHERE ap.user_id = v_app.applicant_id
+    AND COALESCE(ap.privacy_settings ->> 'allow_contact_requests', 'true') = 'false') THEN
+    RAISE EXCEPTION 'This applicant does not accept contact requests';
+  END IF;
+  SELECT id INTO v_unlock_id FROM public.contact_unlocks
+  WHERE requester_id = v_user_id AND target_user_id = v_app.applicant_id
+    AND related_job_id = v_job.id AND renewal_for_conversation_id IS NULL
+  ORDER BY created_at DESC LIMIT 1;
+  IF v_unlock_id IS NOT NULL THEN RETURN v_unlock_id; END IF;
+  INSERT INTO public.contact_unlocks(requester_id,target_user_id,related_job_id,status)
+  VALUES(v_user_id,v_app.applicant_id,v_job.id,'locked') RETURNING id INTO v_unlock_id;
+  SELECT COALESCE(NULLIF(ep.organization_name,''),NULLIF(p.display_name,''),'جهة عمل') INTO v_org_name
+  FROM public.profiles p LEFT JOIN public.employer_profiles ep ON ep.user_id=p.id WHERE p.id=v_user_id;
+  INSERT INTO public.notifications(user_id,title,body,kind,related_id)
+  VALUES(v_app.applicant_id,'طلب مقابلة من جهة عمل',
+    format('ترغب %s في مقابلتك بخصوص وظيفة %s. راجع الطلب ووافق على التواصل. رسوم فتح المحادثة 200 ريال لكل طرف، أو 400 ريال إذا دفع أحد الطرفين عنكما. لن تُكشف بيانات الاتصال إلا بعد موافقة الطرفين واكتمال الدفع والسماح الصريح بمشاركة البيانات.',COALESCE(v_org_name,'جهة عمل'),v_job.title),
+    'contact_request_received',v_unlock_id);
+  RETURN v_unlock_id;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.request_job_application_contact(uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.request_job_application_contact(uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.get_incoming_contact_requests()
+RETURNS TABLE(id uuid,requester_id uuid,organization_name text,profession_name text,requester_paid boolean,target_paid boolean,requester_approved boolean,target_approved boolean,status text,created_at timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
+AS $function$
+ SELECT cu.id,cu.requester_id,
+  COALESCE(NULLIF(ep.organization_name,''),NULLIF(p.display_name,''),'جهة عمل'),
+  COALESCE(r.profession_name,j.title,'مهنة غير محددة'),
+  cu.requester_paid,cu.target_paid,cu.requester_approved,cu.target_approved,cu.status,cu.created_at
+ FROM public.contact_unlocks cu JOIN public.profiles p ON p.id=cu.requester_id
+ LEFT JOIN public.employer_profiles ep ON ep.user_id=cu.requester_id
+ LEFT JOIN public.job_seeker_requests r ON r.id=cu.related_seeker_request_id
+ LEFT JOIN public.jobs j ON j.id=cu.related_job_id
+ WHERE cu.target_user_id=auth.uid()
+  AND (cu.related_seeker_request_id IS NOT NULL OR cu.related_job_id IS NOT NULL)
+  AND cu.renewal_for_conversation_id IS NULL AND cu.status='locked'
+ ORDER BY cu.created_at DESC;
+$function$;
