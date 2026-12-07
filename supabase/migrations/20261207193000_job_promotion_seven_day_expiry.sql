@@ -200,10 +200,11 @@ DECLARE
 BEGIN
   SELECT pg_get_functiondef('public.finalize_esaalat_payment(uuid,text,text,timestamp with time zone)'::regprocedure)
   INTO v_definition;
-  IF position(v_old in v_definition) = 0 THEN
+  IF position(v_old in v_definition) > 0 THEN
+    v_definition := replace(v_definition, v_old, v_new);
+  ELSIF position(v_new in v_definition) = 0 THEN
     RAISE EXCEPTION 'Could not safely patch job promotion finalizer';
   END IF;
-  v_definition := replace(v_definition, v_old, v_new);
   EXECUTE v_definition;
 END;
 $block$;
