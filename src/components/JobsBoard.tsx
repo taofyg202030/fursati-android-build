@@ -387,7 +387,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
         <label className="auth-field"><span>أعلى راتب (ريال يمني)</span><input type="number" min="0" value={form.salary_max} onChange={e => setForm(s => ({...s, salary_max:e.target.value}))}/></label>
       </div>
       <label className="auth-field"><span>المتطلبات (افصل بينها بفاصلة)</span><textarea rows={3} value={form.requirements} onChange={e => setForm(s => ({...s, requirements:e.target.value}))}/></label>
-      {!editingJobId && <p className="profile-hint">لن يُنشر الإعلان إلا بعد دفع رسوم النشر البالغة 200 ريال يمني وتأكيد الدفع من إيصالات.</p>}
+      {!editingJobId && <p className="profile-hint">لن يُنشر الإعلان إلا بعد دفع رسوم النشر البالغة 200 ريال يمني وتأكيد الدفع عبر محفظة جيب من خلال إيصالات.</p>}
       <button className="primary-button" disabled={busy} onClick={() => void publish()}>{busy ? "جارٍ الحفظ..." : editingJobId ? "حفظ تعديلات الوظيفة" : "متابعة ودفع رسوم النشر (200 ريال)"}</button>
     </div>}
 
@@ -405,17 +405,17 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
     </div>}
     {checkout && <div className="job-detail-overlay payment-checkout-overlay"><section className="job-detail-panel checkout-page">
       <div className="job-form-heading"><h3>إتمام الدفع قبل نشر الإعلان</h3><button className="icon-button" onClick={() => setCheckout(null)} aria-label="إغلاق صفحة الدفع والعودة للمسودة"><X size={18}/></button></div>
-      <p className="profile-hint">أكمل الدفع من خلال إيصالات. سيظل الإعلان مسودة حتى يصل تأكيد الدفع الموثق.</p>
+      <p className="profile-hint">ادفع من محفظة جيب عبر صفحة إيصالات الآمنة. سيظل الإعلان مسودة حتى يصل تأكيد الدفع الموثق.</p>
       <div className="checkout-status"><strong>{checkout.receipt_status === "verified" ? (checkout.purpose === "job_promote" ? "تم تأكيد الترويج" : "تم تأكيد الدفع ونشر الإعلان") : checkout.receipt_status === "under_review" ? "مرجع التحويل قيد التحقق" : checkout.receipt_status === "failed" ? "تعذر تأكيد الدفع" : "بانتظار تأكيد الدفع"}</strong></div>
       <p>{checkout.purpose === "job_promote" ? "رسوم ترويج الوظيفة: " : "رسوم نشر الإعلان: "}<strong>{checkout.amount_yer} ريال يمني</strong></p>
-      {checkout.payment_code && <div className="payment-code-row"><p>كود إيصالات: <strong dir="ltr">{checkout.payment_code}</strong></p><button type="button" className="text-button" onClick={() => { void navigator.clipboard.writeText(checkout.payment_code || "").then(() => setNotice("تم نسخ كود الدفع."), () => setError("تعذر نسخ كود الدفع؛ انسخه يدوياً.")); }}>نسخ الكود</button></div>}
+      {checkout.payment_code && <div className="payment-code-row"><p>كود الدفع: <strong dir="ltr">{checkout.payment_code}</strong></p><button type="button" className="text-button" onClick={() => { void navigator.clipboard.writeText(checkout.payment_code || "").then(() => setNotice("تم نسخ كود الدفع."), () => setError("تعذر نسخ كود الدفع؛ انسخه يدوياً.")); }}>نسخ الكود</button></div>}
       {checkout.pay_url && <p><a className="payment-link" href={checkout.pay_url} target="_blank" rel="noreferrer">فتح صفحة الدفع</a></p>}
       {checkout.expires_at && <small>ينتهي الطلب: {new Date(checkout.expires_at).toLocaleString("ar-YE")}</small>}
       {checkout.receipt_status === "pending" && <>
-        <label htmlFor="job-publish-reference">مرجع التحويل من محفظتك</label>
+        <label htmlFor="job-publish-reference">مرجع عملية جيب</label>
         <input id="job-publish-reference" value={reference} onChange={event => setReference(event.target.value)} placeholder="أدخل مرجع العملية بعد التحويل" dir="ltr" maxLength={128}/>
         <button className="primary-button" disabled={busy || !reference.trim()} onClick={() => void submitPublicationReference()}>{busy ? "جارٍ الإرسال..." : "إرسال المرجع للتحقق"}</button>
-        <small>{checkout.purpose === "job_promote" ? "لن تظهر الوظيفة في شريط الترويج قبل تأكيد إيصالات الموثق." : "لا يُنشر الإعلان عند إرسال المرجع؛ ينتظر تأكيد إيصالات الموثق."}</small>
+        <small>{checkout.purpose === "job_promote" ? "لن تظهر الوظيفة في شريط الترويج قبل تأكيد إيصالات الموثق." : "لا يُنشر الإعلان عند إرسال المرجع؛ ينتظر تأكيد الدفع الموثق من إيصالات."}</small>
       </>}
       {checkout.receipt_status === "under_review" && <p>تم إرسال المرجع. انتظر إشعار تأكيد الدفع؛ لا تعِد إرسال المرجع.</p>}
       {checkout.receipt_status === "verified" && checkout.receipt_number && <p>رقم الإيصال: <strong dir="ltr">{checkout.receipt_number}</strong></p>}
