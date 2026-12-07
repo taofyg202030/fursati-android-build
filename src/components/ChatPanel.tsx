@@ -88,7 +88,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
       );
       const jobMap = new Map((jobs ?? []).map(j => [j.id, j.title]));
       const { data: renewals, error: renewalError } = await supabase.from("conversation_renewals")
-        .select("conversation_id,payment_unlock_id,status").in("conversation_id", ids);
+        .select("conversation_id,payment_unlock_id,status").in("conversation_id", ids).order("created_at", { ascending: true });
       if (renewalError) throw renewalError;
       const renewalRows = renewals ?? [];
       const paymentUnlockIds = renewalRows.map(item => item.payment_unlock_id);
