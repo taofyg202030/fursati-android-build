@@ -31,7 +31,9 @@ CREATE POLICY "Users update own account preferences"
   USING (auth.uid() = user_id)
   WITH CHECK (auth.uid() = user_id);
 
-CREATE OR REPLACE FUNCTION public.get_public_seeker_requests()
+DROP FUNCTION IF EXISTS public.get_public_seeker_requests();
+
+CREATE FUNCTION public.get_public_seeker_requests()
 RETURNS TABLE (
   id uuid,
   profession_name text,
