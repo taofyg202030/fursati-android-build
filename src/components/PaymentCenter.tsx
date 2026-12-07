@@ -19,6 +19,8 @@ type PaymentRow = {
 const purposeLabel = (purpose: string) =>
   purpose === "job_publish" ? "رسوم نشر إعلان وظيفة" :
   purpose === "contact_unlock" ? "رسوم فتح التواصل" :
+  purpose === "seeker_request_publish" ? "رسوم نشر طلب الباحث عن عمل" :
+  purpose === "job_promote" ? "رسوم ترويج وظيفة" :
   purpose === "registration" ? "رسوم تسجيل سابقة" : "عملية دفع";
 
 const statusLabel = (status: string) =>
