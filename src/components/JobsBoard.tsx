@@ -76,7 +76,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
   const [selected, setSelected] = useState<Job | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [editingJobId, setEditingJobId] = useState<string | null>(null);
-  const [candidateRows, setCandidateRows] = useState<{id:string;status:string;created_at:string}[]>([]);
+  const [candidateRows, setCandidateRows] = useState<{id:string;applicant_id:string;status:string;created_at:string}[]>([]);
   const [showCandidates, setShowCandidates] = useState(false);
   const [candidateJob, setCandidateJob] = useState<Job | null>(null);
   const [form, setForm] = useState(emptyForm);
@@ -246,11 +246,42 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
     if (!supabase || !session || job.employer_id !== session.user.id) return;
     setBusy(true); setError("");
     try {
-      const { data, error: candidatesError } = await supabase.from("applications").select("id,status,created_at").eq("job_id", job.id).order("created_at", { ascending: false });
+      const { data, error: candidatesError } = await supabase.from("applications").select("id,applicant_id,status,created_at").eq("job_id", job.id).order("created_at", { ascending: false });
       if (candidatesError) throw candidatesError;
       setCandidateRows(data ?? []); setCandidateJob(job); setShowCandidates(true);
     } catch (cause) { setError(toArabicError(cause, "تعذر تحميل المرشحين.")); }
     finally { setBusy(false); }
+  };
+
+  const requestCandidateContact = async (applicationId: string, payForBoth: boolean) => {
+    if (!supabase || !session || !candidateJob || candidateJob.employer_id !== session.user.id) return;
+    setBusy(true); setError(""); setNotice(""); setCheckout(null);
+    try {
+      const { data: unlockId, error: requestError } = await supabase.rpc("request_job_application_contact", { p_application_id: applicationId });
+      if (requestError) throw requestError;
+      if (!unlockId) throw new Error("لم يتم إنشاء طلب فتح المحادثة.");
+      const { error: approveError } = await supabase.rpc("approve_contact_unlock", { p_unlock_id: unlockId });
+      if (approveError) throw approveError;
+      const { data: unlock, error: unlockError } = await supabase.from("contact_unlocks")
+        .select("requester_paid,target_paid").eq("id", unlockId).single();
+      if (unlockError) throw unlockError;
+      if (unlock.requester_paid) {
+        setNotice("تم سداد حصة المؤسسة سابقاً. ننتظر موافقة الباحث وسداد حصته إن لم تكن مدفوعة.");
+      } else {
+        const { data, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
+          body: { purpose: "contact_unlock", contact_unlock_id: unlockId, pay_for_both: payForBoth && !unlock.target_paid }
+        });
+        if (paymentError) throw paymentError;
+        if (!data?.payment) throw new Error(data?.error || "تعذر تجهيز رسوم فتح المحادثة.");
+        setCheckout(data.payment as PublishCheckout);
+        setReference("");
+        setNotice(payForBoth
+          ? "تم تجهيز دفع 400 ريال عن الطرفين. لن تُفتح المحادثة حتى يوافق الباحث ويؤكد الدفع."
+          : "تم تجهيز دفع حصة المؤسسة 200 ريال. سيصل إشعار للباحث للموافقة ودفع حصته.");
+      }
+    } catch (cause) {
+      setError(toArabicError(cause, "تعذر إنشاء طلب فتح المحادثة."));
+    } finally { setBusy(false); }
   };
 
   const updateCandidateStatus = async (applicationId: string, status: "reviewing" | "shortlisted" | "accepted" | "rejected") => {
@@ -450,7 +481,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       </article>)}
     {!busy && filtered.length === 0 && <div className="empty-state">{jobs.length === 0 ? "لا توجد منشورات للشركات حالياً. ستظهر طلبات الموظفين هنا بعد نشرها من المؤسسات الموثقة." : "لا توجد نتائج مطابقة للبحث."}</div>}
 
-    {showCandidates && candidateJob && <div className="job-detail-overlay"><section className="job-detail-panel"><div className="job-form-heading"><h3>المرشحون للوظيفة — {candidateJob.title}</h3><button className="icon-button" onClick={() => setShowCandidates(false)} aria-label="إغلاق"><X size={18}/></button></div><p className="profile-hint">تُعرض حالة الطلب دون كشف رقم الهاتف أو بيانات التواصل. فتح البيانات يخضع لنظام الدفع وموافقة الطرفين.</p><strong>إجمالي المتقدمين: {candidateRows.length}</strong>{candidateRows.length === 0 ? <div className="empty-state">لا يوجد متقدمون لهذه الوظيفة حتى الآن.</div> : candidateRows.map((candidate,index)=><article className="application-card" key={candidate.id}><strong>المرشح {candidateRows.length-index}</strong><span>{({submitted:"تم استلام الطلب",reviewing:"قيد المراجعة",shortlisted:"ضمن القائمة المختصرة",accepted:"مقبول مبدئياً",rejected:"غير مقبول",withdrawn:"سحب الطلب"} as Record<string,string>)[candidate.status] ?? candidate.status}</span><small>{new Date(candidate.created_at).toLocaleDateString("ar-YE")}</small>{!["accepted","rejected","withdrawn"].includes(candidate.status) && <div className="application-actions">{candidate.status==="submitted"&&<button className="text-button" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"reviewing")}>بدء المراجعة</button>}{(candidate.status==="submitted"||candidate.status==="reviewing")&&<button className="text-button" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"shortlisted")}>ترشيح</button>}<button className="text-button" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"accepted")}>قبول مبدئي</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"rejected")}>رفض</button></div>}</article>)}</section></div>}
+    {showCandidates && candidateJob && <div className="job-detail-overlay"><section className="job-detail-panel"><div className="job-form-heading"><h3>المرشحون للوظيفة — {candidateJob.title}</h3><button className="icon-button" onClick={() => setShowCandidates(false)} aria-label="إغلاق"><X size={18}/></button></div><p className="profile-hint">تُعرض حالة الطلب دون كشف رقم الهاتف أو بيانات التواصل. فتح البيانات يخضع لنظام الدفع وموافقة الطرفين.</p><strong>إجمالي المتقدمين: {candidateRows.length}</strong>{candidateRows.length === 0 ? <div className="empty-state">لا يوجد متقدمون لهذه الوظيفة حتى الآن.</div> : candidateRows.map((candidate,index)=><article className="application-card" key={candidate.id}><strong>المرشح {candidateRows.length-index}</strong><span>{({submitted:"تم استلام الطلب",reviewing:"قيد المراجعة",shortlisted:"ضمن القائمة المختصرة",accepted:"مقبول مبدئياً",rejected:"غير مقبول",withdrawn:"سحب الطلب"} as Record<string,string>)[candidate.status] ?? candidate.status}</span><small>{new Date(candidate.created_at).toLocaleDateString("ar-YE")}</small>{candidate.status === "accepted" && <div className="application-actions"><button className="text-button" disabled={busy} onClick={() => void requestCandidateContact(candidate.id, false)}>فتح المحادثة — 200 ريال</button><button className="text-button" disabled={busy} onClick={() => void requestCandidateContact(candidate.id, true)}>دفع عن الطرفين — 400 ريال</button></div>}{!["accepted","rejected","withdrawn"].includes(candidate.status) && <div className="application-actions">{candidate.status==="submitted"&&<button className="text-button" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"reviewing")}>بدء المراجعة</button>}{(candidate.status==="submitted"||candidate.status==="reviewing")&&<button className="text-button" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"shortlisted")}>ترشيح</button>}<button className="text-button" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"accepted")}>قبول مبدئي</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"rejected")}>رفض</button></div>}</article>)}</section></div>}
     {showAuthPrompt && <div className="job-detail-overlay"><section className="job-detail-panel">
       <div className="job-form-heading"><h3>يلزم إنشاء حساب للمتابعة</h3><button className="icon-button" onClick={() => setShowAuthPrompt(false)} aria-label="إغلاق"><X size={18}/></button></div>
       <p>يرجى تسجيل حساب في تطبيق فرصتي للعمل أو تسجيل الدخول حتى تتمكن من إرسال طلب التقديم ومتابعته.</p>
