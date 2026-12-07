@@ -65,7 +65,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         const { data: profile, error: profileError } = await supabase.from("profiles")
           .select("role").eq("id", session.user.id).single();
         if (profileError) throw profileError;
-        setRole(profile.role ?? "");
+        setRole(profile.role === "admin" ? "job_seeker" : profile.role ?? "");
       } else setRole("");
       const { data, error: rowsError } = await supabase.rpc("get_public_seeker_requests");
       if (rowsError) throw rowsError;
@@ -220,7 +220,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
     <button className="primary-button jobs-create-button" onClick={() => {
       setError("");
       if (!session) { setError("سجّل الدخول بحساب باحث عن عمل حتى تتمكن من نشر طلبك المهني."); onRequireAuth?.(); return; }
-      if (role !== "job_seeker") { setError("نشر طلب العمل متاح لحسابات الباحثين عن عمل فقط. حسابك الحالي مؤسسة."); return; }
+      if (role !== "job_seeker") { setError("نشر طلب العمل متاح لحسابات الباحثين عن عمل فقط. نوع حسابك الحالي لا يملك صلاحية النشر."); return; }
       setShowForm(value => !value);
     }}>
       <BriefcaseBusiness size={17}/>{showForm ? "إغلاق نموذج طلب العمل" : "نشر طلب عمل — 200 ريال"}
