@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { BriefcaseBusiness, RefreshCw, Search, ShieldCheck } from "lucide-react";
+import { BriefcaseBusiness, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
 import { professionCategories } from "../data/professions";
@@ -256,20 +256,23 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       </div></fieldset>
       <label className="auth-field"><span>المهارات</span><input value={skills} onChange={event => setSkills(event.target.value)} placeholder="افصل المهارات بفاصلة"/></label>
       <label className="auth-field"><span>نبذة عن خبرتك وما تبحث عنه</span><textarea rows={4} value={bio} onChange={event => setBio(event.target.value)}/></label>
-      <p className="profile-hint">يُحفظ الطلب كمسودة أولاً، ولا يظهر في القوائم العامة إلا بعد تأكيد إيصالات لرسوم النشر 200 ريال.</p>
+      <p className="profile-hint">يُحفظ الطلب كمسودة أولاً، ولا يظهر في القوائم العامة إلا بعد تأكيد الدفع عبر محفظة جيب من خلال إيصالات لرسوم النشر 200 ريال.</p>
       <button className="primary-button" disabled={busy} onClick={() => void publishRequest()}>{busy ? "جارٍ الحفظ وتجهيز الدفع..." : "حفظ الطلب ومتابعة دفع 200 ريال"}</button>
     </div>}
-    {checkout && <div className="checkout-card">
+    {checkout && <div className="job-detail-overlay payment-checkout-overlay"><section className="job-detail-panel checkout-page">
+      <div className="job-form-heading"><h3>إتمام دفع رسوم نشر طلب العمل</h3><button className="icon-button" onClick={() => setCheckout(null)} aria-label="إغلاق صفحة الدفع والعودة للمسودة"><X size={18}/></button></div>
+      <p className="profile-hint">ادفع من محفظة جيب عبر صفحة إيصالات الآمنة. سيظل طلب العمل مسودة حتى يصل تأكيد الدفع الموثق.</p>
       <strong>رسوم نشر طلب العمل</strong><p>المبلغ: <b>{checkout.amount_yer} ريال يمني</b></p>
-      <p className="checkout-status"><ShieldCheck size={17}/>{checkout.receipt_status === "verified" ? "تم تأكيد الدفع ونشر الطلب" : checkout.receipt_status === "failed" ? "تعذر تأكيد الدفع" : checkout.receipt_status === "under_review" ? "مرجع التحويل قيد المراجعة" : "بانتظار تأكيد إيصالات"}</p>
-      {checkout.payment_code && <p>كود إيصالات: <b dir="ltr">{checkout.payment_code}</b></p>}
+      <p className="checkout-status"><ShieldCheck size={17}/>{checkout.receipt_status === "verified" ? "تم تأكيد الدفع ونشر الطلب" : checkout.receipt_status === "failed" ? "تعذر تأكيد الدفع" : checkout.receipt_status === "under_review" ? "مرجع التحويل قيد المراجعة" : "بانتظار تأكيد الدفع"}</p>
+      {checkout.payment_code && <p>كود الدفع: <b dir="ltr">{checkout.payment_code}</b></p>}
       {checkout.pay_url && <p><a className="payment-link" href={checkout.pay_url} target="_blank" rel="noreferrer">فتح صفحة الدفع</a></p>}
       {checkout.receipt_status !== "verified" && checkout.receipt_status !== "failed" && <>
         <label htmlFor="seeker-request-reference">مرجع التحويل</label>
         <input id="seeker-request-reference" value={reference} onChange={event => setReference(event.target.value)} dir="ltr" maxLength={128} placeholder="أدخل مرجع العملية بعد التحويل"/>
         <button className="primary-button" disabled={busy || !reference.trim()} onClick={() => void submitReference()}>{busy ? "جارٍ الإرسال..." : "إرسال المرجع للتحقق"}</button>
       </>}
-    </div>}
+      <button className="text-button" onClick={() => setCheckout(null)}>العودة إلى الطلب كمسودة</button>
+    </section></div>}
     {session && drafts.map(row => <article className="checkout-card" key={row.id}>
       <strong>طلب عمل محفوظ كمسودة: {row.profession_name}</strong>
       <p>لم يظهر طلبك في القوائم بعد. يلزم تأكيد رسوم النشر البالغة 200 ريال.</p>
