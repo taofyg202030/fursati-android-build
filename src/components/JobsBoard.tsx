@@ -253,6 +253,39 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
     finally { setBusy(false); }
   };
 
+  const requestEmployerContactForAppliedJob = async (job: Job, payForBoth: boolean) => {
+    if (!supabase || !session || role !== "job_seeker") return;
+    setBusy(true); setError(""); setNotice(""); setCheckout(null);
+    try {
+      const { data: application, error: applicationError } = await supabase.from("applications")
+        .select("id,status").eq("job_id", job.id).eq("applicant_id", session.user.id).maybeSingle();
+      if (applicationError) throw applicationError;
+      if (!application || application.status !== "accepted") throw new Error("يجب أن تقبل المؤسسة طلب تقديمك أولاً قبل طلب فتح المحادثة.");
+      const { data: unlockId, error: requestError } = await supabase.rpc("request_job_application_contact", { p_application_id: application.id });
+      if (requestError) throw requestError;
+      if (!unlockId) throw new Error("لم يتم إنشاء طلب فتح المحادثة.");
+      const { error: approveError } = await supabase.rpc("approve_contact_unlock", { p_unlock_id: unlockId });
+      if (approveError) throw approveError;
+      const { data: unlock, error: unlockError } = await supabase.from("contact_unlocks")
+        .select("requester_paid,target_paid").eq("id", unlockId).single();
+      if (unlockError) throw unlockError;
+      if (unlock.requester_paid) {
+        setNotice("حصتك مسددة سابقاً. ننتظر موافقة المؤسسة وسداد حصتها إن لم تكن مدفوعة.");
+      } else {
+        const { data, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
+          body: { purpose: "contact_unlock", contact_unlock_id: unlockId, pay_for_both: payForBoth && !unlock.target_paid }
+        });
+        if (paymentError) throw paymentError;
+        if (!data?.payment) throw new Error(data?.error || "تعذر تجهيز رسوم فتح المحادثة.");
+        setCheckout(data.payment as PublishCheckout);
+        setReference("");
+        setNotice(payForBoth ? "تم تجهيز دفع 400 ريال عن الطرفين. لن تُفتح المحادثة حتى موافقة المؤسسة وتأكيد الدفع." : "تم تجهيز دفع حصتك 200 ريال. سيصل إشعار للمؤسسة للموافقة وسداد حصتها.");
+      }
+    } catch (cause) {
+      setError(toArabicError(cause, "تعذر إنشاء طلب فتح المحادثة."));
+    } finally { setBusy(false); }
+  };
+
   const requestCandidateContact = async (applicationId: string, payForBoth: boolean) => {
     if (!supabase || !session || !candidateJob || candidateJob.employer_id !== session.user.id) return;
     setBusy(true); setError(""); setNotice(""); setCheckout(null);
@@ -504,7 +537,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
         <button className="job-owner-action promotion-action" disabled={busy || selected.is_promoted} onClick={() => void promoteJob(selected)}><Megaphone size={17}/> {selected.is_promoted ? "الوظيفة مروّجة بالفعل" : "ترويج الوظيفة لمدة 7 أيام — 200 ريال"}</button>
         <button className="job-owner-action close-action" disabled={busy} onClick={() => void closeJob(selected)}><Lock size={17}/> إغلاق الوظيفة</button>
         <button className="job-owner-action" disabled={busy} onClick={() => void shareJob(selected)}><Share2 size={17}/> مشاركة الوظيفة</button>
-      </div> : <div className="job-owner-actions"><button className="primary-button" disabled={busy || applied.includes(selected.id) || role === "employer"} onClick={() => void apply(selected)}>
+      </div> : <div className="job-owner-actions">{session && role === "job_seeker" && applied.includes(selected.id) && <><button className="job-owner-action" disabled={busy} onClick={() => void requestEmployerContactForAppliedJob(selected, false)}>طلب مقابلة وفتح المحادثة — 200 ريال</button><button className="job-owner-action" disabled={busy} onClick={() => void requestEmployerContactForAppliedJob(selected, true)}>دفع عن الطرفين — 400 ريال</button></>}<button className="primary-button" disabled={busy || applied.includes(selected.id) || role === "employer"} onClick={() => void apply(selected)}>
         <Send size={17}/>{applied.includes(selected.id) ? "تم التقديم" : !session ? "سجّل الدخول للتقديم" : role === "employer" ? "التقديم للباحثين فقط" : busy ? "جارٍ الإرسال..." : "تقديم طلب"}
       </button><button className="job-owner-action" onClick={() => void shareJob(selected)}><Share2 size={17}/> مشاركة الوظيفة</button></div>}
     </section></div>}
