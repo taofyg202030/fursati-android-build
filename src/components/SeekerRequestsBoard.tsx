@@ -22,6 +22,11 @@ type WorkRequest = {
   published_at: string | null;
 };
 type DraftWorkRequest = { id: string; profession_name: string; created_at: string };
+type IncomingContactRequest = {
+  id: string; requester_id: string; organization_name: string; profession_name: string;
+  requester_paid: boolean; target_paid: boolean; requester_approved: boolean;
+  target_approved: boolean; status: string; created_at: string;
+};
 type Checkout = {
   id: string;
   amount_yer: number;
@@ -29,11 +34,13 @@ type Checkout = {
   pay_url?: string | null;
   expires_at?: string | null;
   receipt_status: string;
+  purpose?: string;
 };
 
 export default function SeekerRequestsBoard({ session, initialQuery = "", initialProfessionName = "", onRequireAuth }: { session: Session | null; initialQuery?: string; initialProfessionName?: string; onRequireAuth?: () => void }) {
   const [rows, setRows] = useState<WorkRequest[]>([]);
   const [drafts, setDrafts] = useState<DraftWorkRequest[]>([]);
+  const [incomingRequests, setIncomingRequests] = useState<IncomingContactRequest[]>([]);
   const [role, setRole] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [profession, setProfession] = useState("");
@@ -74,7 +81,13 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         const { data: ownDrafts, error: draftError } = await supabase.rpc("get_my_seeker_request_drafts");
         if (draftError) throw draftError;
         setDrafts((ownDrafts ?? []) as DraftWorkRequest[]);
-      } else setDrafts([]);
+        const { data: incoming, error: incomingError } = await supabase.rpc("get_incoming_contact_requests");
+        if (incomingError) throw incomingError;
+        setIncomingRequests((incoming ?? []) as IncomingContactRequest[]);
+      } else {
+        setDrafts([]);
+        setIncomingRequests([]);
+      }
     } catch (cause) {
       setError(readableError(cause, "تعذر تحميل طلبات الباحثين عن عمل."));
     } finally { setBusy(false); }
@@ -103,7 +116,9 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       if (!active || paymentError || !data) return;
       if (data.status === "verified") {
         setCheckout(current => current ? { ...current, receipt_status: "verified" } : current);
-        setNotice(data.receipt_number ? "تم تأكيد رسوم النشر وإصدار الإيصال " + data.receipt_number + ". ظهر طلبك في قائمة المهنة." : "تم تأكيد الدفع ونشر طلبك في قائمة المهنة.");
+        setNotice(checkout.purpose === "contact_unlock"
+          ? "تم تأكيد دفعة فتح التواصل. يجري تحديث حالة موافقة الطرفين والرصيد المتبقي."
+          : data.receipt_number ? "تم تأكيد رسوم النشر وإصدار الإيصال " + data.receipt_number + ". ظهر طلبك في قائمة المهنة." : "تم تأكيد الدفع ونشر طلبك في قائمة المهنة.");
         await load();
       } else if (data.status === "failed") {
         setCheckout(current => current ? { ...current, receipt_status: "failed" } : current);
@@ -160,7 +175,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
     } finally { setBusy(false); }
   };
 
-  const requestInterview = async (row: WorkRequest) => {
+  const requestInterview = async (row: WorkRequest, payForBoth: boolean) => {
     if (!supabase || !session) return;
     setBusy(true); setError(""); setNotice("");
     try {
@@ -174,9 +189,55 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       if (!unlockId) throw new Error("لم يتم إنشاء طلب المقابلة.");
       const { error: approveError } = await supabase.rpc("approve_contact_unlock", { p_unlock_id: unlockId });
       if (approveError) throw approveError;
-      setNotice("تم إرسال طلب عرض البيانات إلى الباحث. يلزم دفع 200 ريال لحصتك أو 400 ريال عن الطرفين، ولن يظهر رقم الهاتف أو تُفتح المحادثة إلا بعد موافقته وتأكيد الدفع.");
+      const { data: unlock, error: unlockError } = await supabase.from("contact_unlocks")
+        .select("requester_paid,target_paid").eq("id", unlockId).single();
+      if (unlockError) throw unlockError;
+      if (unlock.requester_paid) {
+        setNotice("طلب المقابلة موجود وحصة المؤسسة مسددة بالفعل. ننتظر موافقة الباحث وسداد حصته إن لم تكن مدفوعة.");
+      } else {
+        const { data, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
+          body: { purpose: "contact_unlock", contact_unlock_id: unlockId, pay_for_both: payForBoth && !unlock.target_paid }
+        });
+        if (paymentError) throw paymentError;
+        if (!data?.payment) throw new Error(data?.error || "تعذر إنشاء طلب دفع رسوم التواصل.");
+        setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
+        setReference("");
+        setNotice(payForBoth && !unlock.target_paid
+          ? "تم تجهيز دفع 400 ريال عن الطرفين. تظل المحادثة وبيانات الاتصال مقفلة حتى موافقة الباحث وتأكيد الدفع."
+          : "تم تجهيز دفع حصة المؤسسة 200 ريال. سيصل للباحث إشعار ليراجع الطلب ويدفع حصته ويوافق على التواصل.");
+      }
+      await load();
     } catch (cause) {
       setError(toArabicError(cause, "تعذر إرسال طلب المقابلة."));
+    } finally { setBusy(false); }
+  };
+
+  const respondToInterview = async (request: IncomingContactRequest, payForBoth: boolean) => {
+    if (!supabase || !session) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const { error: approveError } = await supabase.rpc("approve_contact_unlock", { p_unlock_id: request.id });
+      if (approveError) throw approveError;
+      if (request.target_paid) {
+        setNotice("تم تسجيل موافقتك. ننتظر اكتمال شروط الطرف الآخر لفتح المحادثة.");
+      } else {
+        if (payForBoth && request.requester_paid) {
+          throw new Error("سبق أن سدد الطرف الآخر حصته؛ المتبقي عليك 200 ريال فقط.");
+        }
+        const { data, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
+          body: { purpose: "contact_unlock", contact_unlock_id: request.id, pay_for_both: payForBoth }
+        });
+        if (paymentError) throw paymentError;
+        if (!data?.payment) throw new Error(data?.error || "تعذر إنشاء طلب دفع رسوم التواصل.");
+        setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
+        setReference("");
+        setNotice(payForBoth
+          ? "تم تجهيز دفع 400 ريال عن الطرفين. ستُفتح المحادثة بعد تأكيد الدفع."
+          : "تم تجهيز دفع حصتك 200 ريال. ستُفتح المحادثة بعد تأكيد دفع الطرف الآخر وموافقتكما.");
+      }
+      await load();
+    } catch (cause) {
+      setError(toArabicError(cause, "تعذر الرد على طلب المقابلة."));
     } finally { setBusy(false); }
   };
 
@@ -206,7 +267,9 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       if (invokeError) throw invokeError;
       if (!data?.received) throw new Error(data?.error || "تعذر إرسال مرجع التحويل.");
       setCheckout(current => current ? { ...current, receipt_status: "under_review" } : current);
-      setNotice("تم إرسال مرجع التحويل للتحقق. سيظهر طلبك بعد وصول تأكيد الدفع الموثق.");
+      setNotice(checkout.purpose === "contact_unlock"
+        ? "تم إرسال مرجع دفع التواصل للتحقق. لن تُفتح المحادثة قبل تأكيد الدفع وموافقة الطرفين."
+        : "تم إرسال مرجع التحويل للتحقق. سيظهر طلبك بعد وصول تأكيد الدفع الموثق.");
     } catch (cause) {
       setError(toArabicError(cause, "تعذر إرسال المرجع."));
     } finally { setBusy(false); }
@@ -260,9 +323,9 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       <button className="primary-button" disabled={busy} onClick={() => void publishRequest()}>{busy ? "جارٍ الحفظ وتجهيز الدفع..." : "حفظ الطلب ومتابعة دفع 200 ريال"}</button>
     </div>}
     {checkout && <div className="job-detail-overlay payment-checkout-overlay"><section className="job-detail-panel checkout-page">
-      <div className="job-form-heading"><h3>إتمام دفع رسوم نشر طلب العمل</h3><button className="icon-button" onClick={() => setCheckout(null)} aria-label="إغلاق صفحة الدفع والعودة للمسودة"><X size={18}/></button></div>
-      <p className="profile-hint">ادفع من محفظة جيب عبر صفحة إيصالات الآمنة. سيظل طلب العمل مسودة حتى يصل تأكيد الدفع الموثق.</p>
-      <strong>رسوم نشر طلب العمل</strong><p>المبلغ: <b>{checkout.amount_yer} ريال يمني</b></p>
+      <div className="job-form-heading"><h3>{checkout.purpose === "contact_unlock" ? "إتمام دفع رسوم فتح التواصل" : "إتمام دفع رسوم نشر طلب العمل"}</h3><button className="icon-button" onClick={() => setCheckout(null)} aria-label="إغلاق صفحة الدفع والعودة للمسودة"><X size={18}/></button></div>
+      <p className="profile-hint">ادفع من محفظة جيب عبر صفحة إيصالات الآمنة. {checkout.purpose === "contact_unlock" ? "لن تظهر بيانات الاتصال ولن تُفتح المحادثة إلا بعد موافقة الطرفين وتأكيد الرسوم." : "سيظل طلب العمل مسودة حتى يصل تأكيد الدفع الموثق."}</p>
+      <strong>{checkout.purpose === "contact_unlock" ? "رسوم فتح التواصل" : "رسوم نشر طلب العمل"}</strong><p>المبلغ: <b>{checkout.amount_yer} ريال يمني</b></p>
       <p className="checkout-status"><ShieldCheck size={17}/>{checkout.receipt_status === "verified" ? "تم تأكيد الدفع ونشر الطلب" : checkout.receipt_status === "failed" ? "تعذر تأكيد الدفع" : checkout.receipt_status === "under_review" ? "مرجع التحويل قيد المراجعة" : "بانتظار تأكيد الدفع"}</p>
       {checkout.payment_code && <p>كود الدفع: <b dir="ltr">{checkout.payment_code}</b></p>}
       {checkout.pay_url && <p><a className="payment-link" href={checkout.pay_url} target="_blank" rel="noreferrer">فتح صفحة الدفع</a></p>}
@@ -271,8 +334,21 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         <input id="seeker-request-reference" value={reference} onChange={event => setReference(event.target.value)} dir="ltr" maxLength={128} placeholder="أدخل مرجع العملية بعد التحويل"/>
         <button className="primary-button" disabled={busy || !reference.trim()} onClick={() => void submitReference()}>{busy ? "جارٍ الإرسال..." : "إرسال المرجع للتحقق"}</button>
       </>}
-      <button className="text-button" onClick={() => setCheckout(null)}>العودة إلى الطلب كمسودة</button>
+      <button className="text-button" onClick={() => setCheckout(null)}>العودة إلى الصفحة السابقة</button>
     </section></div>}
+    {session && role === "job_seeker" && incomingRequests.length > 0 && <div className="checkout-card incoming-contact-requests">
+      <strong>طلبات مقابلة من المؤسسات</strong>
+      <p>راجع الجهة وقرر الموافقة. لن تظهر بيانات الاتصال إلا بعد اكتمال الرسوم وموافقة الطرفين.</p>
+      {incomingRequests.map(request => <article className="application-card" key={request.id}>
+        <div><strong>{request.organization_name}</strong><span>تطلب مراجعة ملفك المهني: {request.profession_name}</span>
+          <small>{new Date(request.created_at).toLocaleString("ar-YE")}</small>
+          <small>{request.requester_paid ? "حصة المؤسسة مدفوعة" : "حصة المؤسسة لم تُسدد بعد"} · {request.target_paid ? "حصتك مدفوعة" : "حصتك غير مدفوعة"}</small>
+        </div>
+        {!request.target_approved && request.target_paid && <button className="primary-button" disabled={busy} onClick={() => void respondToInterview(request, false)}>أوافق على فتح التواصل</button>}
+        {!request.target_paid && <button className="primary-button" disabled={busy} onClick={() => void respondToInterview(request, false)}>أوافق وأدفع حصتي — 200 ريال</button>}
+        {!request.requester_paid && !request.target_paid && <button className="secondary-button" disabled={busy} onClick={() => void respondToInterview(request, true)}>أدفع 400 ريال عن الطرفين</button>}
+      </article>)}
+    </div>}
     {session && drafts.map(row => <article className="checkout-card" key={row.id}>
       <strong>طلب عمل محفوظ كمسودة: {row.profession_name}</strong>
       <p>لم يظهر طلبك في القوائم بعد. يلزم تأكيد رسوم النشر البالغة 200 ريال.</p>
@@ -286,7 +362,10 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
           <small>البيانات التفصيلية ووسائل التواصل لا تظهر إلا بعد موافقة الطرفين وسداد رسوم فتح البيانات.</small>
         </div>
         <span className="application-status status-accepted">طلب عمل منشور</span>
-        {session && role === "employer" && <button className="primary-button" disabled={busy} onClick={() => void requestInterview(row)}><BriefcaseBusiness size={15}/> عرض بيانات الباحث وطلب التواصل — 200 ريال</button>}
+        {session && role === "employer" && <div className="application-actions">
+          <button className="primary-button" disabled={busy} onClick={() => void requestInterview(row, false)}><BriefcaseBusiness size={15}/> طلب مقابلة ودفع 200 ريال</button>
+          <button className="secondary-button" disabled={busy} onClick={() => void requestInterview(row, true)}>دفع 400 ريال عن الطرفين</button>
+        </div>}
       </article>)}
   </section>;
 }
