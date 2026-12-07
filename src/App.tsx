@@ -129,8 +129,8 @@ export default function App() {
     if (!supabase) return;
     const identifier = authIdentifier.trim();
     const isEmail = identifier.includes("@");
-    if (!/^\d{6}$/.test(otp.trim())) {
-      setAuthError("أدخل رمز التحقق المكوّن من 6 أرقام.");
+    if (!/^\d{6,8}$/.test(otp.trim())) {
+      setAuthError("أدخل رمز التحقق المكوّن من 6 إلى 8 أرقام.");
       return;
     }
     setAuthBusy(true);
@@ -203,7 +203,7 @@ export default function App() {
           {!recoveryMode && authMode === "signup" && <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>}
           {!recoveryMode && authMode === "signup" && <label className="auth-field"><span>الاسم الظاهر</span><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="اكتب اسمك" autoComplete="name"/></label>}
           <label className="auth-field"><span>البريد الإلكتروني أو الهاتف</span><input value={authIdentifier} onChange={e => {setAuthIdentifier(e.target.value);setOtpSent(false);}} placeholder="name@example.com أو +9677XXXXXXXX" autoComplete="username" dir="ltr"/></label>
-          {!recoveryMode && otpSent && <label className="auth-field"><span>رمز التحقق</span><input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, "").slice(0,6))} placeholder="000000" inputMode="numeric" autoComplete="one-time-code" dir="ltr"/></label>}
+          {!recoveryMode && otpSent && <label className="auth-field"><span>رمز التحقق</span><input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, "").slice(0,8))} placeholder="000000" inputMode="numeric" autoComplete="one-time-code" dir="ltr"/></label>}
           {authError && <p className="auth-error" role="alert">{authError}</p>}
           {authMessage && <p className="auth-success" role="status">{authMessage}</p>}
           {recoveryMode ? <><button className="primary-button auth-submit" disabled={authBusy} onClick={sendPasswordRecovery}>{authBusy ? "جارٍ الإرسال..." : "إرسال رابط الاستعادة"}</button><button className="text-button" onClick={() => { setRecoveryMode(false); setAuthError(""); setAuthMessage(""); }}>العودة إلى تسجيل الدخول</button></> : !otpSent ? <button className="primary-button auth-submit" disabled={authBusy} onClick={sendOtp}>{authBusy ? "جارٍ الإرسال..." : authMode === "signup" ? "إنشاء الحساب وإرسال الرمز" : "إرسال رمز تسجيل الدخول"}</button> : <div className="auth-actions"><button className="primary-button" disabled={authBusy} onClick={verifyOtp}>{authBusy ? "جارٍ التحقق..." : "تأكيد الرمز"}</button><button className="text-button" disabled={authBusy} onClick={sendOtp}>إعادة إرسال الرمز</button></div>}
