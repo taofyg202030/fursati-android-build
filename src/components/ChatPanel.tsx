@@ -324,7 +324,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
                       .then(() => setPaymentNotice("تم نسخ كود الدفع."), () => setError("تعذر نسخ الكود؛ انسخه يدوياً."));
                   }}>نسخ الكود</button>
                 </div>}
-                {renewalCheckout.pay_url && <p><a className="payment-link" href={renewalCheckout.pay_url} target="_blank" rel="noreferrer">فتح صفحة الدفع الآمنة في إيصالات</a></p>}
+                {renewalCheckout.pay_url && <p><a className="payment-link" href={renewalCheckout.pay_url} target="_self">فتح صفحة الدفع الآمنة في إيصالات</a></p>}
                 {renewalCheckout.expires_at && <small>ينتهي الطلب: {new Date(renewalCheckout.expires_at).toLocaleString("ar-YE")}</small>}
                 {renewalCheckout.receipt_status === "pending" && <>
                   <label htmlFor="chat-renewal-reference">مرجع عملية جيب بعد التحويل</label>
