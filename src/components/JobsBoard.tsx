@@ -110,7 +110,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
         if (profileError) throw profileError;
         if (employerError) throw employerError;
         if (appsError) throw appsError;
-        setRole(profile?.role ?? "");
+        setRole(profile?.role === "admin" ? "job_seeker" : profile?.role ?? "");
         setVerification(employer?.verification_status ?? "not_submitted");
         setApplied((apps ?? []).map(item => item.job_id));
         if (profile?.role === "employer") {
