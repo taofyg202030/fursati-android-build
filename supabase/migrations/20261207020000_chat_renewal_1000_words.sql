@@ -63,6 +63,49 @@ CREATE POLICY "participants view conversation renewals"
     ) OR public.is_admin()
   );
 
+CREATE OR REPLACE FUNCTION public.guard_contact_unlock_insert()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $function$
+BEGIN
+  IF NEW.status <> 'locked' OR NEW.requester_paid OR NEW.target_paid THEN
+    RAISE EXCEPTION 'Contact unlock requests must start locked and unpaid';
+  END IF;
+
+  IF NEW.renewal_for_conversation_id IS NULL THEN
+    IF NEW.requester_approved OR NEW.target_approved THEN
+      RAISE EXCEPTION 'New contact requests must start unapproved';
+    END IF;
+  ELSE
+    IF NOT (NEW.requester_approved AND NEW.target_approved) OR NOT EXISTS (
+      SELECT 1
+      FROM public.conversations c
+      JOIN public.contact_unlocks original ON original.id = c.contact_unlock_id
+      JOIN public.conversation_members cm ON cm.conversation_id = c.id
+      WHERE c.id = NEW.renewal_for_conversation_id
+        AND c.is_open = false
+        AND c.word_count_used >= c.word_limit
+        AND original.status = 'available'
+        AND original.requester_id = NEW.requester_id
+        AND original.target_user_id = NEW.target_user_id
+        AND cm.user_id = auth.uid()
+    ) THEN
+      RAISE EXCEPTION 'Renewal consent requires an exhausted conversation and an existing participant';
+    END IF;
+  END IF;
+
+  IF COALESCE(auth.role(), '') <> 'service_role'
+     AND NOT public.is_admin()
+     AND NEW.requester_id <> auth.uid() THEN
+    RAISE EXCEPTION 'Only the requester may create a contact unlock request';
+  END IF;
+
+  RETURN NEW;
+END;
+$function$;
+
 -- Preserve the normal job/seeker-request validation. A renewal is the only
 -- exception, and must point to a closed conversation owned by the same pair.
 CREATE OR REPLACE FUNCTION public.validate_contact_unlock_request()
