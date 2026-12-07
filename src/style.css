@@ -313,3 +313,12 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .chat-renewal-panel p { margin: .45rem 0 .75rem; line-height: 1.7; }
 .chat-renewal-panel .chat-tools { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .65rem; }
 .chat-renewal-panel [role="status"] { margin-top: .65rem; overflow-wrap: anywhere; }
+
+
+/* Dedicated publication checkout screen */
+.payment-checkout-overlay{z-index:140;align-items:center;background:rgba(9,24,18,.72)}
+.payment-checkout-overlay .checkout-page{width:min(100%,560px);max-height:92vh;gap:14px;border-radius:20px}
+.payment-checkout-overlay .checkout-status{padding:10px 12px;border-radius:12px;background:#eef8f1}
+.payment-code-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px dashed #b9d8c2;border-radius:12px;background:#f7fbf8}
+.payment-code-row p{margin:0;color:#244c3b}
+.payment-code-row strong{font-size:1.1rem;letter-spacing:.04em}
