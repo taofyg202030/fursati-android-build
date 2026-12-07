@@ -29,7 +29,8 @@ export function toArabicError(cause: unknown, fallback = "حدث خطأ غير �
   if (code === "email_provider_disabled" || normalized.includes("email provider is disabled")) return "تسجيل الدخول بالبريد الإلكتروني غير مفعّل في Supabase.";
   if (normalized.includes("error sending confirmation email") || normalized.includes("smtp") || normalized.includes("email send")) return "تعذر على Supabase إرسال رسالة التحقق. نحتاج مراجعة قالب تأكيد التسجيل وإعداد SMTP وسجل البريد.";
   if (normalized.includes("failed to fetch") || normalized.includes("network")) return "تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت وحاول مجدداً.";
-  if (normalized.includes("jwt") || normalized.includes("token") && normalized.includes("expired")) return "انتهت صلاحية جلسة الدخول. سجّل الدخول مجدداً.";
+  if (code === "otp_expired" || normalized.includes("otp expired") || normalized.includes("token has expired") || normalized.includes("token expired")) return "انتهت صلاحية رمز التحقق أو لم يعد صالحاً. اطلب رمزاً جديداً ثم أدخله كما وصل كاملاً.";
+  if (normalized.includes("jwt expired") || normalized.includes("session expired") || normalized.includes("refresh token")) return "انتهت صلاحية جلسة الدخول. سجّل الدخول مجدداً.";
   if (/[\u0600-\u06ff]/.test(message)) return message;
   if (message) return `خطأ من خدمة المصادقة: ${message}${code ? ` (${code})` : ""}`;
   return fallback;
