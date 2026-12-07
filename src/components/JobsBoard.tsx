@@ -156,7 +156,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
         setCheckout(current => current ? { ...current, receipt_status: "verified", receipt_number: data.receipt_number } : current);
         if (checkout.purpose === "job_promote") {
           window.dispatchEvent(new Event("fursati-promoted-job-updated"));
-          setNotice(data.receipt_number ? `تم تأكيد رسوم الترويج وإصدار الإيصال رقم ${data.receipt_number}. ظهرت الوظيفة في الشريط العلوي للجميع.` : "تم تأكيد رسوم الترويج وظهرت الوظيفة في الشريط العلوي للجميع.");
+          setNotice(data.receipt_number ? `تم تأكيد رسوم الترويج وإصدار الإيصال رقم ${data.receipt_number}. ظهر إعلانك للمشتركين لمدة 7 أيام كاملة.` : "تم تأكيد رسوم الترويج وظهر إعلانك للمشتركين لمدة 7 أيام كاملة.");
         } else {
           setPendingJobId(null); setShowForm(false); setForm(emptyForm);
           setNotice(data.receipt_number ? `تم تأكيد رسوم النشر وإصدار الإيصال رقم ${data.receipt_number}. أصبح الإعلان منشوراً.` : "تم تأكيد رسوم النشر وأصبح الإعلان منشوراً.");
@@ -211,7 +211,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       if (invokeError) throw invokeError;
       if (!data?.received) throw new Error(data?.error || "تعذر إرسال مرجع التحويل.");
       setCheckout(current => current ? { ...current, receipt_status: "under_review" } : current);
-      setNotice(checkout.purpose === "job_promote" ? "تم إرسال مرجع الترويج إلى إيصالات. لن تظهر الوظيفة في الشريط العلوي حتى يصل تأكيد الدفع الموثق." : "تم إرسال المرجع إلى إيصالات. سيبقى الإعلان مسودة حتى يصل تأكيد الدفع الموثق.");
+      setNotice(checkout.purpose === "job_promote" ? "تم إرسال مرجع الترويج إلى إيصالات. لن يظهر إعلانك للمشتركين لمدة 7 أيام إلا بعد تأكيد الدفع الموثق." : "تم إرسال المرجع إلى إيصالات. سيبقى الإعلان مسودة حتى يصل تأكيد الدفع الموثق.");
     } catch (cause) {
       setError(toArabicError(cause, "تعذر إرسال مرجع التحويل."));
     } finally { setBusy(false); }
@@ -224,7 +224,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
     if (!data?.payment) throw new Error(data?.error || "تعذر إنشاء طلب دفع الترويج.");
     setCheckout(data.payment as PublishCheckout);
     setReference("");
-    setNotice("لن يظهر الإعلان في شريط الترويج إلا بعد تأكيد دفع 200 ريال من إيصالات.");
+    setNotice("لن يظهر الإعلان للمشتركين في شريط الترويج إلا بعد تأكيد دفع 200 ريال من إيصالات، ويستمر الترويج 7 أيام كاملة.");
   };
 
   const promoteJob = async (job: Job) => {
@@ -501,7 +501,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       {session && selected.employer_id === session.user.id ? <div className="job-owner-actions">
         <button className="job-owner-action" disabled={busy} onClick={() => editJob(selected)}><Pencil size={17}/> تعديل الوظيفة</button>
         <button className="job-owner-action" disabled={busy} onClick={() => void loadCandidates(selected)}><Users size={17}/> المرشحون للوظيفة</button>
-        <button className="job-owner-action promotion-action" disabled={busy || selected.is_promoted} onClick={() => void promoteJob(selected)}><Megaphone size={17}/> {selected.is_promoted ? "الوظيفة مروّجة بالفعل" : "ترويج الوظيفة (رسوم 200 ريال)"}</button>
+        <button className="job-owner-action promotion-action" disabled={busy || selected.is_promoted} onClick={() => void promoteJob(selected)}><Megaphone size={17}/> {selected.is_promoted ? "الوظيفة مروّجة بالفعل" : "ترويج الوظيفة لمدة 7 أيام — 200 ريال"}</button>
         <button className="job-owner-action close-action" disabled={busy} onClick={() => void closeJob(selected)}><Lock size={17}/> إغلاق الوظيفة</button>
         <button className="job-owner-action" disabled={busy} onClick={() => void shareJob(selected)}><Share2 size={17}/> مشاركة الوظيفة</button>
       </div> : <div className="job-owner-actions"><button className="primary-button" disabled={busy || applied.includes(selected.id) || role === "employer"} onClick={() => void apply(selected)}>
