@@ -2,32 +2,18 @@ name: Android live-payment build
 
 on:
   workflow_dispatch:
-    inputs:
-      source_branch:
-        description: "Development branch containing the complete app features"
-        required: true
-        type: choice
-        options:
-          - feature/esaalat-payment-integration
-        default: feature/esaalat-payment-integration
-      confirm_live_backend:
-        description: "Build an APK connected to the REAL production backend and Esaalat wallet"
-        required: true
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 jobs:
   build-live-debug:
-    if: inputs.confirm_live_backend == true
     runs-on: ubuntu-latest
     steps:
       - name: Checkout selected development branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.source_branch }}
+          ref: feature/esaalat-payment-integration
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
