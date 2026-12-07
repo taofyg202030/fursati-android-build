@@ -335,6 +335,12 @@ BEGIN
   END IF;
 
   IF v_count > 0 AND v_used + v_count > v_limit THEN
+    -- The attempted text would exceed the remaining quota. Mark the quota
+    -- exhausted before opening the renewal request; the rejected message is
+    -- not inserted and the counter remains capped at the configured limit.
+    UPDATE public.conversations
+    SET word_count_used = v_limit
+    WHERE id = NEW.conversation_id;
     PERFORM public.start_conversation_renewal(NEW.conversation_id);
     RETURN NULL;
   END IF;
