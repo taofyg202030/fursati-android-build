@@ -113,10 +113,10 @@ Deno.serve(async (req) => {
 
     if (purpose === "job_publish" || purpose === "job_promote") {
       const { data: job, error: jobError } = await admin.from("jobs")
-        .select("id,employer_id,status,is_promoted").eq("id", jobId).maybeSingle();
+        .select("id,employer_id,status,is_promoted,promoted_until").eq("id", jobId).maybeSingle();
       if (jobError || !job) return json({ error: "Job listing was not found." }, 404);
       if (job.employer_id !== user.id) return json({ error: "You do not own this job listing." }, 403);
-      if (purpose === "job_promote" && (job.status !== "published" || job.is_promoted)) return json({ error: "Only an active, not-yet-promoted job can be promoted." }, 409);
+      if (purpose === "job_promote" && (job.status !== "published" || (job.is_promoted && job.promoted_until && Date.parse(job.promoted_until) > Date.now()))) return json({ error: "Only an active, not-yet-promoted job can be promoted." }, 409);
       if (purpose === "job_publish" && job.status !== "draft") return json({ error: "Only a saved draft can be published." }, 409);
       const { data: employer, error: employerError } = await admin.from("employer_profiles")
         .select("verification_status").eq("user_id", user.id).maybeSingle();
