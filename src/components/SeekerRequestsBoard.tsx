@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { BriefcaseBusiness, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
 import { supabase } from "../lib/supabase";
@@ -19,6 +19,7 @@ type WorkRequest = {
   published_at: string | null;
 };
 type DraftWorkRequest = { id: string; profession_name: string; created_at: string };
+type DraftPayment = { status: string; esaalat_intent_id: string | null; esaalat_payment_code: string | null };
 type IncomingContactRequest = {
   id: string; requester_id: string; organization_name: string; profession_name: string;
   requester_paid: boolean; target_paid: boolean; requester_approved: boolean;
@@ -40,6 +41,8 @@ type Checkout = {
 export default function SeekerRequestsBoard({ session, initialQuery = "", initialProfessionName = "", onRequireAuth }: { session: Session | null; initialQuery?: string; initialProfessionName?: string; onRequireAuth?: () => void }) {
   const [rows, setRows] = useState<WorkRequest[]>([]);
   const [drafts, setDrafts] = useState<DraftWorkRequest[]>([]);
+  const [draftPayments, setDraftPayments] = useState<Record<string, DraftPayment>>({});
+  const paymentActionLock = useRef(false);
   const [incomingRequests, setIncomingRequests] = useState<IncomingContactRequest[]>([]);
   const [role, setRole] = useState("");
   const [showForm, setShowForm] = useState(false);
@@ -80,12 +83,29 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       if (session) {
         const { data: ownDrafts, error: draftError } = await supabase.rpc("get_my_seeker_request_drafts");
         if (draftError) throw draftError;
-        setDrafts((ownDrafts ?? []) as DraftWorkRequest[]);
+        const draftRows = (ownDrafts ?? []) as DraftWorkRequest[];
+        setDrafts(draftRows);
+        if (draftRows.length) {
+          const { data: paymentRows, error: paymentRowsError } = await supabase.from("payment_transactions")
+            .select("seeker_request_id,status,esaalat_intent_id,esaalat_payment_code,created_at")
+            .eq("payer_id", session.user.id).eq("purpose", "seeker_request_publish")
+            .in("seeker_request_id", draftRows.map(row => row.id))
+            .order("created_at", { ascending: false });
+          if (paymentRowsError) throw paymentRowsError;
+          const paymentMap: Record<string, DraftPayment> = {};
+          for (const payment of paymentRows ?? []) {
+            if (payment.seeker_request_id && !paymentMap[payment.seeker_request_id]) {
+              paymentMap[payment.seeker_request_id] = payment as DraftPayment;
+            }
+          }
+          setDraftPayments(paymentMap);
+        } else setDraftPayments({});
         const { data: incoming, error: incomingError } = await supabase.rpc("get_incoming_contact_requests");
         if (incomingError) throw incomingError;
         setIncomingRequests((incoming ?? []) as IncomingContactRequest[]);
       } else {
         setDrafts([]);
+        setDraftPayments({});
         setIncomingRequests([]);
       }
     } catch (cause) {
@@ -258,7 +278,8 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
   };
 
   const resumeDraftPayment = async (requestId: string) => {
-    if (!supabase) return;
+    if (!supabase || paymentActionLock.current) return;
+    paymentActionLock.current = true;
     setBusy(true); setError(""); setNotice("");
     try {
       const { data, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
@@ -266,12 +287,12 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       });
       if (paymentError) throw paymentError;
       if (!data?.payment) throw new Error(data?.error || "تعذر استكمال طلب الدفع.");
-      if (data.payment.pay_url) { window.location.assign(data.payment.pay_url); return; }
       setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
       setReference("");
+      setNotice("هذه عملية الدفع المرتبطة بالمسودة. لم ننشئ عملية دفع جديدة.");
     } catch (cause) {
       setError(toArabicError(cause, "تعذر استكمال دفع طلب العمل."));
-    } finally { setBusy(false); }
+    } finally { paymentActionLock.current = false; setBusy(false); }
   };
 
   const submitReference = async () => {
@@ -373,11 +394,19 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         {!request.requester_paid && !request.target_paid && <button className="secondary-button" disabled={busy} onClick={() => void respondToInterview(request, true)}>أدفع 400 ريال عن الطرفين</button>}
       </article>)}
     </div>}
-    {session && drafts.map(row => <article className="checkout-card" key={row.id}>
-      <strong>طلب عمل محفوظ كمسودة: {row.profession_name}</strong>
-      <p>لم يظهر طلبك في القوائم بعد. يلزم تأكيد رسوم النشر البالغة 200 ريال.</p>
-      <button className="primary-button" disabled={busy} onClick={() => void resumeDraftPayment(row.id)}>استكمال دفع 200 ريال ونشر الطلب</button>
-    </article>)}
+    {session && drafts.map(row => {
+      const payment = draftPayments[row.id];
+      const paymentLabel = payment?.status === "verified" ? "تم تأكيد الدفع؛ جارٍ تحديث حالة النشر." :
+        payment?.status === "under_review" ? "مرجع الدفع قيد المراجعة." :
+        payment?.status === "pending" ? "توجد عملية دفع قائمة؛ سيُعاد فتحها دون إنشاء عملية جديدة." :
+        payment?.status === "failed" ? "محاولة الدفع السابقة تعذرت؛ يمكن إعادة تجهيزها." :
+        "لم تُسجل عملية دفع لهذه المسودة بعد.";
+      return <article className="checkout-card" key={row.id}>
+        <strong>طلب عمل محفوظ كمسودة: {row.profession_name}</strong>
+        <p>{paymentLabel} لن يظهر الطلب في القوائم العامة إلا بعد تأكيد الدفع الموثق.</p>
+        {payment?.status !== "verified" && <button className="primary-button" disabled={busy} onClick={() => void resumeDraftPayment(row.id)}>{payment?.status === "pending" || payment?.status === "under_review" ? "فتح عملية الدفع الحالية" : "استكمال دفع 200 ريال ونشر الطلب"}</button>}
+      </article>;
+    })}
     <label className="auth-field"><span>ابحث عن مهنة أو مدينة أو مهارة</span><div className="occupation-search-input"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث عن سائقين، أطباء، مهندسين..."/></div></label>
     {busy && rows.length === 0 ? <div className="empty-state">جارٍ تحميل الطلبات...</div> : filtered.length === 0 ? <div className="empty-state">لا توجد طلبات منشورة مطابقة حالياً.</div> :
       filtered.map(row => <article className="application-card" key={row.id}>
