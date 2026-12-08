@@ -140,7 +140,8 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
     setter(values.includes(value) ? values.filter(item => item !== value) : [...values, value]);
 
   const publishRequest = async () => {
-    if (!supabase || !session) return;
+    if (!supabase) { setError("الاتصال بقاعدة البيانات غير متاح حالياً. حاول مجدداً."); return; }
+    if (!session) { setError("انتهت جلسة الدخول. سجّل الدخول بحساب الباحث عن عمل للانتقال إلى الدفع."); onRequireAuth?.(); return; }
     setBusy(true); setError(""); setNotice("");
     try {
       if (role !== "job_seeker") throw new Error("نشر طلب العمل متاح لحسابات الباحثين عن عمل فقط.");
