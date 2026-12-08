@@ -180,8 +180,8 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
 
   const filtered = useMemo(() => jobs.filter(job => {
     const haystack = [job.title, job.organization_name, job.city, job.description, job.employment_type, job.category_name, job.category_group].join(" ").toLowerCase();
-    return haystack.includes(query.trim().toLowerCase()) && job.city.toLowerCase().includes(cityFilter.trim().toLowerCase()) && (!categoryFilter || job.category_name === categoryFilter) && (!employmentFilter || job.employment_type === employmentFilter);
-  }), [jobs, query, cityFilter, categoryFilter, employmentFilter]);
+    return haystack.includes(query.trim().toLowerCase()) && job.city.toLowerCase().includes(cityFilter.trim().toLowerCase()) && (!categoryFilter || job.category_name === categoryFilter) && (!employmentFilter || job.employment_type === employmentFilter) && (!educationFilter || job.profession_fields?.education_required === educationFilter) && (!experienceFilter || job.profession_fields?.experience_years_required === experienceFilter);
+  }), [jobs, query, cityFilter, categoryFilter, employmentFilter, educationFilter, experienceFilter]);
 
   const startPublicationCheckout = async (jobId: string) => {
     if (!supabase) return;
@@ -508,7 +508,9 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       <label className="search-box"><MapPin size={17}/><input value={cityFilter} onChange={e => setCityFilter(e.target.value)} placeholder="المحافظة أو المدينة"/></label>
       <label className="search-box"><select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}><option value="">كل التخصصات</option>{Array.from(new Set(jobs.map(job => job.category_name).filter((name): name is string => Boolean(name)))).sort((a,b)=>a.localeCompare(b,"ar")).map(name=><option key={name} value={name}>{name}</option>)}</select></label>
       <label className="search-box"><select value={employmentFilter} onChange={e => setEmploymentFilter(e.target.value)}><option value="">كل أنواع الدوام</option>{["دوام كامل","دوام جزئي","عمل يومي","عمل مؤقت","عن بُعد"].map(type=><option key={type}>{type}</option>)}</select></label>
-      <button className="text-button" type="button" onClick={() => { setQuery(""); setCityFilter(""); setCategoryFilter(""); setEmploymentFilter(""); }}>مسح الفلاتر</button>
+      <label className="search-box"><select value={educationFilter} onChange={e => setEducationFilter(e.target.value)}><option value="">كل المؤهلات</option>{Array.from(new Set(jobs.map(job => job.profession_fields?.education_required).filter((value): value is string => Boolean(value)))).sort((a,b)=>a.localeCompare(b,"ar")).map(value=><option key={value} value={value}>{value}</option>)}</select></label>
+      <label className="search-box"><select value={experienceFilter} onChange={e => setExperienceFilter(e.target.value)}><option value="">كل سنوات الخبرة</option>{Array.from(new Set(jobs.map(job => job.profession_fields?.experience_years_required).filter((value): value is string => Boolean(value)))).sort((a,b)=>Number(a)-Number(b)).map(value=><option key={value} value={value}>{value === "0" ? "بلا خبرة" : value + " سنة"}</option>)}</select></label>
+      <button className="text-button" type="button" onClick={() => { setQuery(""); setCityFilter(""); setCategoryFilter(""); setEmploymentFilter(""); setEducationFilter(""); setExperienceFilter(""); }}>مسح الفلاتر</button>
       <p className="profile-hint">نتائج البحث: {filtered.length} وظيفة · البحث والتصفح مجانيان</p>
     </div>}
 
