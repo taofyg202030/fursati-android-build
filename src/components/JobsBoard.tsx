@@ -188,6 +188,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
     });
     if (invokeError) throw invokeError;
     if (!data?.payment) throw new Error(data?.error || "تم حفظ الإعلان كمسودة، لكن تعذر إنشاء طلب الدفع. يمكنك استكمال الدفع لاحقاً.");
+    if (data.payment.pay_url) { window.location.assign(data.payment.pay_url); return; }
     setCheckout(data.payment as PublishCheckout);
     setReference("");
     setNotice("لن يُنشر الإعلان قبل تأكيد رسوم النشر البالغة 200 ريال يمني من إيصالات.");
