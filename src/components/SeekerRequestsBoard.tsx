@@ -143,6 +143,8 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
   const publishRequest = async () => {
     if (!supabase) { setError("الاتصال بقاعدة البيانات غير متاح حالياً. حاول مجدداً."); return; }
     if (!session) { setError("انتهت جلسة الدخول. سجّل الدخول بحساب الباحث عن عمل للانتقال إلى الدفع."); onRequireAuth?.(); return; }
+    if (paymentActionLock.current) return;
+    paymentActionLock.current = true;
     setBusy(true); setError(""); setNotice("");
     try {
       if (role !== "job_seeker") throw new Error("نشر طلب العمل متاح لحسابات الباحثين عن عمل فقط.");
@@ -150,32 +152,43 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       if (city.trim().length < 2) throw new Error("أدخل المدينة أو المحافظة.");
       const years = experience.trim() ? Number(experience) : null;
       if (years !== null && (!Number.isFinite(years) || years < 0 || years > 80)) throw new Error("تحقق من سنوات الخبرة.");
-      const { data: draft, error: insertError } = await supabase.from("job_seeker_requests").insert({
-        user_id: session.user.id,
-        profession_name: professionName,
-        profession_slug: selectedProfession?.slug ?? null,
-        city: city.trim(),
-        experience_years: years,
-        work_shift: shift,
-        employment_type: employment,
-        skills: skills.split(/[،,]/).map(item => item.trim()).filter(Boolean),
-        bio: bio.trim() || null,
-        profession_fields: fields,
-        status: "draft"
-      }).select("id").single();
-      if (insertError) throw insertError;
+      const recentCutoff = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+      const { data: recentDraft, error: recentDraftError } = await supabase.from("job_seeker_requests")
+        .select("id").eq("user_id", session.user.id).eq("profession_name", professionName)
+        .eq("city", city.trim()).eq("status", "draft").gte("created_at", recentCutoff)
+        .order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (recentDraftError) throw recentDraftError;
+      let draftId = recentDraft?.id as string | undefined;
+      if (!draftId) {
+        const { data: draft, error: insertError } = await supabase.from("job_seeker_requests").insert({
+          user_id: session.user.id,
+          profession_name: professionName,
+          profession_slug: selectedProfession?.slug ?? null,
+          city: city.trim(),
+          experience_years: years,
+          work_shift: shift,
+          employment_type: employment,
+          skills: skills.split(/[،,]/).map(item => item.trim()).filter(Boolean),
+          bio: bio.trim() || null,
+          profession_fields: fields,
+          status: "draft"
+        }).select("id").single();
+        if (insertError) throw insertError;
+        draftId = draft.id;
+      } else {
+        setNotice("وجدنا مسودة حديثة للمهنة والمدينة نفسيهما؛ سنكمل عليها بدلاً من إنشاء نسخة مكررة.");
+      }
       const { data, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
-        body: { purpose: "seeker_request_publish", seeker_request_id: draft.id }
+        body: { purpose: "seeker_request_publish", seeker_request_id: draftId }
       });
       if (paymentError) throw paymentError;
       if (!data?.payment) throw new Error(data?.error || "تم حفظ الطلب كمسودة، لكن تعذر إنشاء طلب الدفع.");
-      if (data.payment.pay_url) { window.location.assign(data.payment.pay_url); return; }
       setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
       setReference("");
-      setNotice("تم حفظ طلبك كمسودة. لن يظهر للآخرين إلا بعد تأكيد رسوم النشر البالغة 200 ريال.");
+      setNotice("تم حفظ المسودة وتجهيز بيانات الدفع. راجع المبلغ وبيانات محفظة جيب قبل الانتقال إلى إيصالات.");
     } catch (cause) {
       setError(toArabicError(cause, "تعذر إنشاء طلب العمل."));
-    } finally { setBusy(false); }
+    } finally { paymentActionLock.current = false; setBusy(false); }
   };
 
   const requestInterview = async (row: WorkRequest, payForBoth: boolean) => {
