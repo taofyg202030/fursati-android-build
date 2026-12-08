@@ -365,20 +365,24 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       <p className="profile-hint">ادفع من محفظة جيب عبر صفحة إيصالات الآمنة. {checkout.purpose === "contact_unlock" ? "لن تظهر بيانات الاتصال ولن تُفتح المحادثة إلا بعد موافقة الطرفين وتأكيد الرسوم." : "سيظل طلب العمل مسودة حتى يصل تأكيد الدفع الموثق."}</p>
       <strong>{checkout.purpose === "contact_unlock" ? "رسوم فتح التواصل" : "رسوم نشر طلب العمل"}</strong><p>المبلغ: <b>{checkout.amount_yer} ريال يمني</b></p>
       <p className="checkout-status"><ShieldCheck size={17}/>{checkout.receipt_status === "verified" ? "تم تأكيد الدفع ونشر الطلب" : checkout.receipt_status === "failed" ? "تعذر تأكيد الدفع" : checkout.receipt_status === "under_review" ? "مرجع التحويل قيد المراجعة" : "بانتظار تأكيد الدفع"}</p>
-      <div className="payment-wallet-panel">
-        <strong>طريقة الدفع: محفظة جيب عبر إيصالات</strong>
-        {checkout.wallet_name && <p>اسم المحفظة: <b>{checkout.wallet_name}</b></p>}
-        {checkout.wallet_account_number && <p>حوّل إلى رقم المحفظة: <b dir="ltr">{checkout.wallet_account_number}</b></p>}
-        <small>لا تحوّل إلى أي رقم غير المعروض هنا. بعد التحويل أدخل مرجع العملية لإرساله إلى إيصالات.</small>
-      </div>
-      {checkout.payment_code && <p>كود الدفع: <b dir="ltr">{checkout.payment_code}</b></p>}
-      {checkout.pay_url && <a className="primary-button payment-hosted-button" href={checkout.pay_url} target="_self" rel="noopener">الانتقال إلى صفحة الدفع الآمنة في إيصالات</a>}
-      {checkout.receipt_status !== "verified" && checkout.receipt_status !== "failed" && (checkout.payment_code || checkout.wallet_account_number || checkout.pay_url) && <>
-        <label htmlFor="seeker-request-reference">مرجع التحويل</label>
-        <input id="seeker-request-reference" value={reference} onChange={event => setReference(event.target.value)} dir="ltr" maxLength={128} placeholder="أدخل مرجع العملية بعد التحويل"/>
-        <button className="primary-button" disabled={busy || !reference.trim()} onClick={() => void submitReference()}>{busy ? "جارٍ الإرسال..." : "إرسال المرجع للتحقق"}</button>
-      </>}
-      {checkout.receipt_status === "pending" && !checkout.payment_code && !checkout.pay_url && !checkout.wallet_account_number && <p className="auth-error">لم تصل بيانات الدفع من إيصالات. لم يُطلب منك دفع أي مبلغ؛ أعد المحاولة لاحقاً.</p>}
+      {checkout.pay_url ? <>
+        <p className="profile-hint">أكمل الدفع داخل صفحة إيصالات الآمنة. لا تُدخل مرجع تحويل يدوياً عند استخدام رابط الدفع.</p>
+        {checkout.payment_code && <p>كود الدفع: <b dir="ltr">{checkout.payment_code}</b></p>}
+        <a className="primary-button payment-hosted-button" href={checkout.pay_url} target="_self" rel="noopener">الانتقال إلى صفحة الدفع الآمنة في إيصالات</a>
+      </> : checkout.wallet_account_number ? <>
+        <div className="payment-wallet-panel">
+          <strong>طريقة الدفع: محفظة جيب عبر إيصالات</strong>
+          {checkout.wallet_name && <p>اسم المحفظة: <b>{checkout.wallet_name}</b></p>}
+          <p>حوّل إلى رقم المحفظة: <b dir="ltr">{checkout.wallet_account_number}</b></p>
+          <small>لا تحوّل إلى أي رقم غير المعروض هنا. بعد التحويل أدخل مرجع العملية لإرساله إلى إيصالات للتحقق.</small>
+        </div>
+        {checkout.payment_code && <p>كود الدفع: <b dir="ltr">{checkout.payment_code}</b></p>}
+        {checkout.receipt_status !== "verified" && checkout.receipt_status !== "failed" && <>
+          <label htmlFor="seeker-request-reference">مرجع التحويل</label>
+          <input id="seeker-request-reference" value={reference} onChange={event => setReference(event.target.value)} dir="ltr" maxLength={128} placeholder="أدخل مرجع العملية بعد التحويل"/>
+          <button className="primary-button" disabled={busy || !reference.trim()} onClick={() => void submitReference()}>{busy ? "جارٍ الإرسال..." : "إرسال المرجع للتحقق"}</button>
+        </>}
+      </> : <p className="auth-error">لم تصل من إيصالات بيانات دفع قابلة للاستخدام (رابط الدفع أو رقم المحفظة). لم يُطلب منك دفع أي مبلغ؛ أعد المحاولة لاحقاً.</p>}
       <button className="text-button" onClick={() => setCheckout(null)}>العودة إلى الصفحة السابقة</button>
     </section></div>}
     {session && role === "job_seeker" && incomingRequests.length > 0 && <div className="checkout-card incoming-contact-requests">
