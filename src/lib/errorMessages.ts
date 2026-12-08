@@ -23,6 +23,7 @@ export function toArabicError(cause: unknown, fallback = "حدث خطأ غير �
   if (code === "23514" || normalized.includes("violates check constraint")) return "بعض البيانات المدخلة لا تطابق الشروط المطلوبة. راجع الحقول وحاول مجدداً.";
   if (code === "22P02" || normalized.includes("invalid input syntax")) return "صيغة إحدى البيانات المدخلة غير صحيحة.";
   if (code === "over_email_send_rate_limit" || normalized.includes("email rate limit")) return "تجاوزت محاولات إرسال البريد الحد المؤقت. انتظر دقيقة ثم حاول مرة واحدة.";
+  if (normalized.includes("429") || normalized.includes("rate limit") || normalized.includes("too many requests") || normalized.includes("حداً مؤقتاً لطلبات")) return "خدمة الدفع إيصالات وصلت إلى حد الطلبات المؤقت. لم يتم إنشاء عملية دفع. انتظر المدة الموضحة ثم أعد المحاولة مرة واحدة فقط.";
   if (code === "email_address_invalid" || normalized.includes("invalid email")) return "عنوان البريد الإلكتروني غير صالح. راجعه ثم حاول مجدداً.";
   if (code === "email_exists" || normalized.includes("user already registered") || normalized.includes("email already registered")) return "هذا البريد مرتبط بحساب موجود. انتقل إلى تسجيل الدخول بدلاً من إنشاء حساب جديد.";
   if (code === "signup_disabled" || normalized.includes("signups not allowed")) return "إنشاء الحسابات معطّل في إعدادات المصادقة.";
