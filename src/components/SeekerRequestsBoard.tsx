@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { BriefcaseBusiness, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
 import { supabase } from "../lib/supabase";
@@ -57,7 +57,6 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [checkout, setCheckout] = useState<Checkout | null>(null);
-  const redirectedCheckoutId = useRef<string | null>(null);
   const [reference, setReference] = useState("");
 
   const selectedProfession = professionCategories.find(item => item.slug === profession);
@@ -131,11 +130,6 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
     return () => { active = false; window.clearInterval(timer); };
   }, [checkout, session, load]);
 
-  useEffect(() => {
-    if (!checkout?.pay_url || checkout.receipt_status !== "pending" || redirectedCheckoutId.current === checkout.id) return;
-    redirectedCheckoutId.current = checkout.id;
-    window.location.assign(checkout.pay_url);
-  }, [checkout]);
 
   const filtered = useMemo(() => rows.filter(row =>
     row.status === "published" &&
