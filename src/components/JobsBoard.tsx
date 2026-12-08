@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
@@ -88,6 +88,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
   const [notice, setNotice] = useState("");
   const [pendingJobId, setPendingJobId] = useState<string | null>(null);
   const [checkout, setCheckout] = useState<PublishCheckout | null>(null);
+  const redirectedCheckoutId = useRef<string | null>(null);
   const [reference, setReference] = useState("");
   const [showAuthPrompt, setShowAuthPrompt] = useState(false);
 
@@ -174,6 +175,12 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
     }, 5000);
     return () => { active = false; window.clearInterval(timer); };
   }, [checkout, session, load]);
+
+  useEffect(() => {
+    if (!checkout?.pay_url || checkout.receipt_status !== "pending" || redirectedCheckoutId.current === checkout.id) return;
+    redirectedCheckoutId.current = checkout.id;
+    window.location.assign(checkout.pay_url);
+  }, [checkout]);
 
   const filtered = useMemo(() => jobs.filter(job => {
     const haystack = [job.title, job.organization_name, job.city, job.description, job.employment_type, job.category_name, job.category_group].join(" ").toLowerCase();
