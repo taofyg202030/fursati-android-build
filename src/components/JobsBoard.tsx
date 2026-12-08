@@ -190,6 +190,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
     });
     if (invokeError) throw invokeError;
     if (!data?.payment) throw new Error(data?.error || "تم حفظ الإعلان كمسودة، لكن تعذر إنشاء طلب الدفع. يمكنك استكمال الدفع لاحقاً.");
+    if (data.payment.pay_url) { window.location.assign(data.payment.pay_url); return; }
     setCheckout(data.payment as PublishCheckout);
     setReference("");
     setNotice("لن يُنشر الإعلان قبل تأكيد رسوم النشر البالغة 200 ريال يمني من إيصالات.");
@@ -483,13 +484,13 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       <div className="payment-wallet-panel">
         <strong>طريقة الدفع: محفظة جيب عبر إيصالات</strong>
         {checkout.wallet_name && <p>اسم المحفظة: <b>{checkout.wallet_name}</b></p>}
-        {!checkout.pay_url && checkout.wallet_account_number && <p>حوّل إلى رقم المحفظة: <b dir="ltr">{checkout.wallet_account_number}</b></p>}
+        {checkout.wallet_account_number && <p>حوّل إلى رقم المحفظة: <b dir="ltr">{checkout.wallet_account_number}</b></p>}
         {!checkout.pay_url && <small>لا تحوّل إلى أي رقم غير المعروض هنا، ولا تُغلق الصفحة قبل إرسال مرجع العملية.</small>}
       </div>
       {checkout.payment_code && <div className="payment-code-row"><p>كود الدفع: <strong dir="ltr">{checkout.payment_code}</strong></p><button type="button" className="text-button" onClick={() => { void navigator.clipboard.writeText(checkout.payment_code || "").then(() => setNotice("تم نسخ كود الدفع."), () => setError("تعذر نسخ كود الدفع؛ انسخه يدوياً.")); }}>نسخ الكود</button></div>}
       {checkout.pay_url && <a className="primary-button payment-hosted-button" href={checkout.pay_url} target="_self" rel="noopener">الانتقال إلى صفحة الدفع الآمنة في إيصالات</a>}
       {checkout.expires_at && <small>ينتهي الطلب: {new Date(checkout.expires_at).toLocaleString("ar-YE")}</small>}
-      {checkout.receipt_status === "pending" && !checkout.pay_url && <>
+      {checkout.receipt_status === "pending" && <>
         <label htmlFor="job-publish-reference">مرجع عملية جيب</label>
         <input id="job-publish-reference" value={reference} onChange={event => setReference(event.target.value)} placeholder="أدخل مرجع العملية بعد التحويل" dir="ltr" maxLength={128}/>
         <button className="primary-button" disabled={busy || !reference.trim()} onClick={() => void submitPublicationReference()}>{busy ? "جارٍ الإرسال..." : "إرسال المرجع للتحقق"}</button>
