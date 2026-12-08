@@ -169,6 +169,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       });
       if (paymentError) throw paymentError;
       if (!data?.payment) throw new Error(data?.error || "تم حفظ الطلب كمسودة، لكن تعذر إنشاء طلب الدفع.");
+      if (data.payment.pay_url) { window.location.assign(data.payment.pay_url); return; }
       setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
       setReference("");
       setNotice("تم حفظ طلبك كمسودة. لن يظهر للآخرين إلا بعد تأكيد رسوم النشر البالغة 200 ريال.");
@@ -252,6 +253,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       });
       if (paymentError) throw paymentError;
       if (!data?.payment) throw new Error(data?.error || "تعذر استكمال طلب الدفع.");
+      if (data.payment.pay_url) { window.location.assign(data.payment.pay_url); return; }
       setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
       setReference("");
     } catch (cause) {
