@@ -230,8 +230,8 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
     <div className="profile-user-heading">
       {avatarUrl ? <img className="profile-avatar" src={avatarUrl} alt="الصورة الشخصية"/> :
         <div className="profile-avatar-placeholder">{role === "employer" ? <BriefcaseBusiness size={30}/> : <UserRound size={30}/>}</div>}
-      <div><h3>{role === "employer" ? "ملف صاحب العمل" : "ملف الباحث عن عمل"}</h3>
-        <p>{user.email || user.phone || "حسابك المسجل"}</p>
+      <div><h3>{displayName || (role === "employer" ? "ملف المؤسسة" : "ملف الباحث عن عمل")}</h3>
+        <p>{role === "employer" ? "صاحب عمل / مؤسسة" : "باحث عن عمل"} • {user.email || user.phone || "حسابك المسجل"}</p>
         <label className="avatar-upload-button"><Camera size={14}/>{avatarUploading ? "جارٍ رفع الصورة..." : "إضافة / تغيير الصورة"}
           <input type="file" accept="image/*" disabled={avatarUploading} onChange={e => { void uploadAvatar(e.target.files?.[0]); e.currentTarget.value = ""; }}/>
         </label>
