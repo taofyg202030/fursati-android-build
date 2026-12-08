@@ -23,7 +23,6 @@ const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
   { id: "home", label: "الرئيسية", icon: Home },
   { id: "search", label: "البحث", icon: Search },
   { id: "requests", label: "الطلبات", icon: ClipboardList },
-  { id: "messages", label: "المحادثات", icon: MessageCircle },
   { id: "alerts", label: "الإشعارات", icon: Bell },
   { id: "account", label: "حسابي", icon: CircleUserRound },
 ];
@@ -189,7 +188,7 @@ export default function App() {
   };
 
   return <div className="app-shell">
-    <header className="topbar"><div><div className="brand-kicker">منصة الفرص الموثوقة</div><h1>فرصتي <span>للعمل</span></h1></div><button className="profile-chip" onClick={() => setTab("account")}><CircleUserRound size={21}/></button></header>
+    <header className="topbar"><div><div className="brand-kicker">منصة الفرص الموثوقة</div><h1>💼 فرصتي <span>للعمل</span></h1></div><div className="topbar-actions"><button className="profile-chip" aria-label="الإشعارات" onClick={() => setTab("alerts")}><Bell size={20}/>{unreadNotifications > 0 && <i className="topbar-unread-dot"/>}</button><button className="profile-chip" aria-label="حسابي" onClick={() => setTab("account")}><CircleUserRound size={21}/></button></div></header>
     <FeaturedJobsTicker onSelect={title => { setSearchTerm(title); setSelectedProfession(""); setTab("search"); }}/>
     <main>
       <>
@@ -206,7 +205,7 @@ export default function App() {
       {tab === "messages" && <ChatPanel session={session}/>}
       {tab === "alerts" && <NotificationsPanel session={session}/>}
       {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>تسجيل آمن برمز تحقق لمرة واحدة.</p></div>
-      {session ? <><AdminDashboard/><ProfileEditor session={session} onSignOut={signOut}/><AccountSecuritySettings onSignOut={signOut}/><PreferencesSettings session={session}/><PaymentCenter session={session}/></> : <>
+      {session ? <><div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> المحادثات والرسائل <span>فتح</span></button></div><AdminDashboard/><ProfileEditor session={session} onSignOut={signOut}/><AccountSecuritySettings onSignOut={signOut}/><PreferencesSettings session={session}/><PaymentCenter session={session}/></> : <>
         <div className="auth-card">
           <div className="auth-mode"><button className={authMode === "signup" ? "selected" : ""} onClick={() => {setAuthMode("signup");setOtpSent(false);setAuthError("");}}>إنشاء حساب</button><button className={authMode === "login" ? "selected" : ""} onClick={() => {setAuthMode("login");setOtpSent(false);setAuthError("");}}>تسجيل الدخول</button></div>
           {!recoveryMode && authMode === "signup" && <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>}
