@@ -351,7 +351,8 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
   };
 
   const publish = async () => {
-    if (!supabase || !session) return;
+    if (!supabase) { setError("الاتصال بقاعدة البيانات غير متاح حالياً. حاول مجدداً."); return; }
+    if (!session) { setError("انتهت جلسة الدخول. سجّل الدخول بحساب المؤسسة للانتقال إلى الدفع."); onRequireAuth?.(); return; }
     setBusy(true); setError(""); setNotice("");
     try {
       if (role !== "employer" || verification !== "verified") throw new Error("نشر الإعلانات متاح للمؤسسات الموثقة فقط.");
