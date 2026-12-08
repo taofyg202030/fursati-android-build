@@ -52,14 +52,73 @@ Deno.serve(async (req) => {
   if (profileError) return json({ error: "Could not verify account status." }, 500);
   if (!profile) return json({ error: "Account profile was not found." }, 404);
 
-  const tokenResponse = await fetch("https://api.esaalat.com/api/v1/merchant/token", {
-    method: "POST",
-    headers: { "ESAALAT-CLIENT-ID": clientId, "ESAALAT-CLIENT-SECRET": clientSecret },
-  });
-  if (!tokenResponse.ok) return json({ error: "Could not authenticate with Esaalat." }, 502);
-  const tokenData = await tokenResponse.json();
+  let tokenResponse: Response;
+  try {
+    tokenResponse = await fetch("https://api.esaalat.com/api/v1/merchant/token", {
+      method: "POST",
+      headers: { "ESAALAT-CLIENT-ID": clientId, "ESAALAT-CLIENT-SECRET": clientSecret },
+      signal: AbortSignal.timeout(12000),
+    });
+  } catch (error) {
+    console.error("ESAALAT_TOKEN_NETWORK_ERROR", error instanceof Error ? error.name : "unknown");
+    return json({ error: "تعذر الاتصال بخدمة إيصالات حالياً. لم يتم إنشاء طلب دفع أو خصم أي مبلغ. حاول لاحقاً." }, 502);
+  }
+  if (!tokenResponse.ok) {
+    const retryAfterHeader = tokenResponse.headers.get("retry-after");
+    const retryAfterSeconds = retryAfterHeader && /^\d+$/.test(retryAfterHeader)
+      ? Math.min(3600, Math.max(1, Number(retryAfterHeader)))
+      : tokenResponse.status === 429 ? 60 : 0;
+    const providerErrorText = await tokenResponse.text().catch(() => "");
+    const safeProviderError = providerErrorText
+      .slice(0, 500)
+      .replaceAll(clientId, "[redacted]")
+      .replaceAll(clientSecret, "[redacted]")
+      .replace(/(["']?(?:access_token|client_secret|secret|token)["']?\\s*[:=]\\s*["'])[^"']+(["'])/gi, "$1[redacted]$2");
+    console.error("ESAALAT_TOKEN_HTTP_ERROR", tokenResponse.status, "retry_after_seconds", retryAfterSeconds, "provider_response", safeProviderError || "[empty]");
+    if (tokenResponse.status === 429) {
+      return json({
+        error: "إيصالات فرضت حداً مؤقتاً لطلبات تسجيل الدخول. لم يتم إنشاء عملية دفع أو خصم أي مبلغ. انتظر " + retryAfterSeconds + " ثانية ثم حاول مرة واحدة.",
+        provider_http_status: 429,
+        retry_after_seconds: retryAfterSeconds,
+        payment_created: false,
+      }, 200);
+    }
+    return json({ error: "رفضت خدمة إيصالات تسجيل الدخول. لم يتم إنشاء طلب دفع.", provider_http_status: tokenResponse.status, payment_created: false }, 502);
+  }
+  let tokenData: Record<string, unknown>;
+  try {
+    tokenData = await tokenResponse.json();
+  } catch {
+    console.error("ESAALAT_TOKEN_INVALID_JSON");
+    return json({ error: "أعادت إيصالات استجابة غير مفهومة أثناء تسجيل الدخول." }, 502);
+  }
   const accessToken = tokenData.access ?? tokenData.access_token ?? tokenData.token;
-  if (!accessToken) return json({ error: "Esaalat did not return an access token." }, 502);
+  if (typeof accessToken !== "string" || !accessToken) {
+    console.error("ESAALAT_TOKEN_MISSING_ACCESS_FIELD");
+    return json({ error: "لم تُرجع إيصالات رمز الدخول المطلوب." }, 502);
+  }
+
+  let walletName: string | null = null;
+  let walletAccountNumber: string | null = null;
+  let walletProviderName: string | null = null;
+  try {
+    const walletsResponse = await fetch("https://api.esaalat.com/api/v1/merchant/wallets/", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (walletsResponse.ok) {
+      const walletPayload = await walletsResponse.json();
+      const walletRows = Array.isArray(walletPayload) ? walletPayload : Array.isArray(walletPayload.results) ? walletPayload.results : [];
+      const receivingWallet = walletRows.find((item: Record<string, unknown>) => String(item.id ?? "") === walletId);
+      if (receivingWallet) {
+        walletName = typeof receivingWallet.name === "string" ? receivingWallet.name : null;
+        walletAccountNumber = typeof receivingWallet.account_number === "string" ? receivingWallet.account_number : null;
+        walletProviderName = typeof receivingWallet.provider_name === "string" ? receivingWallet.provider_name :
+          typeof (receivingWallet.provider as Record<string, unknown> | undefined)?.name === "string" ? String((receivingWallet.provider as Record<string, unknown>).name) : null;
+      }
+    }
+  } catch {
+    // Wallet details are supplementary; never block creating the verified payment intent.
+  }
 
   const readIntent = async (intentId: string): Promise<Record<string, unknown>> => {
     const response = await fetch(
@@ -80,6 +139,9 @@ Deno.serve(async (req) => {
         payment_code: typeof intent.code === "string" ? intent.code : null,
         pay_url: typeof intent.pay_url === "string" ? intent.pay_url : null,
         expires_at: typeof intent.expires_at === "string" ? intent.expires_at : null,
+        wallet_name: walletName,
+        wallet_account_number: walletAccountNumber,
+        wallet_provider_name: walletProviderName,
       },
       resumed: true,
       provider_status: String(intent.status ?? "UNKNOWN").toUpperCase(),
@@ -284,21 +346,28 @@ Deno.serve(async (req) => {
     }
   }
 
-  const intentResponse = await fetch("https://api.esaalat.com/api/v1/merchant/intents/", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-      "ESAALAT-IDEMPOTENCY-KEY": paymentId,
-    },
-    body: JSON.stringify({
-      wallet: walletId,
-      amount: String(amount),
-      currency: "YER",
-      external_order_id: paymentId,
-      notes: purpose === "job_promote" ? "رسوم ترويج وظيفة في الشريط العلوي لمنصة فرصتي للعمل" : purpose === "job_publish" ? "رسوم نشر طلب موظفين للمؤسسات في منصة فرصتي للعمل" : purpose === "seeker_request_publish" ? "رسوم نشر طلب وظيفة للباحث عن عمل في منصة فرصتي للعمل" : amount === 400 ? "رسوم فتح بيانات الطرفين والتواصل في منصة فرصتي للعمل" : "رسوم فتح بيانات الطرف الآخر - حصة طرف واحد في منصة فرصتي للعمل",
-    }),
-  });
+  let intentResponse: Response;
+  try {
+    intentResponse = await fetch("https://api.esaalat.com/api/v1/merchant/intents/", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+        "ESAALAT-IDEMPOTENCY-KEY": paymentId,
+      },
+      body: JSON.stringify({
+        wallet: walletId,
+        amount: String(amount),
+        currency: "YER",
+        external_order_id: paymentId,
+        notes: purpose === "job_promote" ? "رسوم ترويج وظيفة في الشريط العلوي لمنصة فرصتي للعمل" : purpose === "job_publish" ? "رسوم نشر طلب موظفين للمؤسسات في منصة فرصتي للعمل" : purpose === "seeker_request_publish" ? "رسوم نشر طلب وظيفة للباحث عن عمل في منصة فرصتي للعمل" : amount === 400 ? "رسوم فتح بيانات الطرفين والتواصل في منصة فرصتي للعمل" : "رسوم فتح بيانات الطرف الآخر - حصة طرف واحد في منصة فرصتي للعمل",
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (error) {
+    console.error("ESAALAT_INTENT_NETWORK_ERROR", error instanceof Error ? error.name : "unknown", paymentId);
+    return json({ error: "تعذر الاتصال بإيصالات لإنشاء طلب الدفع. لم يتم تأكيد أي دفع؛ أعد المحاولة لاحقاً وسيُستخدم رقم الطلب نفسه لمنع التكرار.", order_id: paymentId }, 502);
+  }
   let intent: Record<string, unknown>;
   try {
     intent = await intentResponse.json();
@@ -358,8 +427,11 @@ Deno.serve(async (req) => {
       purpose: payment.purpose,
       receipt_status: "pending",
       payment_code: payment.esaalat_payment_code,
-      pay_url: intent.pay_url ?? null,
-      expires_at: intent.expires_at ?? null,
+      pay_url: typeof intent.pay_url === "string" ? intent.pay_url : typeof intent.checkout_url === "string" ? intent.checkout_url : null,
+      expires_at: typeof intent.expires_at === "string" ? intent.expires_at : null,
+      wallet_name: walletName,
+      wallet_account_number: walletAccountNumber,
+      wallet_provider_name: walletProviderName,
     },
   }, 201);
 });
