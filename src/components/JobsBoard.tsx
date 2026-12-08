@@ -46,6 +46,9 @@ type PublishCheckout = {
   id: string; amount_yer: number; purpose: string; receipt_status: string;
   payment_code: string | null; pay_url: string | null; expires_at: string | null;
   receipt_number?: string | null;
+  wallet_name?: string | null;
+  wallet_account_number?: string | null;
+  wallet_provider_name?: string | null;
 };
 
 const emptyForm = {
@@ -473,8 +476,14 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       <p className="profile-hint">ادفع من محفظة جيب عبر صفحة إيصالات الآمنة. سيظل الإعلان مسودة حتى يصل تأكيد الدفع الموثق.</p>
       <div className="checkout-status"><strong>{checkout.receipt_status === "verified" ? (checkout.purpose === "job_promote" ? "تم تأكيد الترويج" : "تم تأكيد الدفع ونشر الإعلان") : checkout.receipt_status === "under_review" ? "مرجع التحويل قيد التحقق" : checkout.receipt_status === "failed" ? "تعذر تأكيد الدفع" : "بانتظار تأكيد الدفع"}</strong></div>
       <p>{checkout.purpose === "job_promote" ? "رسوم ترويج الوظيفة: " : "رسوم نشر الإعلان: "}<strong>{checkout.amount_yer} ريال يمني</strong></p>
+      <div className="payment-wallet-panel">
+        <strong>طريقة الدفع: محفظة جيب عبر إيصالات</strong>
+        {checkout.wallet_name && <p>اسم المحفظة: <b>{checkout.wallet_name}</b></p>}
+        {checkout.wallet_account_number && <p>حوّل إلى رقم المحفظة: <b dir="ltr">{checkout.wallet_account_number}</b></p>}
+        <small>لا تحوّل إلى أي رقم غير المعروض هنا، ولا تُغلق الصفحة قبل إرسال مرجع العملية.</small>
+      </div>
       {checkout.payment_code && <div className="payment-code-row"><p>كود الدفع: <strong dir="ltr">{checkout.payment_code}</strong></p><button type="button" className="text-button" onClick={() => { void navigator.clipboard.writeText(checkout.payment_code || "").then(() => setNotice("تم نسخ كود الدفع."), () => setError("تعذر نسخ كود الدفع؛ انسخه يدوياً.")); }}>نسخ الكود</button></div>}
-      {checkout.pay_url && <p><a className="payment-link" href={checkout.pay_url} target="_self">فتح صفحة الدفع</a></p>}
+      {checkout.pay_url && <a className="primary-button payment-hosted-button" href={checkout.pay_url} target="_self" rel="noopener">الانتقال إلى صفحة الدفع الآمنة في إيصالات</a>}
       {checkout.expires_at && <small>ينتهي الطلب: {new Date(checkout.expires_at).toLocaleString("ar-YE")}</small>}
       {checkout.receipt_status === "pending" && <>
         <label htmlFor="job-publish-reference">مرجع عملية جيب</label>
@@ -485,7 +494,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       {checkout.receipt_status === "under_review" && <p>تم إرسال المرجع. انتظر إشعار تأكيد الدفع؛ لا تعِد إرسال المرجع.</p>}
       {checkout.receipt_status === "verified" && checkout.receipt_number && <p>رقم الإيصال: <strong dir="ltr">{checkout.receipt_number}</strong></p>}
       {checkout.receipt_status === "failed" && pendingJobId && <button className="primary-button" disabled={busy} onClick={() => void retryPublicationCheckout(pendingJobId)}>إعادة طلب دفع رسوم النشر 200 ريال</button>}
-      {checkout.receipt_status === "pending" && !checkout.payment_code && !checkout.pay_url && <p className="auth-error">لم تصل بيانات الدفع من إيصالات. لا تحوّل أي مبلغ قبل ظهور كود الدفع أو رابط رسمي.</p>}
+      {checkout.receipt_status === "pending" && !checkout.payment_code && !checkout.pay_url && !checkout.wallet_account_number && <p className="auth-error">لم تصل بيانات التحويل أو رابط الدفع من إيصالات. لم يتم طلب منك دفع أي مبلغ؛ أعد المحاولة لاحقاً.</p>}
       <button className="text-button" onClick={() => setCheckout(null)}>العودة إلى الإعلان كمسودة</button>
     </section></div>}
 
