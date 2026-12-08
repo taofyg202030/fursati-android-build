@@ -33,6 +33,7 @@ export function toArabicError(cause: unknown, fallback = "حدث خطأ غير �
   if (code === "otp_expired" || normalized.includes("otp expired") || normalized.includes("token has expired") || normalized.includes("token expired")) return "انتهت صلاحية رمز التحقق أو لم يعد صالحاً. اطلب رمزاً جديداً ثم أدخله كما وصل كاملاً.";
   if (normalized.includes("jwt expired") || normalized.includes("session expired") || normalized.includes("refresh token")) return "انتهت صلاحية جلسة الدخول. سجّل الدخول مجدداً.";
   if (/[\u0600-\u06ff]/.test(message)) return message;
-  if (message) return `خطأ من خدمة المصادقة: ${message}${code ? ` (${code})` : ""}`;
+  if (normalized.includes("edge function returned a non-2xx status code")) return "تعذر على إحدى خدمات التطبيق إكمال العملية. لم يتم تأكيد الدفع أو نشر الطلب؛ راجع حالة الدفع قبل إعادة المحاولة.";
+  if (message) return `تعذر إكمال العملية: ${message}${code ? ` (${code})` : ""}`;
   return fallback;
 }
