@@ -149,31 +149,41 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
 
 
   useEffect(() => {
+    if (!checkout?.payment_code || checkout.receipt_status === "verified" || checkout.receipt_status === "failed" || !supabase || !session) return;
     const client = supabase;
-    if (!checkout || checkout.receipt_status === "verified" || checkout.receipt_status === "failed" || !client || !session) return;
     let active = true;
-    const timer = window.setInterval(async () => {
-      const { data, error: paymentError } = await client
-        .from("payment_transactions").select("status,receipt_number")
-        .eq("id", checkout.id).eq("payer_id", session.user.id).maybeSingle();
-      if (!active || paymentError || !data) return;
-      if (data.status === "verified") {
-        setCheckout(current => current ? { ...current, receipt_status: "verified", receipt_number: data.receipt_number } : current);
-        if (checkout.purpose === "job_promote") {
-          window.dispatchEvent(new Event("fursati-promoted-job-updated"));
-          setNotice(data.receipt_number ? `تم تأكيد رسوم الترويج وإصدار الإيصال رقم ${data.receipt_number}. ظهر إعلانك للمشتركين لمدة 7 أيام كاملة.` : "تم تأكيد رسوم الترويج وظهر إعلانك للمشتركين لمدة 7 أيام كاملة.");
-        } else {
-          setPendingJobId(null); setShowForm(false); setForm(emptyForm);
-          setNotice(data.receipt_number ? `تم تأكيد رسوم النشر وإصدار الإيصال رقم ${data.receipt_number}. أصبح الإعلان منشوراً.` : "تم تأكيد رسوم النشر وأصبح الإعلان منشوراً.");
+    let checking = false;
+    const checkStatus = async () => {
+      if (!active || checking) return;
+      checking = true;
+      try {
+        const { data, error: statusError } = await client.functions.invoke("esaalat-payment-status", {
+          body: { payment_code: checkout.payment_code }
+        });
+        if (!active || statusError || !data?.payment) return;
+        const payment = data.payment;
+        if (payment.status === "verified") {
+          setCheckout(current => current ? { ...current, receipt_status: "verified", receipt_number: payment.receipt_number } : current);
+          if (checkout.purpose === "job_promote") {
+            window.dispatchEvent(new Event("fursati-promoted-job-updated"));
+            setNotice(payment.receipt_number ? `تم تأكيد رسوم الترويج وإصدار الإيصال رقم ${payment.receipt_number}. ظهر إعلانك للمشتركين لمدة 7 أيام كاملة.` : "تم تأكيد رسوم الترويج وظهر إعلانك للمشتركين لمدة 7 أيام كاملة.");
+          } else {
+            setPendingJobId(null); setShowForm(false); setForm(emptyForm);
+            setNotice(payment.receipt_number ? `تم تأكيد رسوم النشر وإصدار الإيصال رقم ${payment.receipt_number}. أصبح الإعلان منشوراً.` : "تم تأكيد رسوم النشر وأصبح الإعلان منشوراً.");
+          }
+          await load();
+        } else if (payment.status === "under_review") {
+          setCheckout(current => current && current.receipt_status === "pending" ? { ...current, receipt_status: "under_review" } : current);
+        } else if (payment.status === "failed") {
+          setCheckout(current => current ? { ...current, receipt_status: "failed" } : current);
+          setError(checkout.purpose === "job_promote" ? "تعذر تأكيد رسوم الترويج. راجع سجل الدفع قبل المحاولة مجدداً." : "تعذر تأكيد رسوم النشر. راجع سجل الدفع قبل المحاولة مجدداً.");
         }
-        await load();
-      } else if (data.status === "under_review") {
-        setCheckout(current => current && current.receipt_status === "pending" ? { ...current, receipt_status: "under_review" } : current);
-      } else if (data.status === "failed") {
-        setCheckout(current => current ? { ...current, receipt_status: "failed" } : current);
-        setError(checkout.purpose === "job_promote" ? "تعذر تأكيد رسوم الترويج. راجع سجل الدفع قبل المحاولة مجدداً." : "تعذر تأكيد رسوم النشر. راجع سجل الدفع قبل المحاولة مجدداً.");
+      } finally {
+        checking = false;
       }
-    }, 5000);
+    };
+    void checkStatus();
+    const timer = window.setInterval(() => { void checkStatus(); }, 5000);
     return () => { active = false; window.clearInterval(timer); };
   }, [checkout, session, load]);
 
