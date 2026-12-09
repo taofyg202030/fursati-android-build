@@ -230,7 +230,7 @@ export default function App() {
       {tab === "requests" && <ApplicationsPanel session={session}/>}
       {tab === "messages" && <ChatPanel session={session}/>}
       {tab === "alerts" && <NotificationsPanel session={session}/>}
-      {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>تسجيل آمن برمز تحقق لمرة واحدة.</p></div>
+      {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>تسجيل آمن: رمز عند إنشاء الحساب، وكلمة مرور عند تسجيل الدخول.</p></div>
       {session ? <><div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> المحادثات والرسائل <span>فتح</span></button></div><AdminDashboard/><ProfileEditor session={session} onSignOut={signOut}/><AccountSecuritySettings onSignOut={signOut}/><PreferencesSettings session={session}/><PaymentCenter session={session}/></> : <>
         <div className="auth-card">
           <div className="auth-mode"><button className={authMode === "signup" ? "selected" : ""} onClick={() => {setAuthMode("signup");setOtpSent(false);setAuthError("");}}>إنشاء حساب</button><button className={authMode === "login" ? "selected" : ""} onClick={() => {setAuthMode("login");setOtpSent(false);setAuthError("");}}>تسجيل الدخول</button></div>
