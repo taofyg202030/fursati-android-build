@@ -203,6 +203,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       });
       if (paymentError) throw paymentError;
       if (!data?.payment) throw new Error(data?.error || "تم حفظ الطلب كمسودة، لكن تعذر إنشاء طلب الدفع.");
+      if (data.payment.pay_url) { window.location.assign(data.payment.pay_url); return; }
       setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
       setReference("");
       setNotice("تم حفظ المسودة وتجهيز بيانات الدفع. راجع المبلغ وبيانات محفظة جيب قبل الانتقال إلى إيصالات.");
@@ -287,6 +288,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       });
       if (paymentError) throw paymentError;
       if (!data?.payment) throw new Error(data?.error || "تعذر استكمال طلب الدفع.");
+      if (data.payment.pay_url) { window.location.assign(data.payment.pay_url); return; }
       setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
       setReference("");
       setNotice("هذه عملية الدفع المرتبطة بالمسودة. لم ننشئ عملية دفع جديدة.");
