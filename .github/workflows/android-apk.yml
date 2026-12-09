@@ -3,9 +3,9 @@ name: Android APK build
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/esaalat-payment-integration, feature/free-browse-paid-publish-contact]
+    branches: [main, feature/esaalat-payment-integration, feature/free-browse-paid-publish-contact, build/production-latest-2026-12-09]
   pull_request:
-    branches: [main, feature/esaalat-payment-integration, feature/free-browse-paid-publish-contact, fix/esaalat-security-hardening]
+    branches: [main, feature/esaalat-payment-integration, feature/free-browse-paid-publish-contact, fix/esaalat-security-hardening, build/production-latest-2026-12-09]
 
 permissions:
   contents: read
@@ -56,20 +56,20 @@ jobs:
           deno check supabase/functions/esaalat-submit-reference/index.ts
           deno check supabase/functions/esaalat-webhook/index.ts
 
-      # This branch is an isolated tester build. Never point it at production.
-      - name: Verify test Supabase configuration
+      # Production build: only the public publishable/anon key is exposed to the client bundle.
+      - name: Verify production Supabase configuration
         env:
-          VITE_SUPABASE_URL: https://dpiveuyginzjklxonfyl.supabase.co
-          VITE_SUPABASE_ANON_KEY: sb_publishable_n3VW7bY7AOHb8_FHjaSgMw_-nnVsIYk
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
-          test "$VITE_SUPABASE_URL" = "https://dpiveuyginzjklxonfyl.supabase.co"
-          test -n "$VITE_SUPABASE_ANON_KEY"
-          case "$VITE_SUPABASE_ANON_KEY" in sb_publishable_*) ;; *) echo "Expected a Supabase publishable key"; exit 1 ;; esac
+          test "$VITE_SUPABASE_URL" = "https://hjgfanngpczyuwbtdkvf.supabase.co" || { echo "VITE_SUPABASE_URL must target the approved Fursati production project"; exit 1; }
+          test -n "$VITE_SUPABASE_ANON_KEY" || { echo "Missing VITE_SUPABASE_ANON_KEY repository secret"; exit 1; }
+          case "$VITE_SUPABASE_ANON_KEY" in sb_publishable_*|eyJ*) ;; *) echo "Expected a Supabase publishable or anon public key"; exit 1 ;; esac
 
-      - name: Build web app against test project only
+      - name: Build web app against production project
         env:
-          VITE_SUPABASE_URL: https://dpiveuyginzjklxonfyl.supabase.co
-          VITE_SUPABASE_ANON_KEY: sb_publishable_n3VW7bY7AOHb8_FHjaSgMw_-nnVsIYk
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: npm run build
 
       - name: Add Android platform when needed
