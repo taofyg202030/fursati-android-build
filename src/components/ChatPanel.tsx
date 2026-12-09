@@ -178,8 +178,22 @@ export default function ChatPanel({ session }: { session: Session | null }) {
       if (paymentError) throw paymentError;
       const payment = data?.payment;
       if (!payment) throw new Error(data?.error || "تعذر إنشاء طلب الدفع.");
+      const requesterPaid = !!active.renewal_requester_paid;
+      const targetPaid = !!active.renewal_target_paid;
+      const mySharePaid = active.contact_unlock?.requester_id === session?.user.id
+        ? requesterPaid : targetPaid;
+      if (mySharePaid) throw new Error("حصتك مسددة بالفعل. لا يلزمك دفع رسوم التجديد مرة أخرى.");
+      if (payForBoth && (requesterPaid || targetPaid)) {
+        throw new Error("سدد أحد الطرفين حصته بالفعل؛ المتبقي 200 ريال فقط. لا يمكن دفع 400 ريال بعد سداد أحد الطرفين.");
+      }
+      const expectedAmount = payForBoth ? 400 : 200;
+      if (Number(payment.amount_yer) !== expectedAmount) {
+        throw new Error(`أعاد خادم الدفع طلباً بقيمة ${payment.amount_yer} ريال بدلاً من ${expectedAmount} ريال. لم يتم اعتماد الطلب؛ لا تدفع قبل مراجعة سجل الدفع.`);
+      }
       setRenewalCheckout({ ...payment, receipt_status: payment.receipt_status ?? "pending" } as RenewalCheckout);
-      setPaymentNotice("تم إنشاء طلب الدفع لدى إيصالات. افتح صفحة الدفع الآمنة، ثم أرسل مرجع التحويل للتحقق.");
+      setPaymentNotice(expectedAmount === 400
+        ? "تم إنشاء طلب تجديد بقيمة 400 ريال عن الطرفين. لن تعود المحادثة إلا بعد تأكيد إيصالات."
+        : "تم إنشاء طلب تجديد حصتك بقيمة 200 ريال. ينتظر النظام سداد الطرف الآخر 200 ريال أو تغطيتهما بدفعة واحدة موثقة.");
     } catch (cause) {
       setError(toArabicError(cause, "تعذر إنشاء طلب تجديد المحادثة."));
     } finally { setBusy(false); }
@@ -308,9 +322,9 @@ export default function ChatPanel({ session }: { session: Session | null }) {
               <div className="chat-tools">
                 {!active.renewal_requester_paid && active.contact_unlock?.requester_id === session.user.id ||
                  !active.renewal_target_paid && active.contact_unlock?.target_user_id === session.user.id
-                  ? <button className="primary-button" disabled={busy} onClick={() => void startRenewalPayment(false)}>تجديد حصتي — 200 ريال</button> : null}
+                  ? <button className="primary-button" disabled={busy} onClick={() => void startRenewalPayment(false)}>أدفع حصتي للتجديد — 200 ريال</button> : null}
                 {!active.renewal_requester_paid && !active.renewal_target_paid
-                  ? <button className="secondary-button" disabled={busy} onClick={() => void startRenewalPayment(true)}>أدفع عن الطرفين — 400 ريال</button> : null}
+                  ? <button className="secondary-button" disabled={busy} onClick={() => void startRenewalPayment(true)}>أدفع عن نفسي وعن الطرف الآخر — 400 ريال</button> : null}
                 <button className="text-button" disabled={busy} onClick={() => { void loadConversations(); void loadMessages(); }}>تحديث حالة الدفع</button>
               </div>
               {paymentNotice && <p role="status">{paymentNotice}</p>}
