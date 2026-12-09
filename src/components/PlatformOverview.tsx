@@ -17,36 +17,45 @@ export default function PlatformOverview() {
   const [stats, setStats] = useState<PublicStats>(emptyPublic);
   const [adminStats, setAdminStats] = useState<AdminStats | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const load = async () => {
-    if (!supabase) return;
+    if (!supabase) { setChecked(true); setIsAdmin(false); return; }
     setBusy(true); setError("");
     try {
-      const { data, error: publicError } = await supabase.rpc("get_public_platform_stats");
-      if (publicError) throw publicError;
-      setStats({ ...emptyPublic, ...(data ?? {}) });
-      const { data: user } = await supabase.auth.getUser();
-      if (user.user) {
-        const { data: profile, error: profileError } = await supabase.from("profiles").select("role").eq("id", user.user.id).maybeSingle();
-        if (profileError) throw profileError;
-        const admin = profile?.role === "admin";
-        setIsAdmin(admin);
-        if (admin) {
-          const { data: financial, error: financialError } = await supabase.rpc("get_platform_admin_stats");
-          if (financialError) throw financialError;
-          setAdminStats(financial as AdminStats);
-        } else {
-          setAdminStats(null);
-        }
-      } else {
-        setIsAdmin(false); setAdminStats(null);
+      // Check the authenticated profile role before requesting ANY platform statistics.
+      const { data: user, error: userError } = await supabase.auth.getUser();
+      if (userError) throw userError;
+      if (!user.user) {
+        setIsAdmin(false); setAdminStats(null); setStats(emptyPublic); setChecked(true);
+        return;
       }
+      const { data: profile, error: profileError } = await supabase.from("profiles").select("role").eq("id", user.user.id).maybeSingle();
+      if (profileError) throw profileError;
+      const admin = profile?.role === "admin";
+      setIsAdmin(admin);
+      setChecked(true);
+      if (!admin) {
+        // Do not fetch public counters or financial/receipt aggregates for ordinary accounts.
+        setStats(emptyPublic); setAdminStats(null);
+        return;
+      }
+      const [{ data, error: publicError }, { data: financial, error: financialError }] = await Promise.all([
+        supabase.rpc("get_public_platform_stats"),
+        supabase.rpc("get_platform_admin_stats")
+      ]);
+      if (publicError) throw publicError;
+      if (financialError) throw financialError;
+      setStats({ ...emptyPublic, ...(data ?? {}) });
+      setAdminStats(financial as AdminStats);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذر تحميل إحصاءات المنصة.");
+      setIsAdmin(false); setAdminStats(null); setStats(emptyPublic); setChecked(true);
     } finally { setBusy(false); }
   };
   useEffect(() => { void load(); }, []);
+  if (!checked || !isAdmin) return null;
   const publicCards = [
     { label: "إجمالي المشتركين", value: stats.total_members, icon: Users },
     { label: "الباحثون عن عمل", value: stats.job_seekers, icon: Users },
