@@ -8,8 +8,8 @@ import { professionCategories } from "../data/professions";
 function readableError(cause: unknown, fallback: string) { return toArabicError(cause, fallback); }
 
 function isMeaningfulValue(value: string, minimum = 3) {
-  const normalized = value.trim().replace(/\\s+/g, " ");
-  const meaningful = Array.from(normalized).filter(char => /[\\p{L}\\p{N}]/u.test(char));
+  const normalized = value.trim().replace(/\s+/g, " ");
+  const meaningful = Array.from(normalized).filter(char => /[\p{L}\p{N}]/u.test(char));
   const distinct = new Set(meaningful.map(char => char.toLocaleLowerCase("ar")));
   return meaningful.length >= minimum && distinct.size >= 2;
 }
@@ -175,7 +175,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
     try {
       if (role !== "job_seeker") throw new Error("نشر طلب العمل متاح لحسابات الباحثين عن عمل فقط.");
       if (!professionName || (custom && !isMeaningfulValue(professionName))) throw new Error("اختر مهنة صحيحة أو اكتب اسم مهنة واضحاً لا يقل عن ثلاثة أحرف.");
-      if (!isMeaningfulValue(city) || !/[\\p{L}]/u.test(city)) throw new Error("أدخل اسم مدينة أو محافظة صحيحاً، وليس حرفاً أو رمزاً منفرداً.");
+      if (!isMeaningfulValue(city, 2) || !/[\p{L}]/u.test(city)) throw new Error("أدخل اسم مدينة أو محافظة صحيحاً، وليس حرفاً أو رمزاً منفرداً.");
       for (const field of professionFields.filter(item => item.key !== "experience_years").slice(0, 3)) {
         const value = fields[field.key]?.trim() ?? "";
         if (value && !isMeaningfulValue(value)) throw new Error("تحقق من حقل «" + field.label + "»: أدخل قيمة فعلية من ثلاثة أحرف على الأقل.");
