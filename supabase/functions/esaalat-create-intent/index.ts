@@ -16,11 +16,20 @@ Deno.serve(async (req) => {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const clientId = Deno.env.get("ESAALAT_CLIENT_ID");
-  const clientSecret = Deno.env.get("ESAALAT_CLIENT_SECRET");
-  const walletId = Deno.env.get("ESAALAT_WALLET_ID");
+  const clientId = Deno.env.get("ESAALAT_CLIENT_ID")?.trim();
+  const clientSecret = Deno.env.get("ESAALAT_CLIENT_SECRET")?.trim();
+  const walletId = Deno.env.get("ESAALAT_WALLET_ID")?.trim();
+  if (clientId && !/^[0-9a-fA-F]{32}$/.test(clientId)) {
+    console.error("ESAALAT_CLIENT_ID_FORMAT_INVALID");
+    return json({ error: "معرّف عميل إيصالات غير صالح التنسيق. يجب أن يكون 32 خانة سداسية عشرية من لوحة مفاتيح API." }, 503);
+  }
+
   if (!supabaseUrl || !anonKey || !serviceKey || !clientId || !clientSecret || !walletId) {
     return json({ error: "Payment service is not configured." }, 503);
+  }
+  if (!/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/.test(walletId)) {
+    console.error("ESAALAT_WALLET_ID_FORMAT_INVALID");
+    return json({ error: "معرّف محفظة إيصالات غير صحيح. يجب استخدام UUID الخاص بالمحفظة من لوحة إيصالات، وليس رقم الهاتف أو رقم المشترك." }, 503);
   }
 
   const authHeader = req.headers.get("Authorization");
@@ -104,20 +113,30 @@ Deno.serve(async (req) => {
   try {
     const walletsResponse = await fetch("https://api.esaalat.com/api/v1/merchant/wallets/", {
       headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(10000),
     });
-    if (walletsResponse.ok) {
-      const walletPayload = await walletsResponse.json();
-      const walletRows = Array.isArray(walletPayload) ? walletPayload : Array.isArray(walletPayload.results) ? walletPayload.results : [];
-      const receivingWallet = walletRows.find((item: Record<string, unknown>) => String(item.id ?? "") === walletId);
-      if (receivingWallet) {
-        walletName = typeof receivingWallet.name === "string" ? receivingWallet.name : null;
-        walletAccountNumber = typeof receivingWallet.account_number === "string" ? receivingWallet.account_number : null;
-        walletProviderName = typeof receivingWallet.provider_name === "string" ? receivingWallet.provider_name :
-          typeof (receivingWallet.provider as Record<string, unknown> | undefined)?.name === "string" ? String((receivingWallet.provider as Record<string, unknown>).name) : null;
-      }
+    if (!walletsResponse.ok) {
+      console.error("ESAALAT_WALLET_LIST_HTTP_ERROR", walletsResponse.status);
+      return json({ error: "تعذر التحقق من محفظة التحصيل في إيصالات. لم يتم إنشاء طلب دفع." }, 502);
     }
-  } catch {
-    // Wallet details are supplementary; never block creating the verified payment intent.
+    const walletPayload = await walletsResponse.json();
+    const walletRows = Array.isArray(walletPayload) ? walletPayload : Array.isArray(walletPayload.results) ? walletPayload.results : [];
+    const receivingWallet = walletRows.find((item: Record<string, unknown>) => String(item.id ?? "") === walletId);
+    if (!receivingWallet) {
+      console.error("ESAALAT_RECEIVING_WALLET_NOT_ACTIVE_OR_MONITORED");
+      return json({ error: "محفظة التحصيل المحددة غير موجودة ضمن المحافظ النشطة المراقبة في إيصالات. لم يتم إنشاء طلب دفع." }, 409);
+    }
+    walletName = typeof receivingWallet.name === "string" ? receivingWallet.name : null;
+    walletAccountNumber = typeof receivingWallet.account_number === "string" ? receivingWallet.account_number : null;
+    walletProviderName = typeof receivingWallet.provider_name === "string" ? receivingWallet.provider_name :
+      typeof (receivingWallet.provider as Record<string, unknown> | undefined)?.name === "string" ? String((receivingWallet.provider as Record<string, unknown>).name) : null;
+    if (!walletAccountNumber) {
+      console.error("ESAALAT_RECEIVING_WALLET_ACCOUNT_NUMBER_MISSING");
+      return json({ error: "لم تُرجع إيصالات رقم حساب محفظة التحصيل. لم يتم إنشاء طلب دفع." }, 502);
+    }
+  } catch (error) {
+    console.error("ESAALAT_WALLET_LIST_NETWORK_ERROR", error instanceof Error ? error.name : "unknown");
+    return json({ error: "تعذر الاتصال للتحقق من محفظة إيصالات. لم يتم إنشاء طلب دفع." }, 502);
   }
 
   const readIntent = async (intentId: string): Promise<Record<string, unknown>> => {
@@ -137,7 +156,7 @@ Deno.serve(async (req) => {
         purpose: paymentPurpose,
         receipt_status: row.status === "under_review" ? "under_review" : "pending",
         payment_code: typeof intent.code === "string" ? intent.code : null,
-        pay_url: typeof intent.pay_url === "string" ? intent.pay_url : null,
+        pay_url: typeof intent.pay_url === "string" ? intent.pay_url : typeof intent.checkout_url === "string" ? intent.checkout_url : null,
         expires_at: typeof intent.expires_at === "string" ? intent.expires_at : null,
         wallet_name: walletName,
         wallet_account_number: walletAccountNumber,
@@ -170,7 +189,7 @@ Deno.serve(async (req) => {
     } else {
       seekerRequestId = body.seeker_request_id ?? null;
       if (!seekerRequestId) return json({ error: "seeker_request_id is required for work-request publication." }, 400);
-      if (profile.role !== "job_seeker") return json({ error: "Only job-seeker accounts may publish work requests." }, 403);
+      if (profile.role !== "job_seeker" && profile.role !== "admin") return json({ error: "Only job-seeker accounts may publish work requests." }, 403);
     }
 
     if (purpose === "job_publish" || purpose === "job_promote") {
@@ -264,6 +283,14 @@ Deno.serve(async (req) => {
         try { await expireLocalPayment(active.id, providerStatus); }
         catch { return json({ error: "An expired contact payment could not be closed locally." }, 500); }
       } else {
+        if (Number(active.amount_yer) !== amount) {
+          return json({
+            error: `يوجد طلب دفع قائم بقيمة ${Number(active.amount_yer)} ريال. لم يتم إنشاء طلب جديد بقيمة ${amount} ريال حتى لا يحدث خصم مزدوج. أكمل الطلب الحالي أو انتظر انتهاء صلاحيته.`,
+            active_amount_yer: Number(active.amount_yer),
+            requested_amount_yer: amount,
+            payment_created: false,
+          }, 409);
+        }
         return resumeCheckout(active, "contact_unlock", existingIntent);
       }
     }
