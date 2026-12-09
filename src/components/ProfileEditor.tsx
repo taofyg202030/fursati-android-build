@@ -6,7 +6,7 @@ import { LogOut, Save, UserRound, BriefcaseBusiness, Camera } from "lucide-react
 import EmployerVerificationForm from "./EmployerVerificationForm";
 import { professionCategories } from "../data/professions";
 
-type Role = "job_seeker" | "employer";
+type Role = "job_seeker" | "employer" | "admin";
 type SeekerProfile = {
   profession: string;
   other_profession: string;
@@ -77,7 +77,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
           .from("profiles").select("role, display_name, city, avatar_url").eq("id", user.id).single();
         if (baseError) throw baseError;
         if (!active) return;
-        const accountRole: Role = base.role === "employer" ? "employer" : "job_seeker";
+        const accountRole: Role = base.role === "admin" ? "admin" : base.role === "employer" ? "employer" : "job_seeker";
         setRole(accountRole);
         setDisplayName(base.display_name ?? "");
         setCity(base.city ?? "");
@@ -100,7 +100,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
             hide_name: Boolean(data.hide_name),
             profession_fields: (data.profession_fields ?? {}) as Record<string, string>
           });
-        } else {
+        } else if (accountRole === "employer") {
           const { data, error: profileError } = await supabase
             .from("employer_profiles").select("organization_name, organization_type, description, verification_status")
             .eq("user_id", user.id).maybeSingle();
@@ -194,7 +194,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
           hide_name: Boolean(savedSeeker.hide_name),
           profession_fields: (savedSeeker.profession_fields ?? {}) as Record<string, string>
         });
-      } else {
+      } else if (role === "employer") {
         if (!employer.organization_name.trim()) throw new Error("أدخل اسم المؤسسة أو جهة العمل.");
         const { error: employerError } = await supabase.from("employer_profiles").upsert({
           user_id: user.id,
@@ -216,7 +216,9 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
           verification_status: savedEmployer.verification_status ?? "not_submitted"
         });
       }
-      setMessage("تم حفظ البيانات والتأكد من وجودها في قاعدة البيانات. ستظهر تلقائياً عند دخولك مرة أخرى.");
+      setMessage(role === "admin"
+        ? "تم حفظ البيانات الأساسية. صلاحية مسؤول المنصة محفوظة ولا تتغير من هذه الصفحة."
+        : "تم حفظ البيانات والتأكد من وجودها في قاعدة البيانات. ستظهر تلقائياً عند دخولك مرة أخرى.");
     } catch (cause) {
       setError(toArabicError(cause, "تعذر حفظ البيانات. حاول مرة أخرى."));
     } finally {
@@ -230,8 +232,8 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
     <div className="profile-user-heading">
       {avatarUrl ? <img className="profile-avatar" src={avatarUrl} alt="الصورة الشخصية"/> :
         <div className="profile-avatar-placeholder">{role === "employer" ? <BriefcaseBusiness size={30}/> : <UserRound size={30}/>}</div>}
-      <div><h3>{displayName || (role === "employer" ? "ملف المؤسسة" : "ملف الباحث عن عمل")}</h3>
-        <p>{role === "employer" ? "صاحب عمل / مؤسسة" : "باحث عن عمل"} • {user.email || user.phone || "حسابك المسجل"}</p>
+      <div><h3>{displayName || (role === "admin" ? "مسؤول المنصة" : role === "employer" ? "ملف المؤسسة" : "ملف الباحث عن عمل")}</h3>
+        <p>{role === "admin" ? "مسؤول المنصة" : role === "employer" ? "صاحب عمل / مؤسسة" : "باحث عن عمل"} • {user.email || user.phone || "حسابك المسجل"}</p>
         <label className="avatar-upload-button"><Camera size={14}/>{avatarUploading ? "جارٍ رفع الصورة..." : "إضافة / تغيير الصورة"}
           <input type="file" accept="image/*" disabled={avatarUploading} onChange={e => { void uploadAvatar(e.target.files?.[0]); e.currentTarget.value = ""; }}/>
         </label>
@@ -268,7 +270,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
         <label className="profile-check privacy-check"><input type="checkbox" checked={seeker.hide_name} onChange={e => setSeeker(s => ({...s, hide_name: e.target.checked}))}/><span>إخفاء اسمي في عرض الملف العام</span></label>
         <p className="profile-hint">إخفاء الاسم هنا لا يخفي بيانات الاتصال أو الوثائق؛ لا تُعرض هذه البيانات في الدليل العام أصلاً.</p>
       </div>
-    </> : <div className="profile-form-section">
+    </> : role === "employer" ? <div className="profile-form-section">
       <h4>بيانات المؤسسة أو جهة العمل</h4>
       <label className="auth-field"><span>اسم المؤسسة / جهة العمل</span><input value={employer.organization_name} onChange={e => setEmployer(s => ({...s, organization_name: e.target.value}))} maxLength={180}/></label>
       <label className="auth-field"><span>نوع النشاط</span><input value={employer.organization_type} onChange={e => setEmployer(s => ({...s, organization_type: e.target.value}))} placeholder="مثلاً: تعليم، مقاولات، تجارة"/></label>
@@ -277,12 +279,15 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
       <p className="profile-status">حالة التوثيق: {employer.verification_status === "verified" ? "موثّق" : employer.verification_status === "pending" ? "قيد المراجعة" : employer.verification_status === "rejected" ? "مرفوض — يحتاج إلى تعديل" : "لم يُقدّم للتوثيق"}</p>
       {employer.verification_status === "rejected" && <p className="profile-hint">ملاحظة الإدارة: راجع سبب الرفض من إشعاراتك قبل إعادة الإرسال.</p>}
       <EmployerVerificationForm session={session} status={employer.verification_status} onSubmitted={() => setEmployer(s => ({...s, verification_status: "pending"}))}/>
+    </div> : <div className="profile-form-section">
+      <h4>إدارة المنصة</h4>
+      <p className="profile-hint">هذا الحساب يحمل صلاحية مسؤول المنصة. يمكنك مراجعة طلبات توثيق المؤسسات من لوحة الإدارة الظاهرة في صفحة حسابي. لا تُعرض السيرة الذاتية أو حقول الباحث عن عمل لهذا الحساب، ولا يمكن تغيير صلاحية المسؤول من محرر الملف الشخصي.</p>
     </div>}
 
     {error && <p className="auth-error" role="alert">{error}</p>}
     {message && <p className="auth-success" role="status">{message}</p>}
-    {role === "employer" && <button className="primary-button profile-save" onClick={save} disabled={saving}>
-      <Save size={17}/>{saving ? "جارٍ الحفظ..." : "حفظ ملف المؤسسة"}
+    {(role === "employer" || role === "admin") && <button className="primary-button profile-save" onClick={save} disabled={saving}>
+      <Save size={17}/>{saving ? "جارٍ الحفظ..." : role === "admin" ? "حفظ البيانات الأساسية" : "حفظ ملف المؤسسة"}
     </button>}
     <button className="profile-signout" onClick={onSignOut}><LogOut size={16}/> تسجيل الخروج</button>
   </section>;
