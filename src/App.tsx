@@ -23,6 +23,7 @@ const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
   { id: "home", label: "الرئيسية", icon: Home },
   { id: "search", label: "البحث", icon: Search },
   { id: "requests", label: "الطلبات", icon: ClipboardList },
+  { id: "messages", label: "المحادثات", icon: MessageCircle },
   { id: "alerts", label: "الإشعارات", icon: Bell },
   { id: "account", label: "حسابي", icon: CircleUserRound },
 ];
