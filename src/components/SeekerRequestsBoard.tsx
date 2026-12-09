@@ -46,6 +46,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
   const [incomingRequests, setIncomingRequests] = useState<IncomingContactRequest[]>([]);
   const [role, setRole] = useState("");
   const [showForm, setShowForm] = useState(false);
+  const [showDrafts, setShowDrafts] = useState(false);
   const [profession, setProfession] = useState("");
   const [otherProfession, setOtherProfession] = useState("");
   const [city, setCity] = useState("");
@@ -121,7 +122,6 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
     if (!match) return;
     setProfession(match.slug);
     setFields({});
-    setShowForm(true);
     setError("");
   }, [initialProfessionName, role]);
 
@@ -400,7 +400,11 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         {!request.requester_paid && !request.target_paid && <button className="secondary-button" disabled={busy} onClick={() => void respondToInterview(request, true)}>أدفع 400 ريال عن الطرفين</button>}
       </article>)}
     </div>}
-    {session && drafts.map(row => {
+    {session && drafts.length > 0 && <div className="checkout-card seeker-drafts-section">
+      <button type="button" className="text-button" onClick={() => setShowDrafts(value => !value)} aria-expanded={showDrafts}>
+        {showDrafts ? "إخفاء طلباتي غير المنشورة" : `طلباتي غير المنشورة (${drafts.length}) — عرض / استكمال`}
+      </button>
+      {showDrafts && drafts.map(row => {
       const payment = draftPayments[row.id];
       const paymentLabel = payment?.status === "verified" ? "تم تأكيد الدفع؛ جارٍ تحديث حالة النشر." :
         payment?.status === "under_review" ? "مرجع الدفع قيد المراجعة." :
@@ -412,7 +416,8 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         <p>{paymentLabel} لن يظهر الطلب في القوائم العامة إلا بعد تأكيد الدفع الموثق.</p>
         {payment?.status !== "verified" && <button className="primary-button" disabled={busy} onClick={() => void resumeDraftPayment(row.id)}>{payment?.status === "pending" || payment?.status === "under_review" ? "فتح عملية الدفع الحالية" : "استكمال دفع 200 ريال ونشر الطلب"}</button>}
       </article>;
-    })}
+      })}
+    </div>}
     <label className="auth-field"><span>ابحث عن مهنة أو مدينة أو مهارة</span><div className="occupation-search-input"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث عن سائقين، أطباء، مهندسين..."/></div></label>
     {busy && rows.length === 0 ? <div className="empty-state">جارٍ تحميل الطلبات...</div> : filtered.length === 0 ? <div className="empty-state">لا توجد طلبات منشورة مطابقة حالياً.</div> :
       filtered.map(row => <article className="application-card" key={row.id}>
