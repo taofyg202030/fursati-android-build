@@ -289,12 +289,15 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       if (unlock.requester_paid) {
         setNotice("حصتك مسددة سابقاً. ننتظر موافقة المؤسسة وسداد حصتها إن لم تكن مدفوعة.");
       } else {
+        if (payForBoth && unlock.target_paid) {
+          throw new Error("المؤسسة سددت حصتها بالفعل؛ المتبقي عليك 200 ريال فقط. لا يمكن دفع 400 ريال بعد سداد أحد الطرفين.");
+        }
+        const expectedAmount = payForBoth ? 400 : 200;
         const { data, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
-          body: { purpose: "contact_unlock", contact_unlock_id: unlockId, pay_for_both: payForBoth && !unlock.target_paid }
+          body: { purpose: "contact_unlock", contact_unlock_id: unlockId, pay_for_both: payForBoth }
         });
         if (paymentError) throw paymentError;
         if (!data?.payment) throw new Error(data?.error || "تعذر تجهيز رسوم فتح المحادثة.");
-        const expectedAmount = payForBoth && !unlock.target_paid ? 400 : 200;
         if (Number(data.payment.amount_yer) !== expectedAmount) {
           throw new Error(`أعاد خادم الدفع طلباً بقيمة ${data.payment.amount_yer} ريال بدلاً من ${expectedAmount} ريال. لم يتم اعتماد المبلغ المطلوب؛ راجع سجل الدفع ولا تدفع مرة أخرى.`);
         }
@@ -320,14 +323,17 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
         .select("requester_paid,target_paid").eq("id", unlockId).single();
       if (unlockError) throw unlockError;
       if (unlock.requester_paid) {
-        setNotice("تم سداد حصة المؤسسة سابقاً. ننتظر موافقة الباحث وسداد حصته إن لم تكن مدفوعة.");
+        setNotice("تم سداد حصتك سابقاً. ننتظر موافقة الباحث وسداد حصته إن لم تكن مدفوعة.");
       } else {
+        if (payForBoth && unlock.target_paid) {
+          throw new Error("الباحث سدد حصته بالفعل؛ المتبقي على المؤسسة 200 ريال فقط. لا يمكن دفع 400 ريال بعد سداد أحد الطرفين.");
+        }
+        const expectedAmount = payForBoth ? 400 : 200;
         const { data, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
-          body: { purpose: "contact_unlock", contact_unlock_id: unlockId, pay_for_both: payForBoth && !unlock.target_paid }
+          body: { purpose: "contact_unlock", contact_unlock_id: unlockId, pay_for_both: payForBoth }
         });
         if (paymentError) throw paymentError;
         if (!data?.payment) throw new Error(data?.error || "تعذر تجهيز رسوم فتح المحادثة.");
-        const expectedAmount = payForBoth && !unlock.target_paid ? 400 : 200;
         if (Number(data.payment.amount_yer) !== expectedAmount) {
           throw new Error(`أعاد خادم الدفع طلباً بقيمة ${data.payment.amount_yer} ريال بدلاً من ${expectedAmount} ريال. لم يتم اعتماد المبلغ المطلوب؛ راجع سجل الدفع ولا تدفع مرة أخرى.`);
         }
@@ -548,7 +554,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       </article>)}
     {!busy && filtered.length === 0 && <div className="empty-state">{jobs.length === 0 ? "لا توجد منشورات للشركات حالياً. ستظهر طلبات الموظفين هنا بعد نشرها من المؤسسات الموثقة." : "لا توجد نتائج مطابقة للبحث."}</div>}
 
-    {showCandidates && candidateJob && <div className="job-detail-overlay"><section className="job-detail-panel"><div className="job-form-heading"><h3>المرشحون للوظيفة — {candidateJob.title}</h3><button className="icon-button" onClick={() => setShowCandidates(false)} aria-label="إغلاق"><X size={18}/></button></div><p className="profile-hint">تُعرض حالة الطلب دون كشف رقم الهاتف أو بيانات التواصل. فتح البيانات يخضع لنظام الدفع وموافقة الطرفين.</p><strong>إجمالي المتقدمين: {candidateRows.length}</strong>{candidateRows.length === 0 ? <div className="empty-state">لا يوجد متقدمون لهذه الوظيفة حتى الآن.</div> : candidateRows.map((candidate,index)=><article className="application-card" key={candidate.id}><strong>المرشح {candidateRows.length-index}</strong><span>{({submitted:"تم استلام الطلب",reviewing:"قيد المراجعة",shortlisted:"ضمن القائمة المختصرة",accepted:"مقبول مبدئياً",rejected:"غير مقبول",withdrawn:"سحب الطلب"} as Record<string,string>)[candidate.status] ?? candidate.status}</span><small>{new Date(candidate.created_at).toLocaleDateString("ar-YE")}</small>{candidate.status === "accepted" && <div className="application-actions"><button className="text-button" disabled={busy} onClick={() => void requestCandidateContact(candidate.id, false)}>فتح المحادثة — 200 ريال</button><button className="text-button" disabled={busy} onClick={() => void requestCandidateContact(candidate.id, true)}>دفع عن الطرفين — 400 ريال</button></div>}{!["accepted","rejected","withdrawn"].includes(candidate.status) && <div className="application-actions">{candidate.status==="submitted"&&<button className="text-button" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"reviewing")}>بدء المراجعة</button>}{(candidate.status==="submitted"||candidate.status==="reviewing")&&<button className="text-button" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"shortlisted")}>ترشيح</button>}<button className="text-button" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"accepted")}>قبول مبدئي</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"rejected")}>رفض</button></div>}</article>)}</section></div>}
+    {showCandidates && candidateJob && <div className="job-detail-overlay"><section className="job-detail-panel"><div className="job-form-heading"><h3>المرشحون للوظيفة — {candidateJob.title}</h3><button className="icon-button" onClick={() => setShowCandidates(false)} aria-label="إغلاق"><X size={18}/></button></div><p className="profile-hint">تُعرض حالة الطلب دون كشف رقم الهاتف أو بيانات التواصل. فتح البيانات يخضع لنظام الدفع وموافقة الطرفين.</p><strong>إجمالي المتقدمين: {candidateRows.length}</strong>{candidateRows.length === 0 ? <div className="empty-state">لا يوجد متقدمون لهذه الوظيفة حتى الآن.</div> : candidateRows.map((candidate,index)=><article className="application-card" key={candidate.id}><strong>المرشح {candidateRows.length-index}</strong><span>{({submitted:"تم استلام الطلب",reviewing:"قيد المراجعة",shortlisted:"ضمن القائمة المختصرة",accepted:"مقبول مبدئياً",rejected:"غير مقبول",withdrawn:"سحب الطلب"} as Record<string,string>)[candidate.status] ?? candidate.status}</span><small>{new Date(candidate.created_at).toLocaleDateString("ar-YE")}</small>{candidate.status === "accepted" && <div className="application-actions"><button className="text-button" disabled={busy} onClick={() => void requestCandidateContact(candidate.id, false)}>أدفع حصتي لفتح المحادثة — 200 ريال</button><button className="text-button" disabled={busy} onClick={() => void requestCandidateContact(candidate.id, true)}>أدفع عن الطرفين — 400 ريال</button></div>}{!["accepted","rejected","withdrawn"].includes(candidate.status) && <div className="application-actions">{candidate.status==="submitted"&&<button className="text-button" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"reviewing")}>بدء المراجعة</button>}{(candidate.status==="submitted"||candidate.status==="reviewing")&&<button className="text-button" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"shortlisted")}>ترشيح</button>}<button className="text-button" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"accepted")}>قبول مبدئي</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"rejected")}>رفض</button></div>}</article>)}</section></div>}
     {showAuthPrompt && <div className="job-detail-overlay"><section className="job-detail-panel">
       <div className="job-form-heading"><h3>يلزم إنشاء حساب للمتابعة</h3><button className="icon-button" onClick={() => setShowAuthPrompt(false)} aria-label="إغلاق"><X size={18}/></button></div>
       <p>يرجى تسجيل حساب في تطبيق فرصتي للعمل أو تسجيل الدخول حتى تتمكن من إرسال طلب التقديم ومتابعته.</p>
@@ -571,7 +577,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
         <button className="job-owner-action promotion-action" disabled={busy || selected.is_promoted} onClick={() => void promoteJob(selected)}><Megaphone size={17}/> {selected.is_promoted ? "الوظيفة مروّجة بالفعل" : "ترويج الوظيفة لمدة 7 أيام — 200 ريال"}</button>
         <button className="job-owner-action close-action" disabled={busy} onClick={() => void closeJob(selected)}><Lock size={17}/> إغلاق الوظيفة</button>
         <button className="job-owner-action" disabled={busy} onClick={() => void shareJob(selected)}><Share2 size={17}/> مشاركة الوظيفة</button>
-      </div> : <div className="job-owner-actions">{session && role === "job_seeker" && applied.includes(selected.id) && <><button className="job-owner-action" disabled={busy} onClick={() => void requestEmployerContactForAppliedJob(selected, false)}>طلب مقابلة وفتح المحادثة — 200 ريال</button><button className="job-owner-action" disabled={busy} onClick={() => void requestEmployerContactForAppliedJob(selected, true)}>دفع عن الطرفين — 400 ريال</button></>}<button className="primary-button" disabled={busy || applied.includes(selected.id) || role === "employer"} onClick={() => void apply(selected)}>
+      </div> : <div className="job-owner-actions">{session && role === "job_seeker" && applied.includes(selected.id) && <><button className="job-owner-action" disabled={busy} onClick={() => void requestEmployerContactForAppliedJob(selected, false)}>أدفع حصتي لفتح المحادثة — 200 ريال</button><button className="job-owner-action" disabled={busy} onClick={() => void requestEmployerContactForAppliedJob(selected, true)}>دفع عن الطرفين — 400 ريال</button></>}<button className="primary-button" disabled={busy || applied.includes(selected.id) || role === "employer"} onClick={() => void apply(selected)}>
         <Send size={17}/>{applied.includes(selected.id) ? "تم التقديم" : !session ? "سجّل الدخول للتقديم" : role === "employer" ? "التقديم للباحثين فقط" : busy ? "جارٍ الإرسال..." : "تقديم طلب"}
       </button><button className="job-owner-action" onClick={() => void shareJob(selected)}><Share2 size={17}/> مشاركة الوظيفة</button></div>}
     </section></div>}
