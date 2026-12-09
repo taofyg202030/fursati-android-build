@@ -149,7 +149,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
 
 
   useEffect(() => {
-    if (!checkout?.payment_code || checkout.receipt_status === "verified" || checkout.receipt_status === "failed" || !supabase || !session) return;
+    if (!checkout?.id || checkout.receipt_status === "verified" || checkout.receipt_status === "failed" || !supabase || !session) return;
     const client = supabase;
     let active = true;
     let checking = false;
@@ -158,7 +158,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       checking = true;
       try {
         const { data, error: statusError } = await client.functions.invoke("esaalat-payment-status", {
-          body: { payment_code: checkout.payment_code }
+          body: { payment_id: checkout.id, payment_code: checkout.payment_code ?? undefined }
         });
         if (!active || statusError || !data?.payment) return;
         const payment = data.payment;
