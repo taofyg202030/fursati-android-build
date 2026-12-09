@@ -7,6 +7,13 @@ import { professionCategories } from "../data/professions";
 
 function readableError(cause: unknown, fallback: string) { return toArabicError(cause, fallback); }
 
+function isMeaningfulValue(value: string, minimum = 3) {
+  const normalized = value.trim().replace(/\\s+/g, " ");
+  const meaningful = Array.from(normalized).filter(char => /[\\p{L}\\p{N}]/u.test(char));
+  const distinct = new Set(meaningful.map(char => char.toLocaleLowerCase("ar")));
+  return meaningful.length >= minimum && distinct.size >= 2;
+}
+
 type WorkRequest = {
   id: string;
   profession_name: string;
@@ -54,7 +61,6 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
   const [shift, setShift] = useState<string[]>([]);
   const [employment, setEmployment] = useState<string[]>([]);
   const [skills, setSkills] = useState("");
-  const [bio, setBio] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
   const [query, setQuery] = useState(initialQuery);
   const [busy, setBusy] = useState(false);
@@ -168,8 +174,14 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
     setBusy(true); setError(""); setNotice("");
     try {
       if (role !== "job_seeker") throw new Error("نشر طلب العمل متاح لحسابات الباحثين عن عمل فقط.");
-      if (!professionName || professionName.length < 2) throw new Error("اختر مهنتك أو اكتب اسم المهنة الأخرى.");
-      if (city.trim().length < 2) throw new Error("أدخل المدينة أو المحافظة.");
+      if (!professionName || (custom && !isMeaningfulValue(professionName))) throw new Error("اختر مهنة صحيحة أو اكتب اسم مهنة واضحاً لا يقل عن ثلاثة أحرف.");
+      if (!isMeaningfulValue(city) || !/[\\p{L}]/u.test(city)) throw new Error("أدخل اسم مدينة أو محافظة صحيحاً، وليس حرفاً أو رمزاً منفرداً.");
+      for (const field of professionFields.filter(item => item.key !== "experience_years").slice(0, 3)) {
+        const value = fields[field.key]?.trim() ?? "";
+        if (value && !isMeaningfulValue(value)) throw new Error("تحقق من حقل «" + field.label + "»: أدخل قيمة فعلية من ثلاثة أحرف على الأقل.");
+      }
+      const skillItems = skills.split(/[،,]/).map(item => item.trim()).filter(Boolean);
+      if (skillItems.some(item => !isMeaningfulValue(item))) throw new Error("اكتب كل مهارة بشكل واضح من ثلاثة أحرف على الأقل، أو افصل المهارات بفاصلة.");
       const years = experience.trim() ? Number(experience) : null;
       if (years !== null && (!Number.isFinite(years) || years < 0 || years > 80)) throw new Error("تحقق من سنوات الخبرة.");
       const recentCutoff = new Date(Date.now() - 30 * 60 * 1000).toISOString();
@@ -188,9 +200,8 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
           experience_years: years,
           work_shift: shift,
           employment_type: employment,
-          skills: skills.split(/[،,]/).map(item => item.trim()).filter(Boolean),
-          bio: bio.trim() || null,
-          profession_fields: fields,
+          skills: skillItems,
+          profession_fields: Object.fromEntries(Object.entries(fields).filter(([key]) => professionFields.slice(0, 3).some(field => field.key === key))),
           status: "draft"
         }).select("id").single();
         if (insertError) throw insertError;
@@ -344,8 +355,8 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       </label>
       {custom && <label className="auth-field"><span>اسم المهنة الأخرى</span><input value={otherProfession} onChange={event => setOtherProfession(event.target.value)} maxLength={120} placeholder="اكتب اسم مهنتك"/></label>}
       {professionFields.length > 0 && <div className="profile-form-section"><h4>حقول مهنية خاصة بـ {selectedProfession?.nameAr}</h4>
-        {professionFields.filter(field => field.key !== "experience_years").map(field => <label className="auth-field" key={field.key}><span>{field.label}</span>
-          <input value={fields[field.key] ?? ""} onChange={event => setFields(current => ({ ...current, [field.key]: event.target.value }))}/></label>)}
+        {professionFields.filter(field => field.key !== "experience_years").slice(0, 3).map(field => <label className="auth-field" key={field.key}><span>{field.label}</span>
+          <input value={fields[field.key] ?? ""} minLength={3} maxLength={160} onChange={event => setFields(current => ({ ...current, [field.key]: event.target.value }))}/></label>)}
       </div>}
       <div className="profile-two-columns">
         <label className="auth-field"><span>المدينة / المحافظة</span><input value={city} onChange={event => setCity(event.target.value)} placeholder="صنعاء"/></label>
@@ -358,7 +369,6 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         {["دوام كامل","دوام جزئي","عمل يومي","عمل مؤقت","عن بُعد"].map(value => <label className="profile-check" key={value}><input type="checkbox" checked={employment.includes(value)} onChange={() => toggle(value, employment, setEmployment)}/><span>{value}</span></label>)}
       </div></fieldset>
       <label className="auth-field"><span>المهارات</span><input value={skills} onChange={event => setSkills(event.target.value)} placeholder="افصل المهارات بفاصلة"/></label>
-      <label className="auth-field"><span>نبذة عن خبرتك وما تبحث عنه</span><textarea rows={4} value={bio} onChange={event => setBio(event.target.value)}/></label>
       <p className="profile-hint">يُحفظ الطلب كمسودة أولاً، ولا يظهر في القوائم العامة إلا بعد تأكيد الدفع عبر محفظة جيب من خلال إيصالات لرسوم النشر 200 ريال.</p>
       <button className="primary-button" disabled={busy} onClick={() => void publishRequest()}>{busy ? "جارٍ الحفظ وتجهيز الدفع..." : "حفظ الطلب ومتابعة دفع 200 ريال"}</button>
     </div>}
