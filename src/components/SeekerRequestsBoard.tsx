@@ -43,6 +43,7 @@ type Checkout = {
   wallet_name?: string | null;
   wallet_account_number?: string | null;
   wallet_provider_name?: string | null;
+  receipt_number?: string | null;
 };
 
 export default function SeekerRequestsBoard({ session, initialQuery = "", initialProfessionName = "", onRequireAuth }: { session: Session | null; initialQuery?: string; initialProfessionName?: string; onRequireAuth?: () => void }) {
@@ -133,26 +134,37 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
 
 
   useEffect(() => {
-    if (!checkout || checkout.receipt_status === "verified" || checkout.receipt_status === "failed" || !supabase || !session) return;
+    if (!checkout?.payment_code || checkout.receipt_status === "verified" || checkout.receipt_status === "failed" || !supabase || !session) return;
     const client = supabase;
     let active = true;
-    const timer = window.setInterval(async () => {
-      const { data, error: paymentError } = await client.from("payment_transactions")
-        .select("status,receipt_number").eq("id", checkout.id).eq("payer_id", session.user.id).maybeSingle();
-      if (!active || paymentError || !data) return;
-      if (data.status === "verified") {
-        setCheckout(current => current ? { ...current, receipt_status: "verified" } : current);
-        setNotice(checkout.purpose === "contact_unlock"
-          ? "تم تأكيد دفعة فتح التواصل. يجري تحديث حالة موافقة الطرفين والرصيد المتبقي."
-          : data.receipt_number ? "تم تأكيد رسوم النشر وإصدار الإيصال " + data.receipt_number + ". ظهر طلبك في قائمة المهنة." : "تم تأكيد الدفع ونشر طلبك في قائمة المهنة.");
-        await load();
-      } else if (data.status === "failed") {
-        setCheckout(current => current ? { ...current, receipt_status: "failed" } : current);
-        setError("تعذر تأكيد الدفع. راجع سجل المدفوعات قبل إنشاء طلب جديد.");
-      } else if (data.status === "under_review") {
-        setCheckout(current => current ? { ...current, receipt_status: "under_review" } : current);
+    let checking = false;
+    const checkStatus = async () => {
+      if (!active || checking) return;
+      checking = true;
+      try {
+        const { data, error: statusError } = await client.functions.invoke("esaalat-payment-status", {
+          body: { payment_code: checkout.payment_code }
+        });
+        if (!active || statusError || !data?.payment) return;
+        const payment = data.payment;
+        if (payment.status === "verified") {
+          setCheckout(current => current ? { ...current, receipt_status: "verified", receipt_number: payment.receipt_number } : current);
+          setNotice(checkout.purpose === "contact_unlock"
+            ? "تم تأكيد دفعة فتح التواصل. يجري تحديث حالة موافقة الطرفين والرصيد المتبقي."
+            : payment.receipt_number ? "تم تأكيد رسوم النشر وإصدار الإيصال " + payment.receipt_number + ". ظهر طلبك في قائمة المهنة." : "تم تأكيد الدفع ونشر طلبك في قائمة المهنة.");
+          await load();
+        } else if (payment.status === "failed") {
+          setCheckout(current => current ? { ...current, receipt_status: "failed" } : current);
+          setError("تعذر تأكيد الدفع. راجع سجل المدفوعات قبل إنشاء طلب جديد.");
+        } else if (payment.status === "under_review") {
+          setCheckout(current => current ? { ...current, receipt_status: "under_review" } : current);
+        }
+      } finally {
+        checking = false;
       }
-    }, 5000);
+    };
+    void checkStatus();
+    const timer = window.setInterval(() => { void checkStatus(); }, 5000);
     return () => { active = false; window.clearInterval(timer); };
   }, [checkout, session, load]);
 
