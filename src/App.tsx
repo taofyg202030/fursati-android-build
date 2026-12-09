@@ -39,6 +39,7 @@ export default function App() {
   const [authIdentifier, setAuthIdentifier] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [otp, setOtp] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const authRequestLock = useRef(false);
@@ -102,6 +103,28 @@ export default function App() {
       setAuthError("أدخل الاسم الذي سيظهر في ملفك.");
       return;
     }
+    if (authMode === "signup" && authPassword.length < 8) {
+      setAuthError("أنشئ كلمة مرور من 8 أحرف على الأقل لاستخدامها عند تسجيل الدخول لاحقاً.");
+      return;
+    }
+    if (authMode === "login") {
+      if (!authPassword) { setAuthError("أدخل كلمة المرور لتسجيل الدخول."); return; }
+      authRequestLock.current = true;
+      setAuthBusy(true);
+      try {
+        const credentials = isEmail ? { email: identifier, password: authPassword } : { phone: identifier, password: authPassword };
+        const { error } = await supabase.auth.signInWithPassword(credentials);
+        if (error) throw error;
+        setAuthPassword("");
+        setAuthMessage("تم تسجيل الدخول بنجاح.");
+      } catch (error) {
+        setAuthError(toArabicError(error, "تعذر تسجيل الدخول. تحقق من بيانات الحساب وكلمة المرور."));
+      } finally {
+        authRequestLock.current = false;
+        setAuthBusy(false);
+      }
+      return;
+    }
     authRequestLock.current = true;
     setAuthBusy(true);
     try {
@@ -144,9 +167,12 @@ export default function App() {
         ? await supabase.auth.verifyOtp({ email: identifier, token: otp.trim(), type: "email" })
         : await supabase.auth.verifyOtp({ phone: identifier, token: otp.trim(), type: "sms" });
       if (result.error) throw result.error;
+      const { error: passwordError } = await supabase.auth.updateUser({ password: authPassword });
+      if (passwordError) throw passwordError;
       setOtpSent(false);
       setOtp("");
-      setAuthMessage("تم التحقق وتسجيل الدخول بنجاح.");
+      setAuthPassword("");
+      setAuthMessage("تم تأكيد الحساب وحفظ كلمة المرور. يمكنك تسجيل الدخول لاحقاً دون رمز تحقق.");
     } catch (error) {
       setAuthError(toArabicError(error, "رمز التحقق غير صحيح أو انتهت صلاحيته."));
     } finally {
@@ -210,13 +236,14 @@ export default function App() {
           <div className="auth-mode"><button className={authMode === "signup" ? "selected" : ""} onClick={() => {setAuthMode("signup");setOtpSent(false);setAuthError("");}}>إنشاء حساب</button><button className={authMode === "login" ? "selected" : ""} onClick={() => {setAuthMode("login");setOtpSent(false);setAuthError("");}}>تسجيل الدخول</button></div>
           {!recoveryMode && authMode === "signup" && <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>}
           {!recoveryMode && authMode === "signup" && <label className="auth-field"><span>الاسم الظاهر</span><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="اكتب اسمك" autoComplete="name"/></label>}
+          {!recoveryMode && <label className="auth-field"><span>كلمة المرور {authMode === "signup" ? "(8 أحرف على الأقل)" : ""}</span><input type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder={authMode === "signup" ? "أنشئ كلمة مرور للحساب" : "أدخل كلمة المرور"} autoComplete={authMode === "signup" ? "new-password" : "current-password"} dir="ltr"/></label>}
           <label className="auth-field"><span>البريد الإلكتروني أو الهاتف</span><input value={authIdentifier} onChange={e => {setAuthIdentifier(e.target.value);setOtpSent(false);}} placeholder="name@example.com أو +9677XXXXXXXX" autoComplete="username" dir="ltr"/></label>
           {!recoveryMode && otpSent && <label className="auth-field"><span>رمز التحقق</span><input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, "").slice(0,8))} placeholder="000000" inputMode="numeric" autoComplete="one-time-code" dir="ltr"/></label>}
           {authError && <p className="auth-error" role="alert">{authError}</p>}
           {authMessage && <p className="auth-success" role="status">{authMessage}</p>}
-          {recoveryMode ? <><button className="primary-button auth-submit" disabled={authBusy} onClick={sendPasswordRecovery}>{authBusy ? "جارٍ الإرسال..." : "إرسال رابط الاستعادة"}</button><button className="text-button" onClick={() => { setRecoveryMode(false); setAuthError(""); setAuthMessage(""); }}>العودة إلى تسجيل الدخول</button></> : !otpSent ? <button className="primary-button auth-submit" disabled={authBusy} onClick={sendOtp}>{authBusy ? "جارٍ الإرسال..." : authMode === "signup" ? "إنشاء الحساب وإرسال الرمز" : "إرسال رمز تسجيل الدخول"}</button> : <div className="auth-actions"><button className="primary-button" disabled={authBusy} onClick={verifyOtp}>{authBusy ? "جارٍ التحقق..." : "تأكيد الرمز"}</button><button className="text-button" disabled={authBusy} onClick={sendOtp}>إعادة إرسال الرمز</button></div>}
+          {recoveryMode ? <><button className="primary-button auth-submit" disabled={authBusy} onClick={sendPasswordRecovery}>{authBusy ? "جارٍ الإرسال..." : "إرسال رابط الاستعادة"}</button><button className="text-button" onClick={() => { setRecoveryMode(false); setAuthError(""); setAuthMessage(""); }}>العودة إلى تسجيل الدخول</button></> : !otpSent ? <button className="primary-button auth-submit" disabled={authBusy} onClick={sendOtp}>{authBusy ? "جارٍ المعالجة..." : "إنشاء الحساب وإرسال رمز التأكيد"}</button> : <div className="auth-actions"><button className="primary-button" disabled={authBusy} onClick={verifyOtp}>{authBusy ? "جارٍ التحقق..." : "تأكيد الرمز"}</button><button className="text-button" disabled={authBusy} onClick={sendOtp}>إعادة إرسال الرمز</button></div>}
           {!recoveryMode && authMode === "login" && <button className="text-button" onClick={() => { setRecoveryMode(true); setOtpSent(false); setAuthError(""); setAuthMessage(""); }}>نسيت كلمة المرور؟</button>}
-          {!recoveryMode && <p className="auth-footnote">لا تُطلب رسوم التسجيل أثناء التحقق. أي رسوم تُعالج لاحقاً عبر مسار دفع مستقل وآمن.</p>}
+          {!recoveryMode && <p className="auth-footnote">{authMode === "signup" ? "سيُرسل رمز تأكيد عند إنشاء الحساب فقط. احفظ كلمة المرور لتسجيل الدخول لاحقاً دون رمز." : "تسجيل الدخول يتم بالبريد أو الهاتف وكلمة المرور دون إرسال رمز تحقق."}</p>}
         </div>
       </>}
       </>}
