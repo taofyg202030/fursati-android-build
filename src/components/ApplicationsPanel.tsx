@@ -100,7 +100,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
     const channel=client.channel(`applications-live-${session.user.id}`)
       .on("postgres_changes",{event:"*",schema:"public",table:"contact_unlocks",filter:`requester_id=eq.${session.user.id}`},refresh)
       .on("postgres_changes",{event:"*",schema:"public",table:"contact_unlocks",filter:`target_user_id=eq.${session.user.id}`},refresh)
-      .on("postgres_changes",{event:"*",schema:"public",table:"applications",filter:`applicant_id=eq.${session.user.id}`},refresh)
+      .on("postgres_changes",{event:"*",schema:"public",table:"applications"},refresh)
       .subscribe();
     return()=>{void client.removeChannel(channel);};
   },[session?.user.id,load]);
