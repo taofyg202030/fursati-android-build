@@ -294,9 +294,13 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
         });
         if (paymentError) throw paymentError;
         if (!data?.payment) throw new Error(data?.error || "تعذر تجهيز رسوم فتح المحادثة.");
+        const expectedAmount = payForBoth && !unlock.target_paid ? 400 : 200;
+        if (Number(data.payment.amount_yer) !== expectedAmount) {
+          throw new Error(`أعاد خادم الدفع طلباً بقيمة ${data.payment.amount_yer} ريال بدلاً من ${expectedAmount} ريال. لم يتم اعتماد المبلغ المطلوب؛ راجع سجل الدفع ولا تدفع مرة أخرى.`);
+        }
         setCheckout(data.payment as PublishCheckout);
         setReference("");
-        setNotice(payForBoth ? "تم تجهيز دفع 400 ريال عن الطرفين. لن تُفتح المحادثة حتى موافقة المؤسسة وتأكيد الدفع." : "تم تجهيز دفع حصتك 200 ريال. سيصل إشعار للمؤسسة للموافقة وسداد حصتها.");
+        setNotice(expectedAmount === 400 ? "تم تجهيز طلب دفع 400 ريال عن الطرفين. لن تُفتح المحادثة حتى تأكيد الدفع الموثق." : "تم تجهيز دفع حصتك 200 ريال. سيصل إشعار للطرف الآخر للموافقة وسداد حصته.");
       }
     } catch (cause) {
       setError(toArabicError(cause, "تعذر إنشاء طلب فتح المحادثة."));
@@ -323,10 +327,14 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
         });
         if (paymentError) throw paymentError;
         if (!data?.payment) throw new Error(data?.error || "تعذر تجهيز رسوم فتح المحادثة.");
+        const expectedAmount = payForBoth && !unlock.target_paid ? 400 : 200;
+        if (Number(data.payment.amount_yer) !== expectedAmount) {
+          throw new Error(`أعاد خادم الدفع طلباً بقيمة ${data.payment.amount_yer} ريال بدلاً من ${expectedAmount} ريال. لم يتم اعتماد المبلغ المطلوب؛ راجع سجل الدفع ولا تدفع مرة أخرى.`);
+        }
         setCheckout(data.payment as PublishCheckout);
         setReference("");
-        setNotice(payForBoth
-          ? "تم تجهيز دفع 400 ريال عن الطرفين. لن تُفتح المحادثة حتى يوافق الباحث ويؤكد الدفع."
+        setNotice(expectedAmount === 400
+          ? "تم تجهيز طلب دفع 400 ريال عن الطرفين. لن تُفتح المحادثة حتى تأكيد الدفع الموثق."
           : "تم تجهيز دفع حصة المؤسسة 200 ريال. سيصل إشعار للباحث للموافقة ودفع حصته.");
       }
     } catch (cause) {
