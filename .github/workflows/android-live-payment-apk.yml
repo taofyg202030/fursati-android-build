@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/esaalat-payment-integration
+      - build/production-latest-2026-12-09
   workflow_dispatch:
     inputs:
       confirm_live_backend:
