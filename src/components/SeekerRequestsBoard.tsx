@@ -16,12 +16,15 @@ function isMeaningfulValue(value: string, minimum = 3) {
 
 type WorkRequest = {
   id: string;
-  profession_name: string;
-  profession_slug: string | null;
+  display_name: string;
+  age: number | null;
+  work_capabilities: string;
+  profession: string;
   city: string;
+  education: string;
+  experience_summary: string;
   experience_years: number | null;
-  work_shift: string[];
-  employment_type: string[];
+  previous_work: string;
   status: "draft" | "published" | "closed";
   published_at: string | null;
 };
@@ -64,6 +67,10 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
   const [skills, setSkills] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
   const [query, setQuery] = useState(initialQuery);
+  const [cityFilter, setCityFilter] = useState("");
+  const [experienceFilter, setExperienceFilter] = useState("");
+  const [qualificationFilter, setQualificationFilter] = useState("");
+  const [selectedRequest, setSelectedRequest] = useState<WorkRequest | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -169,11 +176,17 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
   }, [checkout, session, load]);
 
 
+  const qualificationOf = (row: WorkRequest) => row.education ?? "";
   const filtered = useMemo(() => rows.filter(row =>
     row.status === "published" &&
-    [row.profession_name, row.profession_slug ?? "", row.city, ...(row.work_shift ?? []), ...(row.employment_type ?? [])].join(" ").toLocaleLowerCase("ar")
-      .includes(query.trim().toLocaleLowerCase("ar"))
-  ), [rows, query]);
+    [row.display_name, row.work_capabilities, row.profession, row.city, row.education, row.previous_work].join(" ").toLocaleLowerCase("ar")
+      .includes(query.trim().toLocaleLowerCase("ar")) &&
+    (!cityFilter || row.city === cityFilter) &&
+    (!experienceFilter || (experienceFilter === "0" ? Number(row.experience_years ?? 0) === 0 : Number(row.experience_years ?? 0) >= Number(experienceFilter))) &&
+    (!qualificationFilter || qualificationOf(row) === qualificationFilter)
+  ), [rows, query, cityFilter, experienceFilter, qualificationFilter]);
+  const cities = useMemo(() => Array.from(new Set(rows.map(row => row.city).filter(Boolean))).sort((a,b)=>a.localeCompare(b,"ar")), [rows]);
+  const qualifications = useMemo(() => Array.from(new Set(rows.map(qualificationOf).filter(Boolean))).sort((a,b)=>a.localeCompare(b,"ar")), [rows]);
 
   const toggle = (value: string, values: string[], setter: (next: string[]) => void) =>
     setter(values.includes(value) ? values.filter(item => item !== value) : [...values, value]);
@@ -440,18 +453,57 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       </article>;
       })}
     </div>}
-    <label className="auth-field"><span>ابحث عن مهنة أو مدينة أو مهارة</span><div className="occupation-search-input"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث عن سائقين، أطباء، مهندسين..."/></div></label>
+    <div className="seeker-directory-intro">
+      <div><span className="section-kicker">👥 البحث عن الباحثين عن عمل</span><h3>ابحث عن المرشح المناسب</h3></div>
+      <p>ابحث بالاسم أو العمل أو المهنة أو المنطقة أو المؤهل...</p>
+    </div>
+    <div className="seeker-directory-filters">
+      <label className="auth-field"><span>بحث</span><div className="occupation-search-input"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث بالاسم أو العمل أو المهنة أو المنطقة أو المؤهل..."/></div></label>
+      <label className="auth-field"><span>المحافظة</span><select value={cityFilter} onChange={event => setCityFilter(event.target.value)}><option value="">كل المحافظات</option>{cities.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
+      <label className="auth-field"><span>الخبرة</span><select value={experienceFilter} onChange={event => setExperienceFilter(event.target.value)}><option value="">الخبرة (الكل)</option><option value="0">بلا خبرة</option><option value="1">سنة فأكثر</option><option value="2">سنتان فأكثر</option><option value="3">3 سنوات فأكثر</option><option value="5">5 سنوات فأكثر</option></select></label>
+      <label className="auth-field"><span>المؤهل</span><select value={qualificationFilter} onChange={event => setQualificationFilter(event.target.value)}><option value="">كل المؤهلات</option>{qualifications.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
+      <button className="text-button" type="button" onClick={() => {setQuery("");setCityFilter("");setExperienceFilter("");setQualificationFilter("");}}>مسح الفلاتر</button>
+    </div>
+    <p className="profile-hint">عدد النتائج: {filtered.length}</p>
+    <p className="seeker-privacy-note">🔒 لا تظهر أرقام الهواتف أو البريد أو وثائق الهوية هنا — إطلاقاً. فتح التواصل يتطلب رسوم 200 ريال لكل طرف بعد موافقتكم.</p>
     {busy && rows.length === 0 ? <div className="empty-state">جارٍ تحميل الطلبات...</div> : filtered.length === 0 ? <div className="empty-state">لا توجد طلبات منشورة مطابقة حالياً.</div> :
-      filtered.map(row => <article className="application-card" key={row.id}>
-        <div><strong>{row.profession_name}</strong><span>{row.city} · {row.experience_years == null ? "الخبرة غير محددة" : row.experience_years + " سنة خبرة"}</span>
-          <small>{[...(row.work_shift ?? []), ...(row.employment_type ?? [])].join(" · ")}</small>
-          <small>البيانات التفصيلية ووسائل التواصل لا تظهر إلا بعد موافقة الطرفين وسداد رسوم فتح البيانات.</small>
+      filtered.map(row => <article className="application-card seeker-directory-card" key={row.id}>
+        <div className="seeker-avatar">{(row.display_name === "مخفي" ? "ب" : row.display_name).trim().slice(0,1) || "ب"}</div>
+        <div className="seeker-summary">
+          <strong>{row.display_name || "مخفي"}</strong>
+          <dl className="seeker-public-fields">
+            <div><dt>العمر</dt><dd>{row.age == null ? "غير محدد" : row.age + " سنة"}</dd></div>
+            <div><dt>العمل الذي يستطيع أداءه</dt><dd>{row.work_capabilities || "غير محدد"}</dd></div>
+            <div><dt>المهنة</dt><dd>{row.profession || "غير محددة"}</dd></div>
+            <div><dt>المنطقة</dt><dd>{row.city || "غير محددة"}</dd></div>
+            <div><dt>المؤهل الدراسي</dt><dd>{row.education || "غير محدد"}</dd></div>
+            <div><dt>الخبرة</dt><dd>{row.experience_summary || "غير محددة"}</dd></div>
+            <div><dt>العمل السابق</dt><dd>{row.previous_work || "غير محدد"}</dd></div>
+            <div><dt>سنوات الخبرة</dt><dd>{row.experience_years == null ? "غير محددة" : row.experience_years + " سنة"}</dd></div>
+            <div><dt>رقم الهاتف</dt><dd className="private-value">مخفي حتى يرسله صاحبه داخل المحادثة</dd></div>
+          </dl>
+          <button className="text-button seeker-details-button" onClick={() => setSelectedRequest(row)}>طلب فتح التواصل</button>
         </div>
-        <span className="application-status status-accepted">طلب عمل منشور</span>
-        {session && role === "employer" && <div className="application-actions">
-          <button className="primary-button" disabled={busy} onClick={() => void requestInterview(row, false)}><BriefcaseBusiness size={15}/> طلب مقابلة ودفع 200 ريال</button>
-          <button className="secondary-button" disabled={busy} onClick={() => void requestInterview(row, true)}>دفع 400 ريال عن الطرفين</button>
-        </div>}
       </article>)}
+    {selectedRequest && <div className="job-detail-overlay"><section className="job-detail-panel seeker-detail-panel">
+      <div className="job-form-heading"><h3>بيانات الباحث الظاهرة للعامة</h3><button className="icon-button" onClick={() => setSelectedRequest(null)} aria-label="رجوع"><X size={18}/></button></div>
+      <button className="text-button seeker-back-button" onClick={() => setSelectedRequest(null)}>← رجوع</button>
+      <h2>{selectedRequest.display_name || "مخفي"}</h2>
+      <dl className="seeker-public-fields">
+        <div><dt>العمر</dt><dd>{selectedRequest.age == null ? "غير محدد" : selectedRequest.age + " سنة"}</dd></div>
+        <div><dt>العمل الذي يستطيع أداءه</dt><dd>{selectedRequest.work_capabilities || "غير محدد"}</dd></div>
+        <div><dt>المهنة</dt><dd>{selectedRequest.profession || "غير محددة"}</dd></div>
+        <div><dt>المنطقة</dt><dd>{selectedRequest.city || "غير محددة"}</dd></div>
+        <div><dt>المؤهل الدراسي</dt><dd>{selectedRequest.education || "غير محدد"}</dd></div>
+        <div><dt>الخبرة</dt><dd>{selectedRequest.experience_summary || "غير محددة"}</dd></div>
+        <div><dt>العمل السابق</dt><dd>{selectedRequest.previous_work || "غير محدد"}</dd></div>
+        <div><dt>سنوات الخبرة</dt><dd>{selectedRequest.experience_years == null ? "غير محددة" : selectedRequest.experience_years + " سنة"}</dd></div>
+        <div><dt>رقم الهاتف</dt><dd className="private-value">مخفي؛ يرسله الباحث داخل المحادثة إذا أراد</dd></div>
+      </dl>
+      <p className="seeker-privacy-note">🔒 بقية التفاصيل ووسائل الاتصال لا تظهر في الدليل. لا تظهر إلا إذا اختار الباحث مشاركتها داخل محادثة مفتوحة بعد استكمال الموافقات والرسوم.</p>
+      {session && role === "employer" && <button className="primary-button seeker-contact-button" disabled={busy} onClick={() => void requestInterview(selectedRequest, false)}><BriefcaseBusiness size={16}/> اختيار هذا المرشح وطلب فتح التواصل (200 ريال)</button>}
+      {session && role === "employer" && <button className="secondary-button" disabled={busy} onClick={() => void requestInterview(selectedRequest, true)}>دفع 400 ريال عن الطرفين</button>}
+      {!session && <p className="profile-hint">سجّل الدخول بحساب مؤسسة موثقة لطلب التواصل مع هذا الباحث.</p>}
+    </section></div>}
   </section>;
 }

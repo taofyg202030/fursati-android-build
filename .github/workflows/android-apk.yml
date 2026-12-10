@@ -3,12 +3,13 @@ name: Android APK build
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/esaalat-payment-integration, feature/free-browse-paid-publish-contact, build/production-latest-2026-12-09]
+    branches: [main, feature/esaalat-payment-integration, feature/free-browse-paid-publish-contact, build/production-latest-2026-12-09, feature/seeker-directory-public-fields]
   pull_request:
     branches: [main, feature/esaalat-payment-integration, feature/free-browse-paid-publish-contact, fix/esaalat-security-hardening, build/production-latest-2026-12-09]
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build-debug:
@@ -103,30 +104,38 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x android/gradlew
 
-      - name: Generate a new persistent release signing key
+      - name: Restore the existing release signing key
         id: signing
+        uses: actions/download-artifact@v4
+        with:
+          name: fursati-release-signing-backup
+          path: android/app/signing-backup
+          run-id: 48599145919
+          github-token: ${{ github.token }}
+
+      - name: Configure the existing release signing key
+        id: signing_config
         run: |
           set -eu
-          mkdir -p android/app/signing-backup
-          STORE_PASSWORD="$(openssl rand -hex 32)"
-          KEY_PASSWORD="$STORE_PASSWORD"
-          KEY_ALIAS="fursati-release"
-          keytool -genkeypair -v \
-            -keystore android/app/release-key.jks \
-            -storetype JKS \
-            -storepass "$STORE_PASSWORD" \
-            -keypass "$KEY_PASSWORD" \
-            -alias "$KEY_ALIAS" \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Fursati Release, OU=Android, O=Fursati, C=YE"
+          KEYSTORE="android/app/signing-backup/fursati-release.jks"
+          BACKUP_INFO="android/app/signing-backup/KEEP-PRIVATE.txt"
+          test -s "$KEYSTORE"
+          test -s "$BACKUP_INFO"
+          STORE_PASSWORD="$(sed -n 's/^Store password: //p' "$BACKUP_INFO")"
+          KEY_PASSWORD="$(sed -n 's/^Key password: //p' "$BACKUP_INFO")"
+          KEY_ALIAS="$(sed -n 's/^Alias: //p' "$BACKUP_INFO")"
+          test -n "$STORE_PASSWORD"
+          test -n "$KEY_PASSWORD"
+          test -n "$KEY_ALIAS"
           {
             echo "ANDROID_KEYSTORE_PASSWORD=$STORE_PASSWORD"
             echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD"
             echo "ANDROID_KEY_ALIAS=$KEY_ALIAS"
           } >> "$GITHUB_ENV"
+          cp "$KEYSTORE" android/app/release-key.jks
           cat >> android/app/build.gradle <<'GRADLE'
 
-          // CI-generated persistent release signing key.
+          // Reuse the original release key so this APK can update the previous install.
           android {
               signingConfigs {
                   release {
@@ -143,25 +152,16 @@ jobs:
               }
           }
           GRADLE
-          cp android/app/release-key.jks android/app/signing-backup/fursati-release.jks
-          cat > android/app/signing-backup/KEEP-PRIVATE.txt <<EOF
-          Fursati Android release signing backup.
-          Keep this file and fursati-release.jks together in a private, secure location.
-          Alias: $KEY_ALIAS
-          Store password: $STORE_PASSWORD
-          Key password: $KEY_PASSWORD
-          This key is required to sign future updates with the same app identity.
-          EOF
           echo "ready=true" >> "$GITHUB_OUTPUT"
-          echo "New release keystore generated and signing configured."
+          echo "Existing release signing key restored and configured."
       - name: Build signed release APK
-        if: steps.signing.outputs.ready == 'true'
+        if: steps.signing_config.outputs.ready == 'true'
         run: |
           cd android
           ./gradlew assembleRelease
 
       - name: Upload signed release APK
-        if: steps.signing.outputs.ready == 'true'
+        if: steps.signing_config.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: fursati-release-apk

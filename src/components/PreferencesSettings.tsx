@@ -53,8 +53,7 @@ const privacyItems: { key: keyof Preferences["privacy"]; title: string; detail: 
   { key: "show_online_status", title: "إظهار حالة النشاط", detail: "السماح بإظهار أنك نشط داخل التطبيق." },
   { key: "read_receipts", title: "إظهار تأكيد قراءة الرسائل", detail: "السماح للطرف الآخر بمعرفة أن رسالته قُرئت." },
   { key: "allow_contact_requests", title: "استقبال طلبات التواصل", detail: "السماح باستقبال طلبات التواصل المتعلقة بالوظائف." },
-  { key: "share_name", title: "السماح بمشاركة اسمي", detail: "لا يظهر اسمك للطرف الآخر إلا بعد الدفع والموافقة المتبادلة وتفعيل هذا الخيار." },
-  { key: "share_phone", title: "السماح بمشاركة رقم هاتفي", detail: "يبقى رقم هاتفك مخفياً حتى تفعّل هذا الخيار صراحةً، وحتى بعد اكتمال رسوم التواصل." },
+  { key: "share_name", title: "السماح بمشاركة اسمي", detail: "لا يظهر اسمك للطرف الآخر داخل المحادثة إلا بعد الدفع والموافقة المتبادلة وتفعيل هذا الخيار." },
   { key: "share_email", title: "السماح بمشاركة بريدي الإلكتروني", detail: "يبقى بريدك الإلكتروني مخفياً حتى تفعّل هذا الخيار صراحةً، وحتى بعد اكتمال رسوم التواصل." }
 ];
 
@@ -128,7 +127,7 @@ export default function PreferencesSettings({ session }: { session: Session }) {
   return <section className="preferences-settings">
     <div className="profile-form-section">
       <h4><ShieldCheck size={18}/> إعدادات الخصوصية</h4>
-      <p className="profile-hint">تحكم في ظهور ملفك وطلبات التواصل. لا يكشف الدفع وحده اسمك أو هاتفك أو بريدك؛ يجب أن تسمح صراحةً بمشاركة كل بيان من الخيارات أدناه.</p>
+      <p className="profile-hint">تحكم في ظهور ملفك وطلبات التواصل. لا يكشف الدفع وحده اسمك أو بريدك. رقم الهاتف لا يُرسل تلقائياً مطلقاً؛ يمكنك إرساله بنفسك داخل المحادثة إذا رغبت.</p>
       <div className="preference-list">
         {privacyItems.map(item => <label className="preference-row" key={item.key}>
           <span className="preference-copy"><strong>{item.title}</strong><small>{item.detail}</small></span>
