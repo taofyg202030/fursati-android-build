@@ -187,7 +187,7 @@ begin
   new.reversed_at := now();
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists referral_commissions_immutable on public.referral_commissions;
 create trigger referral_commissions_immutable
