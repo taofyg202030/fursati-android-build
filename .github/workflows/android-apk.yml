@@ -114,6 +114,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Configure the existing release signing key
+        id: signing-config
         run: |
           set -eu
           KEYSTORE="android/app/signing-backup/fursati-release.jks"
@@ -151,15 +152,16 @@ jobs:
               }
           }
           GRADLE
+          echo "ready=true" >> "$GITHUB_OUTPUT"
           echo "Existing release signing key restored and configured."
       - name: Build signed release APK
-        if: steps.signing.outputs.ready == 'true'
+        if: steps.signing-config.outputs.ready == 'true'
         run: |
           cd android
           ./gradlew assembleRelease
 
       - name: Upload signed release APK
-        if: steps.signing.outputs.ready == 'true'
+        if: steps.signing-config.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: fursati-release-apk
