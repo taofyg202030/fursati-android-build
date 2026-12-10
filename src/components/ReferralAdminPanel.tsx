@@ -72,7 +72,7 @@ export default function ReferralAdminPanel() {
 
       setRows((data ?? []) as unknown as Row[]);
     } catch (cause) {
-      setAllowed(false);
+      // Keep an already-authorized admin view visible so query errors can be shown.
       setRows([]);
       setError(toArabicError(cause, "تعذر تحميل سجل عمولات الدعوات."));
     } finally {
