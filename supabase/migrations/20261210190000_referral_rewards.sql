@@ -138,11 +138,11 @@ create or replace function public.prevent_referral_account_rewrite()
 returns trigger
 language plpgsql
 set search_path = public
-as $
+as $$
 begin
   raise exception 'Referral account attribution and invite code are immutable';
 end;
-$;
+$$;
 
 drop trigger if exists referral_accounts_immutable on public.referral_accounts;
 create trigger referral_accounts_immutable
@@ -163,7 +163,7 @@ create or replace function public.protect_referral_commission()
 returns trigger
 language plpgsql
 set search_path = public
-as $
+as $$
 begin
   if new.id is distinct from old.id
      or new.referrer_id is distinct from old.referrer_id
@@ -175,9 +175,16 @@ begin
      or new.created_at is distinct from old.created_at
      or old.status <> 'earned'
      or new.status <> 'reversed'
-     or new.reversed_at is null then
-    raise exception 'Referral commission facts are immutable; only earned commissions may be reversed';
+     or new.reversed_at is null
+     or not exists (
+       select 1
+       from public.payment_transactions pt
+       where pt.id = old.payment_transaction_id
+         and pt.status = 'refunded'
+     ) then
+    raise exception 'Referral commission facts are immutable; only earned commissions for refunded payments may be reversed';
   end if;
+  new.reversed_at := now();
   return new;
 end;
 $;
