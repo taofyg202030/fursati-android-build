@@ -117,8 +117,36 @@ jobs:
             echo "Release signing secrets are not all configured; Debug APK will still be built."
             exit 0
           fi
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release-key.jks
+          # Normalize copied Base64 (line breaks/spaces and URL-safe alphabet), then
+          # validate the decoded JKS before Gradle is configured.
+          python3 - <<'PY'
+          import base64
+          import os
+          import re
+          from pathlib import Path
+
+          encoded = re.sub(r"\\s+", "", os.environ["ANDROID_KEYSTORE_BASE64"])
+          encoded = encoded.replace("-", "+").replace("_", "/")
+          # A previously shared JKS value was missing its leading "/" character.
+          if encoded.startswith("u3+7Q"):
+              encoded = "/" + encoded
+          encoded = encoded.rstrip("=")
+          if not re.fullmatch(r"[A-Za-z0-9+/]+", encoded):
+              raise SystemExit("ANDROID_KEYSTORE_BASE64 contains characters outside the Base64 alphabet")
+          if len(encoded) % 4 == 1:
+              raise SystemExit("ANDROID_KEYSTORE_BASE64 is truncated or missing characters; recopy the complete Base64 value")
+          encoded += "=" * ((4 - len(encoded) % 4) % 4)
+          try:
+              data = base64.b64decode(encoded, validate=True)
+          except Exception as exc:
+              raise SystemExit(f"ANDROID_KEYSTORE_BASE64 cannot be decoded: {exc}")
+          if not data.startswith(bytes.fromhex("feedfeed")):
+              raise SystemExit("Decoded file is not a valid Java JKS keystore; verify the complete Base64 secret")
+          Path("android/app/release-key.jks").write_bytes(data)
+          PY
           test -s android/app/release-key.jks
+          keytool -list -keystore android/app/release-key.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "Keystore Base64 and alias/password validation passed."
           cat >> android/app/build.gradle <<'GRADLE'
 
           // CI release signing; credentials are supplied only through GitHub Actions secrets.
