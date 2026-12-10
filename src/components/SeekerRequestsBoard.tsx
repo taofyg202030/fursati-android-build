@@ -455,10 +455,10 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
     </div>}
     <div className="seeker-directory-intro">
       <div><span className="section-kicker">👥 البحث عن الباحثين عن عمل</span><h3>ابحث عن المرشح المناسب</h3></div>
-      <p>ابحث بالاسم أو المهنة أو المهارة...</p>
+      <p>ابحث بالاسم أو العمل أو المهنة أو المنطقة أو المؤهل...</p>
     </div>
     <div className="seeker-directory-filters">
-      <label className="auth-field"><span>بحث</span><div className="occupation-search-input"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث بالاسم أو المهنة أو المهارة..."/></div></label>
+      <label className="auth-field"><span>بحث</span><div className="occupation-search-input"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث بالاسم أو العمل أو المهنة أو المنطقة أو المؤهل..."/></div></label>
       <label className="auth-field"><span>المحافظة</span><select value={cityFilter} onChange={event => setCityFilter(event.target.value)}><option value="">كل المحافظات</option>{cities.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
       <label className="auth-field"><span>الخبرة</span><select value={experienceFilter} onChange={event => setExperienceFilter(event.target.value)}><option value="">الخبرة (الكل)</option><option value="0">بلا خبرة</option><option value="1">سنة فأكثر</option><option value="2">سنتان فأكثر</option><option value="3">3 سنوات فأكثر</option><option value="5">5 سنوات فأكثر</option></select></label>
       <label className="auth-field"><span>المؤهل</span><select value={qualificationFilter} onChange={event => setQualificationFilter(event.target.value)}><option value="">كل المؤهلات</option>{qualifications.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
