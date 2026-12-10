@@ -394,3 +394,28 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .chat-seeker-details-heading small,.chat-private-phone-note{color:var(--muted,#667085);font-size:12px}
 .chat-seeker-details p{margin:5px 0;font-size:13px;overflow-wrap:anywhere}
 .chat-private-phone-note{padding-top:7px;border-top:1px solid var(--border,#e6e8ec)}
+
+
+/* Compact public directory and home job cards */
+.seeker-directory-card-compact{
+  width:100%;display:flex;align-items:center;gap:11px;margin:7px 0;padding:11px 12px;
+  border:1px solid var(--border,#e6e8ec);border-radius:13px;background:var(--card,#fff);
+  color:inherit;text-align:right;cursor:pointer;box-shadow:0 2px 8px #102d1d08;
+}
+.seeker-directory-card-compact .seeker-avatar{width:40px;height:40px;flex:0 0 40px;font-size:18px}
+.seeker-directory-card-compact .seeker-summary{gap:4px}
+.seeker-directory-card-compact .seeker-summary>strong{font-size:15px;line-height:1.45;color:var(--heading,#244c3b)}
+.seeker-compact-line{font-size:12px;line-height:1.6;color:var(--text,#475569);overflow-wrap:anywhere}
+.seeker-compact-meta{font-size:11px;color:var(--muted,#667085)}
+.seeker-compact-action{font-size:11px;font-weight:800;color:#28765a;margin-top:2px}
+.job-card-compact{display:grid;gap:7px;padding:13px;margin:9px 0;border:1px solid #e5ece6;border-radius:14px;background:#fff;cursor:pointer}
+.job-compact-heading{display:flex;align-items:center;justify-content:space-between;gap:9px}
+.job-compact-heading h3{margin:0;font-size:16px;line-height:1.5;color:#244c3b}
+.job-card-compact .job-status-label{flex:0 0 auto}
+.job-compact-company,.job-compact-category{margin:0;font-size:11px;line-height:1.6;color:#718077}
+.job-compact-category{color:#315b49;font-weight:700}
+.job-compact-main{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#52675c}
+.job-compact-main .salary{font-size:14px;white-space:nowrap}
+.job-compact-meta,.job-compact-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:10px;color:#87938b}
+.job-compact-footer{padding-top:6px;border-top:1px solid #edf1ed}
+.job-card-compact .text-button{font-size:11px;padding:3px 0}
