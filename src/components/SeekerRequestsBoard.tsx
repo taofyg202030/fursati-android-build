@@ -274,6 +274,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         if (paymentError) throw paymentError;
         if (!data?.payment) throw new Error(data?.error || "تعذر إنشاء طلب دفع رسوم التواصل.");
         setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
+        setSelectedRequest(null);
         setReference("");
         setNotice(payForBoth && !unlock.target_paid
           ? "تم تجهيز دفع 400 ريال عن الطرفين. تظل المحادثة وبيانات الاتصال مقفلة حتى موافقة الباحث وتأكيد الدفع."
@@ -302,7 +303,14 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         });
         if (paymentError) throw paymentError;
         if (!data?.payment) throw new Error(data?.error || "تعذر إنشاء طلب دفع رسوم التواصل.");
+        // Match the job-publication flow: open the hosted Esaalat checkout immediately.
+        if (data.payment.pay_url) {
+          window.location.assign(data.payment.pay_url);
+          return;
+        }
+        // Keep the in-app payment page as a fallback when Esaalat returns wallet details only.
         setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
+        setSelectedRequest(null);
         setReference("");
         setNotice(payForBoth
           ? "تم تجهيز دفع 400 ريال عن الطرفين. ستُفتح المحادثة بعد تأكيد الدفع."
@@ -467,24 +475,15 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
     <p className="profile-hint">عدد النتائج: {filtered.length}</p>
     <p className="seeker-privacy-note">🔒 لا تظهر أرقام الهواتف أو البريد أو وثائق الهوية هنا — إطلاقاً. فتح التواصل يتطلب رسوم 200 ريال لكل طرف بعد موافقتكم.</p>
     {busy && rows.length === 0 ? <div className="empty-state">جارٍ تحميل الطلبات...</div> : filtered.length === 0 ? <div className="empty-state">لا توجد طلبات منشورة مطابقة حالياً.</div> :
-      filtered.map(row => <article className="application-card seeker-directory-card" key={row.id}>
-        <div className="seeker-avatar">{(row.display_name === "مخفي" ? "ب" : row.display_name).trim().slice(0,1) || "ب"}</div>
-        <div className="seeker-summary">
+      filtered.map(row => <button type="button" className="seeker-directory-card seeker-directory-card-compact" key={row.id} onClick={() => setSelectedRequest(row)} aria-label={`عرض الملف المهني لـ ${row.display_name || "باحث مخفي"}`}>
+        <span className="seeker-avatar">{(row.display_name === "مخفي" ? "ب" : row.display_name).trim().slice(0,1) || "ب"}</span>
+        <span className="seeker-summary">
           <strong>{row.display_name || "مخفي"}</strong>
-          <dl className="seeker-public-fields">
-            <div><dt>العمر</dt><dd>{row.age == null ? "غير محدد" : row.age + " سنة"}</dd></div>
-            <div><dt>العمل الذي يستطيع أداءه</dt><dd>{row.work_capabilities || "غير محدد"}</dd></div>
-            <div><dt>المهنة</dt><dd>{row.profession || "غير محددة"}</dd></div>
-            <div><dt>المنطقة</dt><dd>{row.city || "غير محددة"}</dd></div>
-            <div><dt>المؤهل الدراسي</dt><dd>{row.education || "غير محدد"}</dd></div>
-            <div><dt>الخبرة</dt><dd>{row.experience_summary || "غير محددة"}</dd></div>
-            <div><dt>العمل السابق</dt><dd>{row.previous_work || "غير محدد"}</dd></div>
-            <div><dt>سنوات الخبرة</dt><dd>{row.experience_years == null ? "غير محددة" : row.experience_years + " سنة"}</dd></div>
-            <div><dt>رقم الهاتف</dt><dd className="private-value">مخفي حتى يرسله صاحبه داخل المحادثة</dd></div>
-          </dl>
-          <button className="text-button seeker-details-button" onClick={() => setSelectedRequest(row)}>طلب فتح التواصل</button>
-        </div>
-      </article>)}
+          <span className="seeker-compact-line">{[row.work_capabilities, row.profession !== "غير محددة" ? row.profession : "", row.city].filter(Boolean).join(" · ") || "بيانات مهنية متاحة"}</span>
+          <span className="seeker-compact-meta">{row.age == null ? "العمر غير محدد" : row.age + " سنة"} · {row.experience_years == null ? "الخبرة غير محددة" : row.experience_years + " سنة خبرة"}</span>
+          <span className="seeker-compact-action">عرض الملف المهني وطلب التواصل ←</span>
+        </span>
+      </button>)}
     {selectedRequest && <div className="job-detail-overlay"><section className="job-detail-panel seeker-detail-panel">
       <div className="job-form-heading"><h3>بيانات الباحث الظاهرة للعامة</h3><button className="icon-button" onClick={() => setSelectedRequest(null)} aria-label="رجوع"><X size={18}/></button></div>
       <button className="text-button seeker-back-button" onClick={() => setSelectedRequest(null)}>← رجوع</button>
@@ -501,8 +500,10 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         <div><dt>رقم الهاتف</dt><dd className="private-value">مخفي؛ يرسله الباحث داخل المحادثة إذا أراد</dd></div>
       </dl>
       <p className="seeker-privacy-note">🔒 بقية التفاصيل ووسائل الاتصال لا تظهر في الدليل. لا تظهر إلا إذا اختار الباحث مشاركتها داخل محادثة مفتوحة بعد استكمال الموافقات والرسوم.</p>
-      {session && role === "employer" && <button className="primary-button seeker-contact-button" disabled={busy} onClick={() => void requestInterview(selectedRequest, false)}><BriefcaseBusiness size={16}/> اختيار هذا المرشح وطلب فتح التواصل (200 ريال)</button>}
-      {session && role === "employer" && <button className="secondary-button" disabled={busy} onClick={() => void requestInterview(selectedRequest, true)}>دفع 400 ريال عن الطرفين</button>}
+      {error && <p className="auth-error" role="alert">{error}</p>}
+      {notice && <p className="auth-success" role="status">{notice}</p>}
+      {session && role === "employer" && <button className="primary-button seeker-contact-button" disabled={busy} onClick={() => void requestInterview(selectedRequest, false)}><BriefcaseBusiness size={16}/> {busy ? "جارٍ إرسال طلب التواصل..." : "اختيار هذا المرشح وطلب فتح التواصل (200 ريال)"}</button>}
+      {session && role === "employer" && <button className="secondary-button" disabled={busy} onClick={() => void requestInterview(selectedRequest, true)}>{busy ? "جارٍ تجهيز الطلب..." : "دفع 400 ريال عن الطرفين"}</button>}
       {!session && <p className="profile-hint">سجّل الدخول بحساب مؤسسة موثقة لطلب التواصل مع هذا الباحث.</p>}
     </section></div>}
   </section>;

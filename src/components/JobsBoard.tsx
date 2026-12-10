@@ -541,16 +541,16 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
     {error && <p className="auth-error" role="alert">{error}</p>}
     {notice && <p className="auth-success" role="status">{notice}</p>}
     {busy && jobs.length === 0 ? <div className="empty-state">جارٍ تحميل الوظائف...</div> :
-      filtered.slice(0, view === "home" ? 4 : 100).map(job => <article className="job-card" key={job.id}>
-        <div className="job-top"><div className="company-mark">{(job.organization_name || "م").slice(0,1)}</div><span className="job-status-label">مؤسسة موثقة</span></div>
-        <h3>{job.title}</h3><p className="company">{job.organization_name}</p>
-        {job.profession_fields && Object.entries(job.profession_fields).filter(([key, value]) => Boolean(value) && !["tasks","application_deadline"].includes(key)).slice(0,4).map(([key, value]) => <p className="company" key={key}>{({education_required:"المؤهل المطلوب",experience_years_required:"الخبرة المطلوبة",employees_count:"عدد الموظفين"} as Record<string,string>)[key] ?? professionFieldLabel(job.category_name, key, job.profession_field_definitions?.find(field => field[0] === key)?.[1])}: {value === "0" && key === "experience_years_required" ? "بلا خبرة" : value}</p>)}
-        {job.requirements?.length ? <p className="company">المتطلبات: {job.requirements.slice(0,2).join("، ")}</p> : null}
-        {job.is_promoted && <span className="featured">وظيفة مروّجة</span>}
-        {job.category_name && <div className="job-meta"><span>{job.category_group ? job.category_group + " · " : ""}{job.category_name}</span></div>}
-        <div className="job-meta"><span><MapPin size={14}/>{job.city}{job.district ? "، " + job.district : ""}</span><span><BriefcaseBusiness size={14}/>{job.employment_type}</span></div>
-        <div className="job-meta"><span><Clock3 size={14}/>{job.work_shift || "الفترة غير محددة"}</span></div>
-        <div className="job-bottom"><span className="salary">{salaryText(job)}</span><button className="text-button" onClick={() => setSelected(job)}>التفاصيل</button></div>
+      filtered.slice(0, view === "home" ? 4 : 100).map(job => <article className="job-card job-card-compact" key={job.id} onClick={() => setSelected(job)}>
+        <div className="job-compact-heading"><h3>{job.title}</h3><span className="job-status-label">مفتوحة</span></div>
+        <p className="company job-compact-company">{job.organization_name || "مؤسسة موثقة"} · {job.city}{job.district ? " - " + job.district : ""}</p>
+        {job.category_name && <p className="job-compact-category">{job.category_group ? job.category_group + " · " : ""}{job.category_name}</p>}
+        <div className="job-compact-main"><span>{job.employment_type}</span><strong className="salary">{salaryText(job)}</strong></div>
+        <div className="job-compact-meta">
+          <span>خبرة {job.profession_fields?.experience_years_required ?? "غير محددة"} سنة</span>
+          {job.profession_fields?.employees_count && <span>{job.profession_fields.employees_count} مطلوب</span>}
+        </div>
+        <div className="job-compact-footer"><span>{job.published_at ? new Date(job.published_at).toLocaleDateString("ar-YE") : "تاريخ النشر غير محدد"}</span><button type="button" className="text-button" onClick={event => { event.stopPropagation(); setSelected(job); }}>عرض التفاصيل ←</button></div>
       </article>)}
     {!busy && filtered.length === 0 && <div className="empty-state">{jobs.length === 0 ? "لا توجد منشورات للشركات حالياً. ستظهر طلبات الموظفين هنا بعد نشرها من المؤسسات الموثقة." : "لا توجد نتائج مطابقة للبحث."}</div>}
 
