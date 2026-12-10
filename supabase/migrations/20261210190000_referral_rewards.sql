@@ -100,6 +100,8 @@ begin
 end;
 $$;
 
+-- The existing on_auth_user_created_fursati trigger creates public.profiles first.
+-- PostgreSQL orders same-event triggers by name; keep this name after that profile trigger.
 drop trigger if exists on_auth_user_referral_created on auth.users;
 create trigger on_auth_user_referral_created
   after insert on auth.users
