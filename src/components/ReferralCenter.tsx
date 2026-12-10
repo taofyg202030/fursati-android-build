@@ -18,7 +18,6 @@ type Commission = {
   commission_amount_yer: number;
   status: "earned" | "reversed";
   created_at: string;
-  referred_profile: { display_name: string } | null;
 };
 
 export default function ReferralCenter({ session }: { session: Session }) {
@@ -56,7 +55,7 @@ export default function ReferralCenter({ session }: { session: Session }) {
           .maybeSingle(),
         supabase
           .from("referral_commissions")
-          .select("id,referred_user_id,payment_transaction_id,payment_purpose,payment_amount_yer,commission_amount_yer,status,created_at,referred_profile:profiles!referral_commissions_referred_user_id_fkey(display_name)")
+          .select("id,referred_user_id,payment_transaction_id,payment_purpose,payment_amount_yer,commission_amount_yer,status,created_at")
           .eq("referrer_id", session.user.id)
           .order("created_at", { ascending: false })
           .limit(100),
@@ -232,13 +231,13 @@ export default function ReferralCenter({ session }: { session: Session }) {
 
       {commissions.length === 0 ? (
         <div className="empty-state">
-          لم تسجل عمولات بعد. ستظهر هنا أسماء المدعوين وعمولات النشر بعد تأكيد الدفع.
+          لم تسجل عمولات بعد. ستظهر هنا تفاصيل عمليات النشر والعمولات دون كشف هوية الأشخاص المدعوين.
         </div>
       ) : (
         commissions.map((row) => (
           <article className="referral-row" key={row.id}>
             <div>
-              <strong>{row.referred_profile?.display_name || "مستخدم مدعو"}</strong>
+              <strong>{"مستخدم مدعو"}</strong>
               <span>
                 {row.payment_purpose === "job_publish"
                   ? "نشر وظيفة"
