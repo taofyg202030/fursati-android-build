@@ -46,6 +46,25 @@ create policy "referrers view own commissions"
 grant select on public.referral_accounts to authenticated;
 grant select on public.referral_commissions to authenticated;
 
+
+-- Return only the authenticated user's invite count; never expose invited user IDs.
+create or replace function public.get_my_referral_invite_count()
+returns bigint
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select count(*)::bigint
+  from public.referral_accounts ra
+  where auth.uid() is not null
+    and ra.referred_by = auth.uid();
+$;
+
+revoke all on function public.get_my_referral_invite_count() from public, anon;
+grant execute on function public.get_my_referral_invite_count() to authenticated;
+
+
 -- Provision stable invite codes for all existing accounts without changing profile data.
 insert into public.referral_accounts(user_id, referral_code)
 select p.id, upper(replace(gen_random_uuid()::text, '-', ''))
@@ -201,6 +220,6 @@ revoke all on function public.prevent_referral_account_rewrite() from public, an
 revoke all on function public.protect_referral_commission() from public, anon, authenticated;
 
 comment on table public.referral_accounts is
-  'One immutable first-touch referral attribution and unique invitation code per account. Attribution is retained if the inviter account is deleted.';
+  'One immutable first-touch referral attribution and unique invitation code per account. Profile deletion is restricted while referral attribution or commission records reference that profile; deactivate the profile instead of deleting referral history.';
 comment on table public.referral_commissions is
   'One 10 YER commission per trusted verified 200 YER job/work-request publication payment; refunded payments reverse the commission.';
