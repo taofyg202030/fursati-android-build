@@ -16,15 +16,14 @@ function isMeaningfulValue(value: string, minimum = 3) {
 
 type WorkRequest = {
   id: string;
-  profession_name: string;
-  profession_slug: string | null;
+  display_name: string;
+  age: number | null;
+  work_capabilities: string;
+  profession: string;
   city: string;
+  education: string;
   experience_years: number | null;
-  skills: string[];
-  bio: string | null;
-  profession_fields: Record<string, unknown>;
-  work_shift: string[];
-  employment_type: string[];
+  previous_work: string;
   status: "draft" | "published" | "closed";
   published_at: string | null;
 };
@@ -176,10 +175,10 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
   }, [checkout, session, load]);
 
 
-  const qualificationOf = (row: WorkRequest) => String(row.profession_fields?.education_required ?? row.profession_fields?.qualification ?? row.profession_fields?.education ?? "");
+  const qualificationOf = (row: WorkRequest) => row.education ?? "";
   const filtered = useMemo(() => rows.filter(row =>
     row.status === "published" &&
-    [row.profession_name, row.profession_slug ?? "", row.city, ...(row.skills ?? []), row.bio ?? "", ...(row.work_shift ?? []), ...(row.employment_type ?? [])].join(" ").toLocaleLowerCase("ar")
+    [row.display_name, row.work_capabilities, row.profession, row.city, row.education, row.previous_work].join(" ").toLocaleLowerCase("ar")
       .includes(query.trim().toLocaleLowerCase("ar")) &&
     (!cityFilter || row.city === cityFilter) &&
     (!experienceFilter || (experienceFilter === "0" ? Number(row.experience_years ?? 0) === 0 : Number(row.experience_years ?? 0) >= Number(experienceFilter))) &&
@@ -468,24 +467,39 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
     <p className="seeker-privacy-note">🔒 لا تظهر أرقام الهواتف أو البريد أو وثائق الهوية هنا — إطلاقاً. فتح التواصل يتطلب رسوم 200 ريال لكل طرف بعد موافقتكم.</p>
     {busy && rows.length === 0 ? <div className="empty-state">جارٍ تحميل الطلبات...</div> : filtered.length === 0 ? <div className="empty-state">لا توجد طلبات منشورة مطابقة حالياً.</div> :
       filtered.map(row => <article className="application-card seeker-directory-card" key={row.id}>
-        <div className="seeker-avatar">{row.profession_name.trim().slice(0,1) || "ب"}</div>
+        <div className="seeker-avatar">{(row.display_name === "مخفي" ? "ب" : row.display_name).trim().slice(0,1) || "ب"}</div>
         <div className="seeker-summary">
-          <strong>باحث عن عمل (اسم مخفي)</strong>
-          <span>{row.profession_name} • {row.city} • {row.experience_years == null ? "الخبرة غير محددة" : "خبرة " + row.experience_years + " سنوات"} • {(row.employment_type ?? []).join(" / ") || "نوع الدوام غير محدد"}</span>
-          <div className="seeker-skill-chips">{(row.skills ?? []).slice(0,4).map(skill=><span key={skill}>{skill}</span>)}</div>
-          <button className="text-button seeker-details-button" onClick={() => setSelectedRequest(row)}>عرض التفاصيل</button>
+          <strong>{row.display_name || "مخفي"}</strong>
+          <dl className="seeker-public-fields">
+            <div><dt>العمر</dt><dd>{row.age == null ? "غير محدد" : row.age + " سنة"}</dd></div>
+            <div><dt>العمل الذي يستطيع أداءه</dt><dd>{row.work_capabilities || "غير محدد"}</dd></div>
+            <div><dt>المهنة</dt><dd>{row.profession || "غير محددة"}</dd></div>
+            <div><dt>المنطقة</dt><dd>{row.city || "غير محددة"}</dd></div>
+            <div><dt>المؤهل الدراسي</dt><dd>{row.education || "غير محدد"}</dd></div>
+            <div><dt>الخبرة</dt><dd>{row.experience_years == null ? "غير محددة" : row.experience_years + " سنة"}</dd></div>
+            <div><dt>العمل السابق</dt><dd>{row.previous_work || "غير محدد"}</dd></div>
+            <div><dt>سنوات الخبرة</dt><dd>{row.experience_years == null ? "غير محددة" : row.experience_years + " سنة"}</dd></div>
+            <div><dt>رقم الهاتف</dt><dd className="private-value">مخفي حتى يرسله صاحبه داخل المحادثة</dd></div>
+          </dl>
+          <button className="text-button seeker-details-button" onClick={() => setSelectedRequest(row)}>طلب فتح التواصل</button>
         </div>
       </article>)}
     {selectedRequest && <div className="job-detail-overlay"><section className="job-detail-panel seeker-detail-panel">
-      <div className="job-form-heading"><h3>تفاصيل الباحث عن عمل</h3><button className="icon-button" onClick={() => setSelectedRequest(null)} aria-label="رجوع"><X size={18}/></button></div>
+      <div className="job-form-heading"><h3>بيانات الباحث الظاهرة للعامة</h3><button className="icon-button" onClick={() => setSelectedRequest(null)} aria-label="رجوع"><X size={18}/></button></div>
       <button className="text-button seeker-back-button" onClick={() => setSelectedRequest(null)}>← رجوع</button>
-      <div className="seeker-detail-heading"><div className="seeker-avatar large">{selectedRequest.profession_name.trim().slice(0,1) || "ب"}</div><div><h2>باحث عن عمل (اسم مخفي)</h2><span>{selectedRequest.profession_name}</span></div></div>
-      <p className="company">{selectedRequest.city} • {selectedRequest.experience_years == null ? "الخبرة غير محددة" : "خبرة " + selectedRequest.experience_years + " سنوات"} • {(selectedRequest.employment_type ?? []).join(" / ") || "نوع الدوام غير محدد"}</p>
-      {selectedRequest.bio && <><h4>نبذة</h4><p className="job-description">{selectedRequest.bio}</p></>}
-      {selectedRequest.profession_fields && Object.entries(selectedRequest.profession_fields).filter(([key,value])=>Boolean(value) && !["tasks","application_deadline"].includes(key)).length>0 && <><h4>المؤهلات والتخصص</h4><ul>{Object.entries(selectedRequest.profession_fields).filter(([key,value])=>Boolean(value) && !["tasks","application_deadline"].includes(key)).map(([key,value])=><li key={key}><strong>{key.replace(/_/g," ")}:</strong> {String(value)}</li>)}</ul></>}
-      {(selectedRequest.skills ?? []).length>0 && <><h4>المهارات</h4><div className="seeker-skill-chips">{selectedRequest.skills.map(skill=><span key={skill}>{skill}</span>)}</div></>}
-      <p><strong>فترة العمل:</strong> {(selectedRequest.work_shift ?? []).join(" • ") || "غير محددة"}</p>
-      <p className="seeker-privacy-note">🔒 لا تظهر بيانات الاتصال أو وثائق الهوية. اختيار المرشح لا يعني التوظيف — القرار النهائي بعد المقابلة.</p>
+      <h2>{selectedRequest.display_name || "مخفي"}</h2>
+      <dl className="seeker-public-fields">
+        <div><dt>العمر</dt><dd>{selectedRequest.age == null ? "غير محدد" : selectedRequest.age + " سنة"}</dd></div>
+        <div><dt>العمل الذي يستطيع أداءه</dt><dd>{selectedRequest.work_capabilities || "غير محدد"}</dd></div>
+        <div><dt>المهنة</dt><dd>{selectedRequest.profession || "غير محددة"}</dd></div>
+        <div><dt>المنطقة</dt><dd>{selectedRequest.city || "غير محددة"}</dd></div>
+        <div><dt>المؤهل الدراسي</dt><dd>{selectedRequest.education || "غير محدد"}</dd></div>
+        <div><dt>الخبرة</dt><dd>{selectedRequest.experience_years == null ? "غير محددة" : selectedRequest.experience_years + " سنة"}</dd></div>
+        <div><dt>العمل السابق</dt><dd>{selectedRequest.previous_work || "غير محدد"}</dd></div>
+        <div><dt>سنوات الخبرة</dt><dd>{selectedRequest.experience_years == null ? "غير محددة" : selectedRequest.experience_years + " سنة"}</dd></div>
+        <div><dt>رقم الهاتف</dt><dd className="private-value">مخفي؛ يرسله الباحث داخل المحادثة إذا أراد</dd></div>
+      </dl>
+      <p className="seeker-privacy-note">🔒 بقية التفاصيل ووسائل الاتصال لا تظهر في الدليل. لا تظهر إلا إذا اختار الباحث مشاركتها داخل محادثة مفتوحة بعد استكمال الموافقات والرسوم.</p>
       {session && role === "employer" && <button className="primary-button seeker-contact-button" disabled={busy} onClick={() => void requestInterview(selectedRequest, false)}><BriefcaseBusiness size={16}/> اختيار هذا المرشح وطلب فتح التواصل (200 ريال)</button>}
       {session && role === "employer" && <button className="secondary-button" disabled={busy} onClick={() => void requestInterview(selectedRequest, true)}>دفع 400 ريال عن الطرفين</button>}
       {!session && <p className="profile-hint">سجّل الدخول بحساب مؤسسة موثقة لطلب التواصل مع هذا الباحث.</p>}
