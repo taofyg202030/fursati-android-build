@@ -386,3 +386,11 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .seeker-public-fields dd{margin:0;font-size:14px;font-weight:700;overflow-wrap:anywhere;line-height:1.6}
 .seeker-public-fields .private-value{color:#667085;font-weight:600;font-size:12px}
 @media(max-width:480px){.seeker-public-fields{grid-template-columns:1fr}}
+
+
+/* Private seeker CV details are visible only inside an unlocked conversation. */
+.chat-seeker-details{margin:12px 0;padding:13px;border:1px solid var(--border,#d9e4e7);border-radius:13px;background:var(--surface,#f7fafb);line-height:1.75}
+.chat-seeker-details-heading{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}
+.chat-seeker-details-heading small,.chat-private-phone-note{color:var(--muted,#667085);font-size:12px}
+.chat-seeker-details p{margin:5px 0;font-size:13px;overflow-wrap:anywhere}
+.chat-private-phone-note{padding-top:7px;border-top:1px solid var(--border,#e6e8ec)}
