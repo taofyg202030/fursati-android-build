@@ -11,7 +11,6 @@ type ReferralAccount = {
 
 type Commission = {
   id: string;
-  referred_user_id: string;
   payment_transaction_id: string | null;
   payment_purpose: string;
   payment_amount_yer: number;
@@ -55,7 +54,7 @@ export default function ReferralCenter({ session }: { session: Session }) {
           .maybeSingle(),
         supabase
           .from("referral_commissions")
-          .select("id,referred_user_id,payment_transaction_id,payment_purpose,payment_amount_yer,commission_amount_yer,status,created_at")
+          .select("id,payment_transaction_id,payment_purpose,payment_amount_yer,commission_amount_yer,status,created_at")
           .eq("referrer_id", session.user.id)
           .order("created_at", { ascending: false })
           .limit(100),
