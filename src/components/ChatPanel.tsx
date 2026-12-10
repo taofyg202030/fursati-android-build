@@ -49,6 +49,19 @@ type ConversationParticipantProfile = {
   display_name: string | null;
   avatar_url: string | null;
 };
+type UnlockedSeekerDetails = {
+  available?: boolean;
+  display_name?: string | null;
+  age?: number | null;
+  profession?: string | null;
+  previous_work?: string | null;
+  experience_years?: number | null;
+  bio?: string | null;
+  skills?: string[];
+  work_shift?: string[];
+  employment_type?: string[];
+  profession_fields?: Record<string, unknown>;
+};
 
 export default function ChatPanel({ session }: { session: Session | null }) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -60,6 +73,8 @@ export default function ChatPanel({ session }: { session: Session | null }) {
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
   const [paymentNotice, setPaymentNotice] = useState("");
+  const [seekerDetails, setSeekerDetails] = useState<UnlockedSeekerDetails | null>(null);
+  const [seekerDetailsBusy, setSeekerDetailsBusy] = useState(false);
   const [renewalCheckout, setRenewalCheckout] = useState<RenewalCheckout | null>(null);
   const [renewalReference, setRenewalReference] = useState("");
   const imageInput = useRef<HTMLInputElement>(null);
@@ -298,6 +313,30 @@ export default function ChatPanel({ session }: { session: Session | null }) {
     !!active.contact_unlock?.target_paid && !!active.contact_unlock?.requester_approved &&
     !!active.contact_unlock?.target_approved;
 
+  useEffect(() => {
+    let cancelled = false;
+    setSeekerDetails(null);
+    if (!supabase || !session || !active || !canSend) {
+      setSeekerDetailsBusy(false);
+      return () => { cancelled = true; };
+    }
+    setSeekerDetailsBusy(true);
+    void supabase.rpc("get_unlocked_seeker_profile_details", {
+      p_unlock_id: active.contact_unlock_id
+    }).then(({ data, error: detailsError }) => {
+      if (cancelled) return;
+      if (detailsError) {
+        setError(toArabicError(detailsError, "تعذر تحميل التفاصيل الإضافية للباحث."));
+        setSeekerDetails(null);
+      } else {
+        setSeekerDetails((data ?? null) as UnlockedSeekerDetails | null);
+      }
+    }).finally(() => {
+      if (!cancelled) setSeekerDetailsBusy(false);
+    });
+    return () => { cancelled = true; };
+  }, [active?.contact_unlock_id, canSend, session]);
+
   return <section className="chat-panel">
     <div className="jobs-board-heading"><div><span className="section-kicker">التواصل الآمن</span><h2>محادثاتي</h2></div>
       <button className="text-button" onClick={() => { void loadConversations(); void loadMessages(); }} disabled={busy}><RefreshCw size={15}/> تحديث</button></div>
@@ -350,6 +389,32 @@ export default function ChatPanel({ session }: { session: Session | null }) {
               </div>}
             </div>
           </div> : <div className="chat-locked"><LockKeyhole size={18}/> المحادثة مقفلة حتى تأكيد دفع الطرفين وموافقتهما.</div>)}
+          {canSend && <section className="chat-seeker-details">
+            <div className="chat-seeker-details-heading"><strong>التفاصيل الإضافية للباحث</strong><small>تظهر داخل المحادثة بعد اكتمال الدفع وموافقة الطرفين فقط</small></div>
+            {seekerDetailsBusy ? <p className="profile-hint">جارٍ تحميل التفاصيل...</p> :
+              seekerDetails?.available ? <>
+                {seekerDetails.display_name && <p><b>الاسم:</b> {seekerDetails.display_name}</p>}
+                {seekerDetails.age != null && <p><b>العمر:</b> {seekerDetails.age} سنة</p>}
+                {seekerDetails.profession && <p><b>المهنة:</b> {seekerDetails.profession}</p>}
+                {seekerDetails.experience_years != null && <p><b>سنوات الخبرة:</b> {seekerDetails.experience_years} سنة</p>}
+                {seekerDetails.previous_work && <p><b>العمل السابق:</b> {seekerDetails.previous_work}</p>}
+                {seekerDetails.bio && <p><b>نبذة:</b> {seekerDetails.bio}</p>}
+                {!!seekerDetails.skills?.length && <p><b>المهارات:</b> {seekerDetails.skills.join("، ")}</p>}
+                {!!seekerDetails.work_shift?.length && <p><b>فترة العمل:</b> {seekerDetails.work_shift.join("، ")}</p>}
+                {!!seekerDetails.employment_type?.length && <p><b>نوع الدوام:</b> {seekerDetails.employment_type.join("، ")}</p>}
+                {seekerDetails.profession_fields && Object.entries(seekerDetails.profession_fields)
+                  .filter(([key, value]) => !/(phone|mobile|email|address|identity|document|password|secret)/i.test(key) &&
+                    (typeof value === "string" || typeof value === "number" || typeof value === "boolean") && String(value).trim())
+                  .map(([key, value]) => <p key={key}><b>{({
+                    work_capabilities: "الأعمال التي يستطيع أداءها",
+                    education: "المؤهل الدراسي",
+                    qualification: "المؤهل الدراسي",
+                    experience_summary: "الخبرة",
+                    experience: "الخبرة"
+                  } as Record<string,string>)[key] || key.replace(/_/g," ")}:</b> {String(value)}</p>)}
+                <p className="chat-private-phone-note">رقم الهاتف لا يُعرض تلقائياً؛ يرسله صاحبه داخل المحادثة إذا أراد.</p>
+              </> : <p className="profile-hint">لا توجد تفاصيل إضافية متاحة لهذا الحساب.</p>}
+          </section>}
           <div className="chat-messages">{messages.length ? messages.map(message => <div key={message.id} className={message.sender_id === session.user.id ? "chat-bubble mine" : "chat-bubble"}>
             {message.message_type === "image" && mediaUrls[message.id] ? <a href={mediaUrls[message.id]} target="_blank" rel="noreferrer"><img className="chat-image" src={mediaUrls[message.id]} alt="صورة مرسلة"/></a> :
               message.message_type === "audio" && mediaUrls[message.id] ? <audio className="chat-audio" controls preload="metadata" src={mediaUrls[message.id]}/> :
