@@ -22,6 +22,7 @@ type WorkRequest = {
   profession: string;
   city: string;
   education: string;
+  experience_summary: string;
   experience_years: number | null;
   previous_work: string;
   status: "draft" | "published" | "closed";
@@ -476,7 +477,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
             <div><dt>المهنة</dt><dd>{row.profession || "غير محددة"}</dd></div>
             <div><dt>المنطقة</dt><dd>{row.city || "غير محددة"}</dd></div>
             <div><dt>المؤهل الدراسي</dt><dd>{row.education || "غير محدد"}</dd></div>
-            <div><dt>الخبرة</dt><dd>{row.experience_years == null ? "غير محددة" : row.experience_years + " سنة"}</dd></div>
+            <div><dt>الخبرة</dt><dd>{row.experience_summary || "غير محددة"}</dd></div>
             <div><dt>العمل السابق</dt><dd>{row.previous_work || "غير محدد"}</dd></div>
             <div><dt>سنوات الخبرة</dt><dd>{row.experience_years == null ? "غير محددة" : row.experience_years + " سنة"}</dd></div>
             <div><dt>رقم الهاتف</dt><dd className="private-value">مخفي حتى يرسله صاحبه داخل المحادثة</dd></div>
@@ -494,7 +495,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         <div><dt>المهنة</dt><dd>{selectedRequest.profession || "غير محددة"}</dd></div>
         <div><dt>المنطقة</dt><dd>{selectedRequest.city || "غير محددة"}</dd></div>
         <div><dt>المؤهل الدراسي</dt><dd>{selectedRequest.education || "غير محدد"}</dd></div>
-        <div><dt>الخبرة</dt><dd>{selectedRequest.experience_years == null ? "غير محددة" : selectedRequest.experience_years + " سنة"}</dd></div>
+        <div><dt>الخبرة</dt><dd>{selectedRequest.experience_summary || "غير محددة"}</dd></div>
         <div><dt>العمل السابق</dt><dd>{selectedRequest.previous_work || "غير محدد"}</dd></div>
         <div><dt>سنوات الخبرة</dt><dd>{selectedRequest.experience_years == null ? "غير محددة" : selectedRequest.experience_years + " سنة"}</dd></div>
         <div><dt>رقم الهاتف</dt><dd className="private-value">مخفي؛ يرسله الباحث داخل المحادثة إذا أراد</dd></div>
