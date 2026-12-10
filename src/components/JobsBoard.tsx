@@ -534,7 +534,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       <label className="search-box"><select value={employmentFilter} onChange={e => setEmploymentFilter(e.target.value)}><option value="">كل أنواع الدوام</option>{["دوام كامل","دوام جزئي","عمل يومي","عمل مؤقت","عن بُعد"].map(type=><option key={type}>{type}</option>)}</select></label>
       <label className="search-box"><select value={educationFilter} onChange={e => setEducationFilter(e.target.value)}><option value="">كل المؤهلات</option>{Array.from(new Set(jobs.map(job => job.profession_fields?.education_required).filter((value): value is string => Boolean(value)))).sort((a,b)=>a.localeCompare(b,"ar")).map(value=><option key={value} value={value}>{value}</option>)}</select></label>
       <label className="search-box"><select value={experienceFilter} onChange={e => setExperienceFilter(e.target.value)}><option value="">كل سنوات الخبرة</option>{Array.from(new Set(jobs.map(job => job.profession_fields?.experience_years_required).filter((value): value is string => Boolean(value)))).sort((a,b)=>Number(a)-Number(b)).map(value=><option key={value} value={value}>{value === "0" ? "بلا خبرة" : value + " سنة"}</option>)}</select></label>
-      <button className="text-button" type="button" onClick={() => { setQuery(""); setCityFilter(""); setCategoryFilter(""); setEmploymentFilter(""); setEducationFilter(""); setExperienceFilter(""); }}>مسح الفلاتر</button>
+      <button className="outline-button jobs-clear-filters" type="button" onClick={() => { setQuery(""); setCityFilter(""); setCategoryFilter(""); setEmploymentFilter(""); setEducationFilter(""); setExperienceFilter(""); }}>مسح الفلاتر</button>
       <p className="profile-hint">نتائج البحث: {filtered.length} وظيفة · البحث والتصفح مجانيان</p>
     </div>}
 
@@ -550,7 +550,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
         {job.category_name && <div className="job-meta"><span>{job.category_group ? job.category_group + " · " : ""}{job.category_name}</span></div>}
         <div className="job-meta"><span><MapPin size={14}/>{job.city}{job.district ? "، " + job.district : ""}</span><span><BriefcaseBusiness size={14}/>{job.employment_type}</span></div>
         <div className="job-meta"><span><Clock3 size={14}/>{job.work_shift || "الفترة غير محددة"}</span></div>
-        <div className="job-bottom"><span className="salary">{salaryText(job)}</span><button className="text-button" onClick={() => setSelected(job)}>التفاصيل</button></div>
+        <div className="job-bottom"><span className="salary">{salaryText(job)}</span><button className="primary-button job-details-button" onClick={() => setSelected(job)}>عرض التفاصيل</button></div>
       </article>)}
     {!busy && filtered.length === 0 && <div className="empty-state">{jobs.length === 0 ? "لا توجد منشورات للشركات حالياً. ستظهر طلبات الموظفين هنا بعد نشرها من المؤسسات الموثقة." : "لا توجد نتائج مطابقة للبحث."}</div>}
 
