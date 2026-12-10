@@ -397,3 +397,21 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .seeker-contact-button{width:100%;margin-top:12px;line-height:1.8;white-space:normal}
 .seeker-detail-panel h4{margin:18px 0 8px}
 @media(max-width:480px){.seeker-directory-filters{grid-template-columns:1fr}.seeker-directory-filters .auth-field:first-child{grid-column:auto}.seeker-directory-card{padding:12px}.seeker-detail-panel{padding:16px}}
+
+
+/* Job search buttons follow the teal outline + emerald primary style */
+.jobs-filters .outline-button,.outline-button.jobs-clear-filters{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-height:42px;padding:9px 17px;border:2px solid #147b91;
+  border-radius:12px;background:#fff;color:#147b91;
+  font-size:13px;font-weight:800;
+}
+.job-card .job-details-button{
+  min-height:42px;padding:10px 19px;border:0;border-radius:12px;
+  background:#07966f;color:#fff;font-size:14px;font-weight:800;
+  box-shadow:0 3px 9px #07966f24;
+}
+.job-card .job-details-button:active{background:#067d5d;transform:translateY(1px)}
+.job-card .job-details-button:focus-visible,.jobs-clear-filters:focus-visible{
+  outline:3px solid #8bd8c3;outline-offset:2px;
+}
