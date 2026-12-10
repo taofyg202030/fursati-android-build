@@ -369,3 +369,31 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .referral-row>div{display:grid;gap:4px;min-width:0}.referral-row span,.referral-row small{font-size:12px;color:var(--muted,#777);overflow-wrap:anywhere}
 .referral-row b{white-space:nowrap}.referral-earned{color:#15803d}.referral-reversed{color:#b45309}
 @media(max-width:420px){.referral-stats{grid-template-columns:1fr}.referral-stats>div{flex-direction:row;justify-content:center}.referral-row{align-items:flex-start}}
+
+
+/* Seeker directory: compact cards before opening, full profile after details */
+.seeker-directory-intro{display:flex;flex-direction:column;gap:3px;margin:18px 0 10px}
+.seeker-directory-intro h3{margin:4px 0;font-size:19px}
+.seeker-directory-intro p{margin:0;color:var(--muted,#667085)}
+.seeker-directory-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;background:var(--surface,#f7f8fa);border:1px solid var(--border,#e6e8ec);border-radius:15px;padding:12px}
+.seeker-directory-filters .auth-field{margin:0;min-width:0}
+.seeker-directory-filters .auth-field:first-child{grid-column:1/-1}
+.seeker-directory-filters .text-button{justify-self:start}
+.seeker-privacy-note{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:12px;padding:12px;line-height:1.8;font-size:13px;margin:12px 0}
+.seeker-directory-card{display:flex;align-items:flex-start;gap:12px;margin:12px 0;padding:15px;border:1px solid var(--border,#e6e8ec);border-radius:16px;background:var(--card,#fff)}
+.seeker-avatar{width:48px;height:48px;flex:0 0 48px;border-radius:50%;display:grid;place-items:center;background:#e0f2f7;color:#08758b;font-size:22px;font-weight:800}
+.seeker-avatar.large{width:76px;height:76px;flex-basis:76px;font-size:30px}
+.seeker-summary{display:flex;flex-direction:column;gap:8px;min-width:0;flex:1}
+.seeker-summary>strong{font-size:17px}
+.seeker-summary>span{color:var(--muted,#667085);line-height:1.7;font-size:14px}
+.seeker-skill-chips{display:flex;gap:6px;flex-wrap:wrap}
+.seeker-skill-chips span{background:#e4f3f7;color:#176276;padding:5px 10px;border-radius:18px;font-size:12px}
+.seeker-details-button{align-self:flex-start;margin-top:2px}
+.seeker-detail-panel{max-height:88vh;overflow:auto}
+.seeker-back-button{align-self:flex-start;margin:0 0 12px}
+.seeker-detail-heading{display:flex;align-items:center;gap:14px;margin:12px 0}
+.seeker-detail-heading h2{font-size:20px;margin:0 0 5px}
+.seeker-detail-heading span{color:var(--muted,#667085)}
+.seeker-contact-button{width:100%;margin-top:12px;line-height:1.8;white-space:normal}
+.seeker-detail-panel h4{margin:18px 0 8px}
+@media(max-width:480px){.seeker-directory-filters{grid-template-columns:1fr}.seeker-directory-filters .auth-field:first-child{grid-column:auto}.seeker-directory-card{padding:12px}.seeker-detail-panel{padding:16px}}
