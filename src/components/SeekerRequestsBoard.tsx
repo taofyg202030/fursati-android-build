@@ -303,6 +303,12 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         });
         if (paymentError) throw paymentError;
         if (!data?.payment) throw new Error(data?.error || "تعذر إنشاء طلب دفع رسوم التواصل.");
+        // Match the job-publication flow: open the hosted Esaalat checkout immediately.
+        if (data.payment.pay_url) {
+          window.location.assign(data.payment.pay_url);
+          return;
+        }
+        // Keep the in-app payment page as a fallback when Esaalat returns wallet details only.
         setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
         setSelectedRequest(null);
         setReference("");
