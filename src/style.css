@@ -415,3 +415,12 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .job-card .job-details-button:focus-visible,.jobs-clear-filters:focus-visible{
   outline:3px solid #8bd8c3;outline-offset:2px;
 }
+
+
+/* Public seeker directory: explicitly listed fields only */
+.seeker-public-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:8px 0 12px;padding:0}
+.seeker-public-fields>div{min-width:0;padding:8px 10px;border:1px solid var(--border,#e6e8ec);border-radius:10px;background:var(--surface,#f8fafb)}
+.seeker-public-fields dt{font-size:11px;color:var(--muted,#667085);margin-bottom:4px}
+.seeker-public-fields dd{margin:0;font-size:14px;font-weight:700;overflow-wrap:anywhere;line-height:1.6}
+.seeker-public-fields .private-value{color:#667085;font-weight:600;font-size:12px}
+@media(max-width:480px){.seeker-public-fields{grid-template-columns:1fr}}
