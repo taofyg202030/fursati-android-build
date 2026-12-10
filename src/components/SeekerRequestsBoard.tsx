@@ -492,8 +492,10 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         <div><dt>رقم الهاتف</dt><dd className="private-value">مخفي؛ يرسله الباحث داخل المحادثة إذا أراد</dd></div>
       </dl>
       <p className="seeker-privacy-note">🔒 بقية التفاصيل ووسائل الاتصال لا تظهر في الدليل. لا تظهر إلا إذا اختار الباحث مشاركتها داخل محادثة مفتوحة بعد استكمال الموافقات والرسوم.</p>
-      {session && role === "employer" && <button className="primary-button seeker-contact-button" disabled={busy} onClick={() => void requestInterview(selectedRequest, false)}><BriefcaseBusiness size={16}/> اختيار هذا المرشح وطلب فتح التواصل (200 ريال)</button>}
-      {session && role === "employer" && <button className="secondary-button" disabled={busy} onClick={() => void requestInterview(selectedRequest, true)}>دفع 400 ريال عن الطرفين</button>}
+      {error && <p className="auth-error" role="alert">{error}</p>}
+      {notice && <p className="auth-success" role="status">{notice}</p>}
+      {session && role === "employer" && <button className="primary-button seeker-contact-button" disabled={busy} onClick={() => void requestInterview(selectedRequest, false)}><BriefcaseBusiness size={16}/> {busy ? "جارٍ إرسال طلب التواصل..." : "اختيار هذا المرشح وطلب فتح التواصل (200 ريال)"}</button>}
+      {session && role === "employer" && <button className="secondary-button" disabled={busy} onClick={() => void requestInterview(selectedRequest, true)}>{busy ? "جارٍ تجهيز الطلب..." : "دفع 400 ريال عن الطرفين"}</button>}
       {!session && <p className="profile-hint">سجّل الدخول بحساب مؤسسة موثقة لطلب التواصل مع هذا الباحث.</p>}
     </section></div>}
   </section>;
