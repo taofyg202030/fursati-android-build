@@ -125,14 +125,16 @@ jobs:
           import re
           from pathlib import Path
 
-          encoded = re.sub(r"\\s+", "", os.environ["ANDROID_KEYSTORE_BASE64"])
+          encoded = re.sub(r"\s+", "", os.environ["ANDROID_KEYSTORE_BASE64"]).lstrip("\ufeff")
           encoded = encoded.replace("-", "+").replace("_", "/")
           # A previously shared JKS value was missing its leading "/" character.
           if encoded.startswith("u3+7Q"):
               encoded = "/" + encoded
           encoded = encoded.rstrip("=")
-          if not re.fullmatch(r"[A-Za-z0-9+/]+", encoded):
-              raise SystemExit("ANDROID_KEYSTORE_BASE64 contains characters outside the Base64 alphabet")
+          invalid = [(i, repr(ch)) for i, ch in enumerate(encoded) if ch not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"]
+          if invalid:
+              positions = ", ".join(f"{i}:{ch}" for i, ch in invalid[:8])
+              raise SystemExit(f"ANDROID_KEYSTORE_BASE64 has non-Base64 characters at positions {positions}; copy the complete Base64 file contents without labels or quotes")
           if len(encoded) % 4 == 1:
               raise SystemExit("ANDROID_KEYSTORE_BASE64 is truncated or missing characters; recopy the complete Base64 value")
           encoded += "=" * ((4 - len(encoded) % 4) % 4)
