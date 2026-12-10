@@ -419,3 +419,21 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .job-compact-meta,.job-compact-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:10px;color:#87938b}
 .job-compact-footer{padding-top:6px;border-top:1px solid #edf1ed}
 .job-card-compact .text-button{font-size:11px;padding:3px 0}
+
+/* Referral rewards */
+.referral-center{background:var(--card,#fff);border:1px solid var(--border,#e8e8e8);border-radius:20px;padding:18px;margin:18px 0;direction:rtl}
+.referral-heading,.referral-history-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.referral-heading h3{display:flex;align-items:center;gap:8px;margin:6px 0}
+.referral-link-box{display:grid;gap:10px;background:var(--surface,#f7f7f7);border:1px solid var(--border,#e8e8e8);border-radius:14px;padding:14px;margin:14px 0}
+.referral-link-box>span,.referral-history-heading span{font-size:13px;color:var(--muted,#777)}
+.referral-link-box code{display:block;overflow-wrap:anywhere;direction:ltr;text-align:left;background:#fff;border:1px solid var(--border,#ddd);border-radius:9px;padding:11px;font-size:13px}
+.referral-actions{display:flex;gap:8px;flex-wrap:wrap}
+.referral-actions button{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.referral-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+.referral-stats>div{display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;background:var(--surface,#f7f7f7);border-radius:12px;padding:12px 5px}
+.referral-stats strong{font-size:18px}.referral-stats span{font-size:11px;color:var(--muted,#777)}
+.referral-history-heading{margin:18px 0 10px}.referral-history-heading h4{margin:0}
+.referral-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--border,#eee)}
+.referral-row>div{display:grid;gap:4px;min-width:0}.referral-row span,.referral-row small{font-size:12px;color:var(--muted,#777);overflow-wrap:anywhere}
+.referral-row b{white-space:nowrap}.referral-earned{color:#15803d}.referral-reversed{color:#b45309}
+@media(max-width:420px){.referral-stats{grid-template-columns:1fr}.referral-stats>div{flex-direction:row;justify-content:center}.referral-row{align-items:flex-start}}
