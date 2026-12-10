@@ -47,7 +47,7 @@ export default function ReferralCenter({ session }: { session: Session }) {
       const [
         { data: accountData, error: accountError },
         { data: commissionData, error: commissionError },
-        { count, error: countError }
+        { data: inviteCountData, error: countError }
       ] = await Promise.all([
         supabase
           .from("referral_accounts")
@@ -60,10 +60,7 @@ export default function ReferralCenter({ session }: { session: Session }) {
           .eq("referrer_id", session.user.id)
           .order("created_at", { ascending: false })
           .limit(100),
-        supabase
-          .from("referral_accounts")
-          .select("user_id", { count: "exact", head: true })
-          .eq("referred_by", session.user.id)
+        supabase.rpc("get_my_referral_invite_count")
       ]);
 
       if (accountError) throw accountError;
@@ -72,7 +69,7 @@ export default function ReferralCenter({ session }: { session: Session }) {
 
       setAccount(accountData as ReferralAccount | null);
       setCommissions((commissionData ?? []) as unknown as Commission[]);
-      setInviteCount(count ?? 0);
+      setInviteCount(Math.max(0, Number(inviteCountData ?? 0)));
 
       if (!accountData) {
         setError("لم يُنشأ رمز دعوة لهذا الحساب بعد. تحقق من تطبيق تحديث قاعدة البيانات على المشروع الصحيح.");
