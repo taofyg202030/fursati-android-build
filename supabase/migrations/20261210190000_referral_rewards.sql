@@ -5,7 +5,7 @@
 create table if not exists public.referral_accounts (
   user_id uuid primary key references public.profiles(id) on delete cascade,
   referral_code text not null unique,
-  referred_by uuid references public.profiles(id) on delete set null,
+  referred_by uuid references public.profiles(id) on delete restrict,
   created_at timestamptz not null default now(),
   constraint referral_accounts_no_self_referral check (referred_by is null or referred_by <> user_id)
 );
@@ -48,7 +48,7 @@ grant select on public.referral_commissions to authenticated;
 
 -- Provision stable invite codes for all existing accounts without changing profile data.
 insert into public.referral_accounts(user_id, referral_code)
-select p.id, upper(substr(encode(gen_random_bytes(8), 'hex'), 1, 12))
+select p.id, upper(replace(gen_random_uuid()::text, '-', ''))
 from public.profiles p
 on conflict (user_id) do nothing;
 
@@ -73,7 +73,7 @@ begin
     limit 1;
   end if;
 
-  generated_code := upper(substr(encode(gen_random_bytes(8), 'hex'), 1, 12));
+  generated_code := upper(replace(gen_random_uuid()::text, '-', ''));
   insert into public.referral_accounts(user_id, referral_code, referred_by)
   values (new.id, generated_code, inviter_id)
   on conflict (user_id) do nothing;
@@ -133,7 +133,67 @@ create trigger award_referral_commission_after_payment
   after update of status on public.payment_transactions
   for each row execute procedure public.award_referral_commission_on_verified_payment();
 
+-- Attribution is first-touch: neither users nor privileged application code may rewrite it.
+create or replace function public.prevent_referral_account_rewrite()
+returns trigger
+language plpgsql
+set search_path = public
+as $
+begin
+  raise exception 'Referral account attribution and invite code are immutable';
+end;
+$;
+
+drop trigger if exists referral_accounts_immutable on public.referral_accounts;
+create trigger referral_accounts_immutable
+  before update on public.referral_accounts
+  for each row execute function public.prevent_referral_account_rewrite();
+
+-- Commission facts cannot be edited; the only permitted mutation is earned -> reversed.
+alter table public.referral_commissions
+  drop constraint if exists referral_commissions_reversal_consistency;
+alter table public.referral_commissions
+  add constraint referral_commissions_reversal_consistency
+  check (
+    (status = 'earned' and reversed_at is null)
+    or (status = 'reversed' and reversed_at is not null)
+  );
+
+create or replace function public.protect_referral_commission()
+returns trigger
+language plpgsql
+set search_path = public
+as $
+begin
+  if new.id is distinct from old.id
+     or new.referrer_id is distinct from old.referrer_id
+     or new.referred_user_id is distinct from old.referred_user_id
+     or new.payment_transaction_id is distinct from old.payment_transaction_id
+     or new.payment_purpose is distinct from old.payment_purpose
+     or new.payment_amount_yer is distinct from old.payment_amount_yer
+     or new.commission_amount_yer is distinct from old.commission_amount_yer
+     or new.created_at is distinct from old.created_at
+     or old.status <> 'earned'
+     or new.status <> 'reversed'
+     or new.reversed_at is null then
+    raise exception 'Referral commission facts are immutable; only earned commissions may be reversed';
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists referral_commissions_immutable on public.referral_commissions;
+create trigger referral_commissions_immutable
+  before update on public.referral_commissions
+  for each row execute function public.protect_referral_commission();
+
+-- These SECURITY DEFINER routines are trigger-only, never callable as public RPC endpoints.
+revoke all on function public.capture_new_user_referral() from public, anon, authenticated;
+revoke all on function public.award_referral_commission_on_verified_payment() from public, anon, authenticated;
+revoke all on function public.prevent_referral_account_rewrite() from public, anon, authenticated;
+revoke all on function public.protect_referral_commission() from public, anon, authenticated;
+
 comment on table public.referral_accounts is
-  'One immutable first-touch referral attribution and unique invitation code per account.';
+  'One immutable first-touch referral attribution and unique invitation code per account. Attribution is retained if the inviter account is deleted.';
 comment on table public.referral_commissions is
   'One 10 YER commission per trusted verified 200 YER job/work-request publication payment; refunded payments reverse the commission.';
