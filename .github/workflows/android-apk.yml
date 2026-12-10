@@ -152,6 +152,7 @@ jobs:
           Key password: $KEY_PASSWORD
           This key is required to sign future updates with the same app identity.
           EOF
+          echo "ready=true" >> "$GITHUB_OUTPUT"
           echo "New release keystore generated and signing configured."
       - name: Build signed release APK
         if: steps.signing.outputs.ready == 'true'
