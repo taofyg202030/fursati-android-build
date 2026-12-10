@@ -23,8 +23,8 @@ const purposeLabel = (purpose: string) =>
   purpose === "job_promote" ? "رسوم ترويج وظيفة" :
   purpose === "registration" ? "رسوم تسجيل سابقة" : "عملية دفع";
 
-const statusLabel = (status: string) =>
-  status === "verified" ? "تم التأكيد" :
+const statusLabel = (status: string, hasReceipt: boolean) =>
+  status === "verified" ? (hasReceipt ? "إيصال مؤكد" : "تم التأكيد - الإيصال قيد التجهيز") :
   status === "pending" ? "بانتظار تأكيد المحفظة" :
   status === "under_review" ? "قيد المراجعة" :
   status === "failed" ? "تعذر تأكيد الدفع" : status;
@@ -71,29 +71,57 @@ export default function PaymentCenter({ session }: { session: Session }) {
     window.print();
   };
 
+  const confirmedReceipts = payments.filter((payment) =>
+    payment.status === "verified" && Boolean(payment.receipt_number) && Boolean(payment.verified_at)
+  );
+  const confirmedIds = new Set(confirmedReceipts.map((payment) => payment.id));
+  const paymentRequests = payments.filter((payment) => !confirmedIds.has(payment.id));
+
+  const renderPaymentCard = (payment: PaymentRow, isConfirmedReceipt: boolean) => (
+    <article className="receipt-card" id={isConfirmedReceipt ? `receipt-${payment.id}` : undefined} key={payment.id}>
+      <div className="receipt-topline">
+        <strong>{purposeLabel(payment.purpose)}</strong>
+        <span className={isConfirmedReceipt ? "receipt-status verified" : "receipt-status"}>
+          {statusLabel(payment.status, isConfirmedReceipt)}
+        </span>
+      </div>
+      <div className="receipt-amount">{payment.amount_yer} ريال يمني</div>
+      <p>تاريخ الطلب: {new Date(payment.created_at).toLocaleString("ar-YE")}</p>
+      {isConfirmedReceipt ? <div className="receipt-confirmed">
+        <strong>رقم الإيصال: <span dir="ltr">{payment.receipt_number}</span></strong>
+        <p>تاريخ التأكيد: {new Date(payment.verified_at!).toLocaleString("ar-YE")}</p>
+        <p>وسيلة الدفع: {payment.provider === "esaalat" ? "محفظة جيب عبر إيصالات" : payment.provider}</p>
+        {payment.provider_reference && <p>مرجع التحويل: <span dir="ltr">{payment.provider_reference}</span></p>}
+        <button className="text-button" onClick={() => printReceipt(`receipt-${payment.id}`)}><Printer size={15}/> طباعة / حفظ PDF</button>
+      </div> : <small>
+        {payment.status === "verified"
+          ? "تم تسجيل التأكيد، لكن بيانات رقم الإيصال أو تاريخ التأكيد لم تكتمل بعد؛ لذلك لن يظهر كإيصال مؤكد."
+          : "هذا طلب دفع وليس إيصالاً مؤكداً. لن يُنشر الإعلان أو يُفتح التواصل قبل تأكيد الدفع من الخادم."}
+      </small>}
+    </article>
+  );
+
   return <section className="payment-center">
     <div className="payment-center-heading">
       <div><span className="section-kicker">سجل الدفع</span><h3><WalletCards size={20}/> المدفوعات والإيصالات</h3></div>
       <button className="text-button" onClick={() => void refresh()} disabled={busy}><RefreshCw size={15}/> تحديث</button>
     </div>
-    <p className="profile-hint">التصفح والبحث والتسجيل مجاني. تظهر هنا عمليات الدفع عبر محفظة جيب ورسوم نشر الإعلانات وفتح التواصل.</p>
+    <p className="profile-hint">التصفح والبحث والتسجيل مجاني. نفصل هنا بين طلبات الدفع والإيصالات التي أكدها الخادم عبر محفظة جيب.</p>
     {error && <p className="auth-error" role="alert">{error}</p>}
     {notice && <p className="auth-success" role="status">{notice}</p>}
-    <div className="payment-history-heading"><h4>سجل الإيصالات</h4><span>{payments.length} عملية</span></div>
-    {payments.length === 0 ? <div className="empty-state">لا توجد مدفوعات مسجلة حتى الآن.</div> : payments.map((payment) =>
-      <article className="receipt-card" id={`receipt-${payment.id}`} key={payment.id}>
-        <div className="receipt-topline"><strong>{purposeLabel(payment.purpose)}</strong><span className={payment.status === "verified" ? "receipt-status verified" : "receipt-status"}>{statusLabel(payment.status)}</span></div>
-        <div className="receipt-amount">{payment.amount_yer} ريال يمني</div>
-        <p>التاريخ: {new Date(payment.created_at).toLocaleString("ar-YE")}</p>
-        {payment.status === "verified" && payment.receipt_number && <div className="receipt-confirmed">
-          <strong>رقم الإيصال: <span dir="ltr">{payment.receipt_number}</span></strong>
-          <p>تاريخ التأكيد: {payment.verified_at ? new Date(payment.verified_at).toLocaleString("ar-YE") : "—"}</p>
-          <p>وسيلة الدفع: {payment.provider === "esaalat" ? "محفظة جيب عبر إيصالات" : payment.provider}</p>
-          {payment.provider_reference && <p>مرجع التحويل: <span dir="ltr">{payment.provider_reference}</span></p>}
-          <button className="text-button" onClick={() => printReceipt(`receipt-${payment.id}`)}><Printer size={15}/> طباعة / حفظ PDF</button>
-        </div>}
-        {payment.status !== "verified" && <small>هذا سجل طلب دفع وليس إيصالاً مؤكداً.</small>}
-      </article>
-    )}
+
+    <div className="payment-history-heading">
+      <h4>الإيصالات المؤكدة</h4><span>{confirmedReceipts.length} إيصال</span>
+    </div>
+    {confirmedReceipts.length === 0
+      ? <div className="empty-state">لا توجد إيصالات مؤكدة حتى الآن.</div>
+      : confirmedReceipts.map((payment) => renderPaymentCard(payment, true))}
+
+    <div className="payment-history-heading">
+      <h4>طلبات الدفع وحالتها</h4><span>{paymentRequests.length} طلب</span>
+    </div>
+    {paymentRequests.length === 0
+      ? <div className="empty-state">لا توجد طلبات دفع معلّقة أو غير مكتملة.</div>
+      : paymentRequests.map((payment) => renderPaymentCard(payment, false))}
   </section>;
 }
