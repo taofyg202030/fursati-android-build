@@ -139,7 +139,8 @@ begin
     end if;
   end if;
 
-  if new.status = 'refunded' and old.status = 'verified' then
+  -- Reverse an earned commission on any transition into refunded, not only a direct verified -> refunded change.
+  if new.status = 'refunded' and old.status is distinct from 'refunded' then
     update public.referral_commissions
     set status = 'reversed', reversed_at = now()
     where payment_transaction_id = new.id and status = 'earned';
