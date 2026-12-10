@@ -160,6 +160,29 @@ export default function ChatPanel({ session }: { session: Session | null }) {
 
   useEffect(() => { void loadConversations(); }, [loadConversations]);
   useEffect(() => { void loadMessages(); }, [loadMessages]);
+
+  // Live updates: new messages, newly opened conversations, and verified payments
+  // refresh only the affected view instead of forcing users to press Refresh.
+  useEffect(() => {
+    if (!supabase || !session) return;
+    const client = supabase;
+    const channel = client.channel(`chat-live-${session.user.id}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "conversation_members", filter: `user_id=eq.${session.user.id}` }, () => { void loadConversations(); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "contact_unlocks", filter: `requester_id=eq.${session.user.id}` }, () => { void loadConversations(); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "contact_unlocks", filter: `target_user_id=eq.${session.user.id}` }, () => { void loadConversations(); })
+      .subscribe();
+    return () => { void client.removeChannel(channel); };
+  }, [session?.user.id, loadConversations]);
+
+  useEffect(() => {
+    if (!supabase || !selected) return;
+    const client = supabase;
+    const channel = client.channel(`messages-${selected}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: `conversation_id=eq.${selected}` }, () => { void loadMessages(); })
+      .subscribe();
+    return () => { void client.removeChannel(channel); };
+  }, [selected, loadMessages]);
+
   useEffect(() => () => { if (recorder.current?.state === "recording") recorder.current.stop(); }, []);
 
   const sendText = async () => {

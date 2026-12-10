@@ -4,6 +4,7 @@ import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
 import { BriefcaseBusiness, MapPin, Clock3, Send, PlusCircle, RefreshCw, X, Pencil, Users, Megaphone, Lock, Share2 } from "lucide-react";
 import { professionCategories } from "../data/professions";
+import { readPublicCache, writePublicCache } from "../lib/offlineCache";
 
 function readableError(cause: unknown, fallback: string) { return toArabicError(cause, fallback); }
 
@@ -94,19 +95,48 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
   const [showAuthPrompt, setShowAuthPrompt] = useState(false);
 
   const load = useCallback(async () => {
-    if (!supabase) { setError("الاتصال بقاعدة البيانات غير مهيأ."); return; }
     setBusy(true); setError("");
     try {
-      const { data: jobRows, error: jobsError } = await supabase.from("public_job_listings")
-        .select("id,employer_id,title,description,city,district,employment_type,work_shift,salary_min,salary_max,requirements,published_at,organization_name,category_id,category_name,category_group,profession_fields,profession_field_definitions,is_promoted,promoted_at,promoted_until")
-        .order("published_at", { ascending: false }).limit(100);
-      if (jobsError) throw jobsError;
-      setJobs((jobRows ?? []) as Job[]);
-      const { data: categoryRows, error: categoryError } = await supabase.from("job_categories")
-        .select("id,slug,name_ar,parent_id,profession_fields,sort_order")
-        .eq("is_active", true).order("sort_order");
-      if (categoryError) throw categoryError;
-      setCategories((categoryRows ?? []) as Category[]);
+      if (!supabase) {
+        const [cachedJobs, cachedCategories] = await Promise.all([
+          readPublicCache<Job[]>("public-jobs-v1"),
+          readPublicCache<Category[]>("active-categories-v1")
+        ]);
+        if (cachedJobs) setJobs(cachedJobs);
+        if (cachedCategories) setCategories(cachedCategories);
+        setRole(""); setVerification("not_submitted"); setApplied([]); setDraftJobs([]);
+        setError(cachedJobs || cachedCategories ? "أنت غير متصل. تعرض البيانات العامة المحفوظة سابقاً؛ التقديم والدفع وتحديث الحساب غير متاح دون إنترنت." : "لا يوجد اتصال ولا توجد بيانات عامة محفوظة على هذا الجهاز.");
+        return;
+      }
+      const [jobsResult, categoriesResult] = await Promise.all([
+        supabase.from("public_job_listings")
+          .select("id,employer_id,title,description,city,district,employment_type,work_shift,salary_min,salary_max,requirements,published_at,organization_name,category_id,category_name,category_group,profession_fields,profession_field_definitions,is_promoted,promoted_at,promoted_until")
+          .order("published_at", { ascending: false }).limit(100),
+        supabase.from("job_categories")
+          .select("id,slug,name_ar,parent_id,profession_fields,sort_order")
+          .eq("is_active", true).order("sort_order")
+      ]);
+      const { data: jobRows, error: jobsError } = jobsResult;
+      const { data: categoryRows, error: categoryError } = categoriesResult;
+      if (jobsError) {
+        const cached = await readPublicCache<Job[]>("public-jobs-v1");
+        if (!cached) throw jobsError;
+        setJobs(cached);
+        setNotice("تعذر تحديث الوظائف؛ نعرض آخر نسخة عامة محفوظة.");
+      } else {
+        const freshJobs = (jobRows ?? []) as Job[];
+        setJobs(freshJobs);
+        void writePublicCache("public-jobs-v1", freshJobs);
+      }
+      if (categoryError) {
+        const cached = await readPublicCache<Category[]>("active-categories-v1");
+        if (!cached) throw categoryError;
+        setCategories(cached);
+      } else {
+        const freshCategories = (categoryRows ?? []) as Category[];
+        setCategories(freshCategories);
+        void writePublicCache("active-categories-v1", freshCategories);
+      }
       if (session) {
         const [{ data: profile, error: profileError }, { data: employer, error: employerError }, { data: apps, error: appsError }] = await Promise.all([
           supabase.from("profiles").select("role").eq("id", session.user.id).maybeSingle(),

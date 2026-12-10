@@ -91,23 +91,44 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
 
   useEffect(()=>{void load();},[load]);
 
+  // Subscribe to changes for this account. Webhook confirmation now reaches
+  // the checkout immediately; a slow fallback check remains for missed events.
+  useEffect(()=>{
+    if(!supabase||!session)return;
+    const client=supabase;
+    const refresh=()=>{void load();};
+    const channel=client.channel(`applications-live-${session.user.id}`)
+      .on("postgres_changes",{event:"*",schema:"public",table:"contact_unlocks",filter:`requester_id=eq.${session.user.id}`},refresh)
+      .on("postgres_changes",{event:"*",schema:"public",table:"contact_unlocks",filter:`target_user_id=eq.${session.user.id}`},refresh)
+      .on("postgres_changes",{event:"*",schema:"public",table:"applications"},refresh)
+      .subscribe();
+    return()=>{void client.removeChannel(channel);};
+  },[session?.user.id,load]);
+
   useEffect(()=>{
     if(!checkout||checkout.receipt_status==="verified"||checkout.receipt_status==="failed"||!supabase||!session)return;
-    const client = supabase;
+    const client=supabase;
     let active=true;
-    const timer=window.setInterval(async()=>{
-      const {data,error}=await client.from("payment_transactions").select("status,receipt_number").eq("id",checkout.id).eq("payer_id",session.user.id).maybeSingle();
-      if(!active||error||!data)return;
+    const handle=(data:{status:string;receipt_number:string|null})=>{
       if(data.status==="verified"){
         setCheckout(current=>current?{...current,receipt_status:"verified"}:current);
         setNotice(data.receipt_number ? "تم تأكيد الدفع وإصدار الإيصال رقم "+data.receipt_number+". جاري تحديث طلب التواصل." : "تم تأكيد الدفع. جاري تحديث طلب التواصل.");
-        await load();
+        void load();
       }else if(data.status==="failed"){
         setError("تعذر تأكيد هذا الدفع. راجع مرجع التحويل أو تواصل مع الدعم.");
         setCheckout(current=>current?{...current,receipt_status:"failed"}:current);
       }
-    },5000);
-    return()=>{active=false;window.clearInterval(timer);};
+    };
+    const channel=client.channel(`payment-${checkout.id}`)
+      .on("postgres_changes",{event:"UPDATE",schema:"public",table:"payment_transactions",filter:`id=eq.${checkout.id}`},payload=>{
+        const row=payload.new as {status?:string;receipt_number?:string|null};
+        if(row.status)handle({status:row.status,receipt_number:row.receipt_number??null});
+      }).subscribe();
+    const timer=window.setInterval(async()=>{
+      const {data,error}=await client.from("payment_transactions").select("status,receipt_number").eq("id",checkout.id).eq("payer_id",session.user.id).maybeSingle();
+      if(active&&!error&&data)handle(data);
+    },20000);
+    return()=>{active=false;window.clearInterval(timer);void client.removeChannel(channel);};
   },[checkout,session,load]);
 
   const updateStatus=async(id:string,status:"reviewing"|"shortlisted"|"accepted"|"rejected"|"withdrawn")=>{
