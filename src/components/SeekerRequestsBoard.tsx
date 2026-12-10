@@ -274,6 +274,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         if (paymentError) throw paymentError;
         if (!data?.payment) throw new Error(data?.error || "تعذر إنشاء طلب دفع رسوم التواصل.");
         setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
+        setSelectedRequest(null);
         setReference("");
         setNotice(payForBoth && !unlock.target_paid
           ? "تم تجهيز دفع 400 ريال عن الطرفين. تظل المحادثة وبيانات الاتصال مقفلة حتى موافقة الباحث وتأكيد الدفع."
@@ -303,6 +304,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         if (paymentError) throw paymentError;
         if (!data?.payment) throw new Error(data?.error || "تعذر إنشاء طلب دفع رسوم التواصل.");
         setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
+        setSelectedRequest(null);
         setReference("");
         setNotice(payForBoth
           ? "تم تجهيز دفع 400 ريال عن الطرفين. ستُفتح المحادثة بعد تأكيد الدفع."
