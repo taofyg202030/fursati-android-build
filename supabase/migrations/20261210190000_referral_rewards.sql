@@ -1,5 +1,7 @@
--- Referral rewards: immutable first-touch attribution and one-time commissions
--- 10 YER for each verified 200 YER job/work-request publication payment.
+-- Referral rewards: immutable first-touch attribution and one-time commissions.
+-- 10 YER for each trusted verified 200 YER job/work-request publication payment.
+-- Reversal requires a trusted server-side reconciliation to set payment status = 'refunded'.
+-- This migration does not assume or implement an Esaalat refund webhook/event.
 -- Existing application data is preserved.
 
 create table if not exists public.referral_accounts (
@@ -139,7 +141,8 @@ begin
     end if;
   end if;
 
-  -- Reverse an earned commission on any transition into refunded, not only a direct verified -> refunded change.
+  -- Reverse only after a trusted backend/admin reconciliation changes the payment status to refunded.
+  -- Esaalat's documented payment.verified webhook is not treated as a refund notification.
   if new.status = 'refunded' and old.status is distinct from 'refunded' then
     update public.referral_commissions
     set status = 'reversed', reversed_at = now()
