@@ -54,12 +54,12 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select count(*)::bigint
   from public.referral_accounts ra
   where auth.uid() is not null
     and ra.referred_by = auth.uid();
-$;
+$$;
 
 revoke all on function public.get_my_referral_invite_count() from public, anon;
 grant execute on function public.get_my_referral_invite_count() to authenticated;
