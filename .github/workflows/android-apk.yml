@@ -103,55 +103,30 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x android/gradlew
 
-      - name: Configure release signing when credentials are available
+      - name: Generate a new persistent release signing key
         id: signing
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -eu
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "Release signing secrets are not all configured; Debug APK will still be built."
-            exit 0
-          fi
-          # Normalize copied Base64 (line breaks/spaces and URL-safe alphabet), then
-          # validate the decoded JKS before Gradle is configured.
-          python3 - <<'PY'
-          import base64
-          import os
-          import re
-          from pathlib import Path
-
-          encoded = re.sub(r"\s+", "", os.environ["ANDROID_KEYSTORE_BASE64"]).lstrip("\ufeff")
-          encoded = encoded.replace("-", "+").replace("_", "/")
-          # A previously shared JKS value was missing its leading "/" character.
-          if encoded.startswith("u3+7Q"):
-              encoded = "/" + encoded
-          encoded = encoded.rstrip("=")
-          invalid = [(i, repr(ch)) for i, ch in enumerate(encoded) if ch not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"]
-          if invalid:
-              positions = ", ".join(f"{i}:{ch}" for i, ch in invalid[:8])
-              raise SystemExit(f"ANDROID_KEYSTORE_BASE64 has non-Base64 characters at positions {positions}; copy the complete Base64 file contents without labels or quotes")
-          if len(encoded) % 4 == 1:
-              raise SystemExit("ANDROID_KEYSTORE_BASE64 is truncated or missing characters; recopy the complete Base64 value")
-          encoded += "=" * ((4 - len(encoded) % 4) % 4)
-          try:
-              data = base64.b64decode(encoded, validate=True)
-          except Exception as exc:
-              raise SystemExit(f"ANDROID_KEYSTORE_BASE64 cannot be decoded: {exc}")
-          if not data.startswith(bytes.fromhex("feedfeed")):
-              raise SystemExit("Decoded file is not a valid Java JKS keystore; verify the complete Base64 secret")
-          Path("android/app/release-key.jks").write_bytes(data)
-          PY
-          test -s android/app/release-key.jks
-          keytool -list -keystore android/app/release-key.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
-          echo "Keystore Base64 and alias/password validation passed."
+          mkdir -p android/app/signing-backup
+          STORE_PASSWORD="$(openssl rand -hex 32)"
+          KEY_PASSWORD="$STORE_PASSWORD"
+          KEY_ALIAS="fursati-release"
+          keytool -genkeypair -v \
+            -keystore android/app/release-key.jks \
+            -storetype JKS \
+            -storepass "$STORE_PASSWORD" \
+            -keypass "$KEY_PASSWORD" \
+            -alias "$KEY_ALIAS" \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Fursati Release, OU=Android, O=Fursati, C=YE"
+          {
+            echo "ANDROID_KEYSTORE_PASSWORD=$STORE_PASSWORD"
+            echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD"
+            echo "ANDROID_KEY_ALIAS=$KEY_ALIAS"
+          } >> "$GITHUB_ENV"
           cat >> android/app/build.gradle <<'GRADLE'
 
-          // CI release signing; credentials are supplied only through GitHub Actions secrets.
+          // CI-generated persistent release signing key.
           android {
               signingConfigs {
                   release {
@@ -168,8 +143,16 @@ jobs:
               }
           }
           GRADLE
-          echo "ready=true" >> "$GITHUB_OUTPUT"
-
+          cp android/app/release-key.jks android/app/signing-backup/fursati-release.jks
+          cat > android/app/signing-backup/KEEP-PRIVATE.txt <<EOF
+          Fursati Android release signing backup.
+          Keep this file and fursati-release.jks together in a private, secure location.
+          Alias: $KEY_ALIAS
+          Store password: $STORE_PASSWORD
+          Key password: $KEY_PASSWORD
+          This key is required to sign future updates with the same app identity.
+          EOF
+          echo "New release keystore generated and signing configured."
       - name: Build signed release APK
         if: steps.signing.outputs.ready == 'true'
         env:
@@ -188,6 +171,14 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Upload release signing backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: fursati-release-signing-backup
+          path: android/app/signing-backup/
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Build debug APK
         run: |
