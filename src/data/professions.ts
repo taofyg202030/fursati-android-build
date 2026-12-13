@@ -1037,7 +1037,7 @@ export const professionCategories: ProfessionCategory[] = [
   },
   {
     slug: "agriculture-12",
-    nameAr: "مبزّغ قات",
+    nameAr: "مبزغ قات",
     groupAr: "الزراعة والصناعة",
     fields: [
       { key: "qat_harvest_experience", label: "خبرة تبزيغ وتجهيز القات" },
@@ -1068,6 +1068,66 @@ export const professionCategories: ProfessionCategory[] = [
       { key: "sales_area", label: "منطقة التوزيع" },
       { key: "customer_network", label: "خبرة التعامل مع المتاجر والعملاء" },
       { key: "vehicle_type", label: "وسيلة النقل" },
+      { key: "experience_years", label: "سنوات الخبرة" }
+    ]
+  },
+  {
+    slug: "transport-15",
+    nameAr: "مندوب توزيع",
+    groupAr: "النقل والقيادة",
+    fields: [
+      { key: "distribution_products", label: "المنتجات التي توزعها" },
+      { key: "distribution_routes", label: "خطوط ومناطق التوزيع" },
+      { key: "customer_accounts", label: "خبرة التعامل مع نقاط البيع" },
+      { key: "vehicle_type", label: "وسيلة النقل" },
+      { key: "experience_years", label: "سنوات الخبرة" }
+    ]
+  },
+  {
+    slug: "transport-16",
+    nameAr: "موزع طلبات",
+    groupAr: "النقل والقيادة",
+    fields: [
+      { key: "order_types", label: "أنواع الطلبات" },
+      { key: "delivery_area", label: "مناطق التوزيع والتوصيل" },
+      { key: "vehicle_type", label: "وسيلة التوصيل" },
+      { key: "cash_handling", label: "خبرة استلام وتسليم الطلبات" },
+      { key: "experience_years", label: "سنوات الخبرة" }
+    ]
+  },
+  {
+    slug: "transport-17",
+    nameAr: "عامل توصيل مطاعم",
+    groupAr: "النقل والقيادة",
+    fields: [
+      { key: "restaurant_delivery", label: "خبرة توصيل طلبات المطاعم" },
+      { key: "delivery_area", label: "مناطق التوصيل" },
+      { key: "vehicle_type", label: "وسيلة التوصيل" },
+      { key: "customer_service", label: "التعامل مع العملاء" },
+      { key: "experience_years", label: "سنوات الخبرة" }
+    ]
+  },
+  {
+    slug: "transport-18",
+    nameAr: "موزع مياه",
+    groupAr: "النقل والقيادة",
+    fields: [
+      { key: "water_delivery_types", label: "أنواع وأحجام عبوات المياه" },
+      { key: "distribution_area", label: "مناطق التوزيع" },
+      { key: "vehicle_type", label: "وسيلة النقل" },
+      { key: "loading_experience", label: "خبرة التحميل والتنزيل" },
+      { key: "experience_years", label: "سنوات الخبرة" }
+    ]
+  },
+  {
+    slug: "transport-19",
+    nameAr: "موزع غاز",
+    groupAr: "النقل والقيادة",
+    fields: [
+      { key: "gas_distribution_area", label: "مناطق التوزيع" },
+      { key: "safety_training", label: "التدريب على سلامة نقل وتداول أسطوانات الغاز" },
+      { key: "vehicle_type", label: "وسيلة النقل" },
+      { key: "customer_service", label: "خبرة التعامل مع العملاء" },
       { key: "experience_years", label: "سنوات الخبرة" }
     ]
   }
