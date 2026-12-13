@@ -377,15 +377,33 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
     {notice && <p className="auth-success" role="status">{notice}</p>}
     {showForm && <div className="job-publish-form">
       <h3>بيانات طلب العمل</h3>
-      <label className="auth-field"><span>اختر مهنتك من قائمة المنصة</span>
-        <select value={profession} onChange={event => { setProfession(event.target.value); setOtherProfession(""); setFields({}); }}>
-          <option value="">اختر المهنة</option>
-          {Array.from(new Set(professionCategories.map(item => item.groupAr))).map(group =>
-            <optgroup key={group} label={group}>{professionCategories.filter(item => item.groupAr === group).map(item =>
-              <option key={item.slug} value={item.slug}>{item.nameAr}</option>)}</optgroup>)}
-          <option value="__other__">مهنة أخرى — غير موجودة في القائمة</option>
-        </select>
-      </label>
+      <div className="auth-field">
+        <span>اختر مهنتك من قائمة المنصة</span>
+        <div className="profession-picker-groups">
+          {Array.from(new Set(professionCategories.map(item => item.groupAr))).map(group => {
+            const groupItems = professionCategories.filter(item => item.groupAr === group);
+            const chooseProfession = (slug: string) => { setProfession(slug); setOtherProfession(""); setFields({}); };
+            return <section className="profession-picker-group" key={group}>
+              <h4>{group}</h4>
+              <div className="profession-picker-options">
+                {groupItems.slice(0, 5).map(item =>
+                  <button type="button" key={item.slug} className={profession === item.slug ? "profession-choice selected" : "profession-choice"}
+                    aria-pressed={profession === item.slug} onClick={() => chooseProfession(item.slug)}>{item.nameAr}</button>)}
+              </div>
+              {groupItems.length > 5 && <details className="profession-more">
+                <summary>باقي المهن ({groupItems.length - 5})</summary>
+                <div className="profession-picker-options">
+                  {groupItems.slice(5).map(item =>
+                    <button type="button" key={item.slug} className={profession === item.slug ? "profession-choice selected" : "profession-choice"}
+                      aria-pressed={profession === item.slug} onClick={() => chooseProfession(item.slug)}>{item.nameAr}</button>)}
+                </div>
+              </details>}
+            </section>;
+          })}
+        </div>
+        <button type="button" className={custom ? "profession-choice profession-other selected" : "profession-choice profession-other"}
+          aria-pressed={custom} onClick={() => { setProfession("__other__"); setFields({}); }}>مهنة أخرى — غير موجودة في القائمة</button>
+      </div>
       {custom && <label className="auth-field"><span>اسم المهنة الأخرى</span><input value={otherProfession} onChange={event => setOtherProfession(event.target.value)} maxLength={120} placeholder="اكتب اسم مهنتك"/></label>}
       {professionFields.length > 0 && <div className="profile-form-section"><h4>حقول مهنية خاصة بـ {selectedProfession?.nameAr}</h4>
         {professionFields.filter(field => field.key !== "experience_years").slice(0, 3).map(field => <label className="auth-field" key={field.key}><span>{field.label}</span>
