@@ -321,19 +321,27 @@ export default function ChatPanel({ session }: { session: Session | null }) {
       return () => { cancelled = true; };
     }
     setSeekerDetailsBusy(true);
-    void supabase.rpc("get_unlocked_seeker_profile_details", {
-      p_unlock_id: active.contact_unlock_id
-    }).then(({ data, error: detailsError }) => {
-      if (cancelled) return;
-      if (detailsError) {
-        setError(toArabicError(detailsError, "تعذر تحميل التفاصيل الإضافية للباحث."));
-        setSeekerDetails(null);
-      } else {
-        setSeekerDetails((data ?? null) as UnlockedSeekerDetails | null);
+    void (async () => {
+      try {
+        const { data, error: detailsError } = await supabase.rpc("get_unlocked_seeker_profile_details", {
+          p_unlock_id: active.contact_unlock_id
+        });
+        if (cancelled) return;
+        if (detailsError) {
+          setError(toArabicError(detailsError, "تعذر تحميل التفاصيل الإضافية للباحث."));
+          setSeekerDetails(null);
+        } else {
+          setSeekerDetails((data ?? null) as UnlockedSeekerDetails | null);
+        }
+      } catch (cause) {
+        if (!cancelled) {
+          setError(toArabicError(cause, "تعذر تحميل التفاصيل الإضافية للباحث."));
+          setSeekerDetails(null);
+        }
+      } finally {
+        if (!cancelled) setSeekerDetailsBusy(false);
       }
-    }).finally(() => {
-      if (!cancelled) setSeekerDetailsBusy(false);
-    });
+    })();
     return () => { cancelled = true; };
   }, [active?.contact_unlock_id, canSend, session]);
 

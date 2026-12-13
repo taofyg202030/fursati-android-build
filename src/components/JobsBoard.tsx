@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
-import { BriefcaseBusiness, MapPin, Clock3, Send, PlusCircle, RefreshCw, X, Pencil, Users, Megaphone, Lock, Share2 } from "lucide-react";
+import { BriefcaseBusiness, MapPin, Send, PlusCircle, RefreshCw, X, Pencil, Users, Megaphone, Lock, Share2 } from "lucide-react";
 import { professionCategories } from "../data/professions";
 
 function readableError(cause: unknown, fallback: string) { return toArabicError(cause, fallback); }

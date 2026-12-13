@@ -57,9 +57,10 @@ export default function OccupationCategories({ onExplore }: { onExplore: (term: 
 
   useEffect(() => {
     if (!supabase) { setLoaded(true); return; }
+    const client = supabase;
     let active = true;
     const loadCounts = async () => {
-      const { data, error } = await supabase.from("jobs")
+      const { data, error } = await client.from("jobs")
         .select("category_name,category_group")
         .eq("status", "published")
         .limit(2000);
@@ -68,7 +69,7 @@ export default function OccupationCategories({ onExplore }: { onExplore: (term: 
       setLoaded(true);
     };
     void loadCounts();
-    const channel = supabase.channel("occupation-category-counts")
+    const channel = client.channel("occupation-category-counts")
       .on("postgres_changes", { event: "*", schema: "public", table: "jobs" }, () => { void loadCounts(); })
       .subscribe();
     return () => {
