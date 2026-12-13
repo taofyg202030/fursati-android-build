@@ -12,33 +12,33 @@ type CategoryCard = {
 };
 
 const categoryCards: CategoryCard[] = [
-  { title: "الأطباء", emoji: "🩺", searchTerm: "طبيب", names: ["طبيب عام", "طبيب أسنان", "طبيب أطفال", "طبيب نساء وولادة", "طبيب باطنية", "طبيب عظام", "طبيب عيون"] },
-  { title: "المهندسون", emoji: "🦺", searchTerm: "الهندسة", groups: ["الهندسة"] },
+  { title: "الأطباء", emoji: "🩺", searchTerm: "طبيب عام|طبيب أسنان|طبيب أطفال|طبيب نساء وولادة|طبيب باطنية|طبيب عظام|طبيب عيون", names: ["طبيب عام", "طبيب أسنان", "طبيب أطفال", "طبيب نساء وولادة", "طبيب باطنية", "طبيب عظام", "طبيب عيون"] },
+  { title: "المهندسون", emoji: "🦺", searchTerm: "مهندس مدني|مهندس معماري|مهندس كهرباء|مهندس ميكانيكا|مهندس اتصالات|مهندس شبكات|مهندس مساحة|مهندس طرق|مهندس سلامة|مهندس زراعي", groups: ["الهندسة"] },
   { title: "الممرضون", emoji: "💗", searchTerm: "ممرض", names: ["ممرض"] },
-  { title: "المحاسبون", emoji: "🧮", searchTerm: "محاسب", names: ["محاسب", "مراجع حسابات"] },
-  { title: "المعلمون", emoji: "🎓", searchTerm: "التعليم والتدريب", groups: ["التعليم والتدريب"] },
-  { title: "المبرمجون ومطورو التطبيقات والمواقع", emoji: "💻", searchTerm: "التقنية والإبداع", names: ["مبرمج تطبيقات", "مطور مواقع"] },
+  { title: "المحاسبون", emoji: "🧮", searchTerm: "محاسب|مراجع حسابات", names: ["محاسب", "مراجع حسابات"] },
+  { title: "المعلمون", emoji: "🎓", searchTerm: "معلم ابتدائي|معلم رياضيات|معلم علوم|معلم لغة عربية|معلم لغة إنجليزية|معلم حاسوب|معلم قرآن|مدرس جامعي|مدرب مهني|مشرف تربوي", groups: ["التعليم والتدريب"] },
+  { title: "المبرمجون ومطورو التطبيقات والمواقع", emoji: "💻", searchTerm: "مبرمج تطبيقات|مطور مواقع", names: ["مبرمج تطبيقات", "مطور مواقع"] },
   { title: "تقنيو الحاسوب", emoji: "🖥️", searchTerm: "فني حاسوب", names: ["فني حاسوب"] },
   { title: "مصممو الجرافيك", emoji: "🎨", searchTerm: "مصمم جرافيك", names: ["مصمم جرافيك"] },
-  { title: "الخدمات الصحية", emoji: "🏥", searchTerm: "الصحة والطب", groups: ["الصحة والطب"] },
+  { title: "الخدمات الصحية", emoji: "🏥", searchTerm: "طبيب عام|طبيب أسنان|طبيب أطفال|طبيب نساء وولادة|طبيب باطنية|طبيب عظام|طبيب عيون|صيدلي|ممرض|فني مختبر|فني أشعة|قابلة|أخصائي علاج طبيعي|أخصائي تغذية", groups: ["الصحة والطب"] },
   { title: "عمال البناء", emoji: "🧱", searchTerm: "عامل بناء", names: ["عامل بناء"] },
   { title: "عمال البناء والصبّيات", emoji: "🏗️", searchTerm: "عامل صبّيات", names: ["عامل صبّيات"] },
   { title: "النجارون", emoji: "🔨", searchTerm: "نجار", names: ["نجار"] },
   { title: "السباكون", emoji: "🔧", searchTerm: "سباك", names: ["سباك"] },
   { title: "الكهربائيون", emoji: "⚡", searchTerm: "كهربائي", names: ["كهربائي مبانٍ"] },
   { title: "الميكانيكيون", emoji: "🚗", searchTerm: "ميكانيكي", names: ["ميكانيكي سيارات"] },
-  { title: "السائقون", emoji: "🚕", searchTerm: "النقل والقيادة", groups: ["النقل والقيادة"] },
+  { title: "السائقون", emoji: "🚕", searchTerm: "سائق سيارة|سائق أجرة|سائق حافلة|سائق شاحنة|سائق مقطورة|سائق دراجة نارية|سائق لودر|مشغل معدات ثقيلة|مندوب توصيل|عامل نقل أثاث", groups: ["النقل والقيادة"] },
   { title: "عمال التحميل والتنزيل", emoji: "📦", searchTerm: "عامل تحميل وتنزيل", names: ["عامل تحميل وتنزيل"] },
   { title: "عمال النظافة", emoji: "🧹", searchTerm: "عامل نظافة", names: ["عامل نظافة"] },
   { title: "الطهاة", emoji: "👨‍🍳", searchTerm: "طباخ", names: ["طباخ", "مساعد طباخ"] },
   { title: "حراس الأمن", emoji: "🛡️", searchTerm: "حارس أمن", names: ["حارس أمن"] },
-  { title: "المزارعون", emoji: "🌱", searchTerm: "الزراعة والصناعة", groups: ["الزراعة والصناعة"], names: ["مزارع", "عامل مزرعة", "مربي مواشٍ", "عامل دواجن", "فني ري"] },
-  { title: "الحرفيون", emoji: "🛠️", searchTerm: "البناء والحرف", groups: ["البناء والحرف"] },
+  { title: "المزارعون", emoji: "🌱", searchTerm: "مزارع|عامل مزرعة|مربي مواشٍ|عامل دواجن|فني ري", groups: ["الزراعة والصناعة"], names: ["مزارع", "عامل مزرعة", "مربي مواشٍ", "عامل دواجن", "فني ري"] },
+  { title: "الحرفيون", emoji: "🛠️", searchTerm: "مبلط سيراميك|نجار|حداد|سباك|كهربائي مبانٍ|فني ألمنيوم|فني زجاج|دهان مبانٍ|عامل جبس وديكور|عامل رخام|عامل عزل|فني تكييف|فني مصاعد|فني لحام|ميكانيكي سيارات|عامل صيانة عامة", groups: ["البناء والحرف"] },
   { title: "مندوبو التوصيل وعمال توصيل الطلبات", emoji: "🛵", searchTerm: "مندوب توصيل", names: ["مندوب توصيل"] },
   { title: "مزارعو القات", emoji: "🌿", searchTerm: "مزارع قات", names: ["مزارع قات"] },
   { title: "موزعو وبائعو القات", emoji: "🍃", searchTerm: "قات", names: ["بائع قات", "موزع قات"] },
-  { title: "التجارة والمبيعات", emoji: "🛒", searchTerm: "التجارة والخدمات", groups: ["التجارة والخدمات"], names: ["مندوب مبيعات"] },
-  { title: "الأعمال الإدارية والمحاسبة", emoji: "🗂️", searchTerm: "الإدارة والمال", groups: ["الإدارة والمال"] },
+  { title: "التجارة والمبيعات", emoji: "🛒", searchTerm: "بائع متجر|بائع ملابس|بائع مواد غذائية|بائع قات|موزع قات|مندوب مبيعات|موظف خدمة عملاء", groups: ["التجارة والخدمات"], names: ["مندوب مبيعات"] },
+  { title: "الأعمال الإدارية والمحاسبة", emoji: "🗂️", searchTerm: "محاسب|مراجع حسابات|أمين صندوق|مدير إداري|موظف موارد بشرية|سكرتير|مدخل بيانات|موظف مشتريات|مندوب مبيعات|موظف خدمة عملاء", groups: ["الإدارة والمال"] },
   { title: "مهن أخرى", emoji: "💼", searchTerm: "مهنة أخرى", other: true }
 ];
 
@@ -49,7 +49,7 @@ function matchesCategory(job: JobCategoryRow, category: CategoryCard) {
   );
 }
 
-export default function OccupationCategories({ onExplore }: { onExplore: (term: string) => void }) {
+export default function OccupationCategories({ onExplore }: { onExplore: (term: string, title: string) => void }) {
   const [jobs, setJobs] = useState<JobCategoryRow[]>([]);
   const [loaded, setLoaded] = useState(false);
 
@@ -87,7 +87,7 @@ export default function OccupationCategories({ onExplore }: { onExplore: (term: 
       {categoryCards.map((category, index) => {
         const count = counts[index] ?? 0;
         return <button type="button" className="occupation-card occupation-category-tile" key={category.title}
-          onClick={() => onExplore(category.searchTerm)} aria-label={`استكشف ${category.title}`}>
+          onClick={() => onExplore(category.searchTerm, category.title)} aria-label={`استكشف ${category.title}`}>
           <span className="occupation-tile-emoji" aria-hidden="true">{category.emoji}</span>
           <strong>{category.title}</strong>
           <span className="occupation-explore">
