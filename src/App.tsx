@@ -222,7 +222,7 @@ export default function App() {
       {tab === "home" && <>
         <section className="hero"><div className="hero-copy"><span className="eyebrow"><Sparkles size={14}/> مستقبلك يبدأ بخطوة</span><h2>خطوتك نحو<br/>فرصة أفضل</h2><p>اكتشف فرص العمل المناسبة لمهاراتك وطموحك.</p><button className="primary-button" onClick={() => setTab("search")}>استكشف الوظائف <ChevronLeft size={17}/></button></div><div className="hero-art"><div className="art-circle"><BriefcaseBusiness size={58}/></div><span className="art-dot dot-one"/><span className="art-dot dot-two"/></div></section>
         <section className="stats"><div><strong>فرص جديدة</strong><span>تُضاف باستمرار</span></div><div><strong>بحث أسهل</strong><span>حسب مهنتك وموقعك</span></div><div><strong>تواصل موثوق</strong><span>بخطوات واضحة</span></div></section>
-        <OccupationCategories onExplore={term => { if (term === "مهنة أخرى") { setTab("account"); } else { setSelectedProfession(term); setSearchTerm(term); setTab("search"); } }}/>
+        <OccupationCategories onExplore={(term, title) => { if (term === "مهنة أخرى") { setTab("account"); } else { setSelectedProfession(title); setSearchTerm(term); setTab("search"); } }}/>
         <JobsBoard session={session} view="home" onRequireAuth={() => setTab("account")}/>
         <SeekerRequestsBoard session={session} onRequireAuth={() => setTab("account")}/>
         <PlatformOverview/>
