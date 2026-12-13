@@ -218,6 +218,15 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 @media(min-width:520px){.occupation-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:700px){.occupation-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
 
+/* Home occupation cards */
+.occupation-card-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.occupation-category-tile{min-height:124px;gap:9px;padding:13px;background:linear-gradient(145deg,#fff 0%,#f7fbf8 100%);border-color:#e3ece5}
+.occupation-tile-emoji{width:39px;height:39px;display:grid;place-items:center;border-radius:13px;background:#edf5ef;font-size:22px;line-height:1}
+.occupation-category-tile strong{font-size:13px;line-height:1.45}
+@media(min-width:520px){.occupation-card-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:700px){.occupation-card-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+
 /* Platform overview: public operational counters and a strictly admin-only finance area */
 .platform-overview{display:grid;gap:13px;margin:24px 0 22px;padding:16px;border:1px solid #e5ece6;border-radius:19px;background:#fff}
 .overview-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
