@@ -177,14 +177,15 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
 
 
   const qualificationOf = (row: WorkRequest) => row.education ?? "";
-  const filtered = useMemo(() => rows.filter(row =>
-    row.status === "published" &&
-    [row.display_name, row.work_capabilities, row.profession, row.city, row.education, row.previous_work].join(" ").toLocaleLowerCase("ar")
-      .includes(query.trim().toLocaleLowerCase("ar")) &&
-    (!cityFilter || row.city === cityFilter) &&
-    (!experienceFilter || (experienceFilter === "0" ? Number(row.experience_years ?? 0) === 0 : Number(row.experience_years ?? 0) >= Number(experienceFilter))) &&
-    (!qualificationFilter || qualificationOf(row) === qualificationFilter)
-  ), [rows, query, cityFilter, experienceFilter, qualificationFilter]);
+  const filtered = useMemo(() => rows.filter(row => {
+    const haystack = [row.display_name, row.work_capabilities, row.profession, row.city, row.education, row.previous_work].join(" ").toLocaleLowerCase("ar");
+    const terms = query.split("|").map(term => term.trim().toLocaleLowerCase("ar")).filter(Boolean);
+    const matchesQuery = !terms.length || terms.some(term => haystack.includes(term));
+    return row.status === "published" && matchesQuery &&
+      (!cityFilter || row.city === cityFilter) &&
+      (!experienceFilter || (experienceFilter === "0" ? Number(row.experience_years ?? 0) === 0 : Number(row.experience_years ?? 0) >= Number(experienceFilter))) &&
+      (!qualificationFilter || qualificationOf(row) === qualificationFilter);
+  }), [rows, query, cityFilter, experienceFilter, qualificationFilter]);
   const cities = useMemo(() => Array.from(new Set(rows.map(row => row.city).filter(Boolean))).sort((a,b)=>a.localeCompare(b,"ar")), [rows]);
   const qualifications = useMemo(() => Array.from(new Set(rows.map(qualificationOf).filter(Boolean))).sort((a,b)=>a.localeCompare(b,"ar")), [rows]);
 
