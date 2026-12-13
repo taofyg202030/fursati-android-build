@@ -1,0 +1,101 @@
+workflows:
+  fursati-android-release:
+    name: Fursati Signed Android APK
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      node: v22.11.0
+      java: 21
+      groups:
+        - fursati_release
+      vars:
+        PACKAGE_NAME: "app.fursati.alamal"
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: "feature/complete-paid-chat-promotion-system"
+          include: true
+          source: true
+      cancel_previous_builds: false
+    cache:
+      cache_paths:
+        - $HOME/.gradle/caches
+        - $CM_BUILD_DIR/node_modules
+    scripts:
+      - name: Validate production configuration
+        script: |
+          set -euo pipefail
+          test "$VITE_SUPABASE_URL" = "https://hjgfanngpczyuwbtdkvf.supabase.co"
+          test -n "$VITE_SUPABASE_ANON_KEY"
+          case "$VITE_SUPABASE_ANON_KEY" in
+            sb_publishable_*|eyJ*) ;;
+            *) echo "Invalid public Supabase key format"; exit 1 ;;
+          esac
+      - name: Install web dependencies
+        script: npm ci
+      - name: Build web application
+        script: npm run build
+      - name: Sync Capacitor Android
+        script: |
+          npx cap sync android
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/android/local.properties"
+      - name: Restore and verify Android signing key
+        script: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+
+          KEYSTORE="$CM_BUILD_DIR/android/app/release-key.jks"
+          python3 -c 'import os,base64; open(os.environ["KEYSTORE_PATH"], "wb").write(base64.b64decode(os.environ["ANDROID_KEYSTORE_BASE64"], validate=True))' 
+        env:
+          KEYSTORE_PATH: "$CM_BUILD_DIR/android/app/release-key.jks"
+      - name: Verify keystore and configure release signing
+        script: |
+          set -euo pipefail
+          KEYSTORE="$CM_BUILD_DIR/android/app/release-key.jks"
+          test -s "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+          keytool -list -keystore "$KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" -keypass "$ANDROID_KEY_PASSWORD" >/dev/null
+
+          cat >> "$CM_BUILD_DIR/android/app/build.gradle" <<'GRADLE'
+
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file("release-key.jks")
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                  }
+              }
+          }
+          GRADLE
+          echo "Signing identity verified and configured."
+      - name: Build signed release APK
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/android"
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+      - name: Verify signed APK
+        script: |
+          set -euo pipefail
+          APK="$CM_BUILD_DIR/android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify "$APK"
+          echo "Signed APK verification passed."
+      - name: Remove temporary signing key
+        script: rm -f "$CM_BUILD_DIR/android/app/release-key.jks"
+    artifacts:
+      - android/app/build/outputs/apk/release/app-release.apk
+      - /tmp/xcodebuild_logs/*.log
