@@ -950,7 +950,44 @@ export const professionCategories: ProfessionCategory[] = [
   };
   const selectedFields = roleFields[item.slug] ?? defaults[fieldSetKeys[index]] ?? groupFields;
   return { ...item, fields: selectedFields.map(([key, label]) => ({ key, label })) };
-});
+}).concat([
+  {
+    slug: "construction-16",
+    nameAr: "عامل صبّيات",
+    groupAr: "البناء والحرف",
+    fields: [
+      { key: "concrete_work", label: "أعمال الصبّيات التي تتقنها" },
+      { key: "formwork", label: "خبرة الشدّات والقوالب" },
+      { key: "equipment", label: "المعدات التي تستخدمها" },
+      { key: "site_safety", label: "تدريب السلامة في مواقع البناء" },
+      { key: "experience_years", label: "سنوات الخبرة" }
+    ]
+  },
+  {
+    slug: "construction-17",
+    nameAr: "ميكانيكي سيارات",
+    groupAr: "البناء والحرف",
+    fields: [
+      { key: "vehicle_specialty", label: "تخصص صيانة المركبات" },
+      { key: "diagnostic_tools", label: "أجهزة الفحص والتشخيص" },
+      { key: "vehicle_systems", label: "أنظمة المحرك والكهرباء والفرامل" },
+      { key: "workshop_experience", label: "خبرة الورش ومراكز الصيانة" },
+      { key: "experience_years", label: "سنوات الخبرة" }
+    ]
+  },
+  {
+    slug: "agriculture-11",
+    nameAr: "مزارع قات",
+    groupAr: "الزراعة والصناعة",
+    fields: [
+      { key: "qat_farming_experience", label: "خبرة زراعة القات والعناية به" },
+      { key: "irrigation_methods", label: "طرق الري المستخدمة" },
+      { key: "farm_tasks", label: "أعمال الزراعة والتقليم والحصاد" },
+      { key: "farm_equipment", label: "المعدات الزراعية التي تستخدمها" },
+      { key: "experience_years", label: "سنوات الخبرة" }
+    ]
+  }
+]);
 
 export const professionGroups = [...new Set(professionCategories.map(item => item.groupAr))];
 export const getProfession = (slug: string) => professionCategories.find(item => item.slug === slug);
