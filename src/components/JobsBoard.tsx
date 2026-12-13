@@ -189,8 +189,10 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
 
 
   const filtered = useMemo(() => jobs.filter(job => {
-    const haystack = [job.title, job.organization_name, job.city, job.description, job.employment_type, job.category_name, job.category_group].join(" ").toLowerCase();
-    return haystack.includes(query.trim().toLowerCase()) && job.city.toLowerCase().includes(cityFilter.trim().toLowerCase()) && (!categoryFilter || job.category_name === categoryFilter) && (!employmentFilter || job.employment_type === employmentFilter) && (!educationFilter || job.profession_fields?.education_required === educationFilter) && (!experienceFilter || job.profession_fields?.experience_years_required === experienceFilter);
+    const haystack = [job.title, job.organization_name, job.city, job.description, job.employment_type, job.category_name, job.category_group].join(" ").toLocaleLowerCase("ar");
+    const terms = query.split("|").map(term => term.trim().toLocaleLowerCase("ar")).filter(Boolean);
+    const matchesQuery = !terms.length || terms.some(term => haystack.includes(term));
+    return matchesQuery && job.city.toLocaleLowerCase("ar").includes(cityFilter.trim().toLocaleLowerCase("ar")) && (!categoryFilter || job.category_name === categoryFilter) && (!employmentFilter || job.employment_type === employmentFilter) && (!educationFilter || job.profession_fields?.education_required === educationFilter) && (!experienceFilter || job.profession_fields?.experience_years_required === experienceFilter);
   }), [jobs, query, cityFilter, categoryFilter, employmentFilter, educationFilter, experienceFilter]);
 
   const startPublicationCheckout = async (jobId: string) => {
