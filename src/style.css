@@ -256,6 +256,22 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .seeker-requests-board .application-card p{margin:7px 0 0;color:#52675c;font-size:13px;line-height:1.7}
 
 
+
+/* Compact profession picker with expandable remaining occupations */
+.profession-picker-groups{display:grid;gap:12px;margin-top:8px}
+.profession-picker-group{display:grid;gap:8px;padding:11px;border:1px solid #e5ece6;border-radius:13px;background:#fbfdfb}
+.profession-picker-group h4{margin:0;color:#315b49;font-size:13px}
+.profession-picker-options{display:flex;flex-wrap:wrap;gap:7px}
+.profession-choice{min-height:35px;padding:7px 11px;border:1px solid #dce8df;border-radius:10px;background:#fff;color:#345746;font:inherit;font-size:12px;line-height:1.4}
+.profession-choice.selected{border-color:#368363;background:#eaf5ee;color:#175b40;font-weight:800;box-shadow:inset 0 0 0 1px #368363}
+.profession-more{border-top:1px solid #e8eee9;padding-top:8px}
+.profession-more summary{display:inline-flex;align-items:center;gap:6px;padding:6px 2px;color:#247354;font-size:12px;font-weight:800;cursor:pointer;list-style:none}
+.profession-more summary::-webkit-details-marker{display:none}
+.profession-more summary:before{content:"＋";display:grid;place-items:center;width:19px;height:19px;border-radius:50%;background:#e8f3eb}
+.profession-more[open] summary:before{content:"−"}
+.profession-more .profession-picker-options{padding-top:8px}
+.profession-other{margin-top:9px}
+
 /* Category-first profession navigation and selected profession workspace */
 .occupation-category-button{width:100%;display:flex;align-items:center;gap:12px;padding:13px;border:1px solid #e2ebe4;border-radius:15px;background:#fff;text-align:right;color:#244c3b;box-shadow:0 4px 14px #143b2905}
 .occupation-category-button.expanded{border-color:#8ab49b;background:#f5faf6;border-radius:15px 15px 10px 10px}
