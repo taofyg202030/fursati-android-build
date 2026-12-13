@@ -1048,18 +1048,6 @@ export const professionCategories: ProfessionCategory[] = [
     ]
   },
   {
-    slug: "security-01",
-    nameAr: "حارس أمن",
-    groupAr: "الأمن والحراسة",
-    fields: [
-      { key: "security_experience", label: "خبرة الحراسة والأمن" },
-      { key: "work_sites", label: "أنواع المواقع التي عملت بها" },
-      { key: "shift", label: "فترات العمل المتاحة" },
-      { key: "first_aid", label: "معرفة الإسعافات الأولية" },
-      { key: "experience_years", label: "سنوات الخبرة" }
-    ]
-  },
-  {
     slug: "security-02",
     nameAr: "حارس منشآت",
     groupAr: "الأمن والحراسة",
@@ -1080,18 +1068,6 @@ export const professionCategories: ProfessionCategory[] = [
       { key: "sales_area", label: "منطقة التوزيع" },
       { key: "customer_network", label: "خبرة التعامل مع المتاجر والعملاء" },
       { key: "vehicle_type", label: "وسيلة النقل" },
-      { key: "experience_years", label: "سنوات الخبرة" }
-    ]
-  },
-  {
-    slug: "retail-14",
-    nameAr: "موزع قات",
-    groupAr: "التجارة والخدمات",
-    fields: [
-      { key: "qat_distribution_area", label: "مناطق توزيع القات" },
-      { key: "qat_market_experience", label: "خبرة سوق القات والتعامل مع الموردين" },
-      { key: "delivery_method", label: "وسيلة التوزيع" },
-      { key: "customer_network", label: "العملاء ونقاط البيع" },
       { key: "experience_years", label: "سنوات الخبرة" }
     ]
   }
