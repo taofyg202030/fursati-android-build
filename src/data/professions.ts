@@ -817,7 +817,7 @@ export const professionCategories: ProfessionCategory[] = [
   {
     "slug": "retail-08",
     "nameAr": "حارس أمن",
-    "groupAr": "التجارة والخدمات",
+    "groupAr": "الأمن والحراسة",
     "fields": []
   },
   {
