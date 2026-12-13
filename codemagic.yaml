@@ -49,9 +49,7 @@ workflows:
           test -n "$ANDROID_KEY_PASSWORD"
 
           KEYSTORE="$CM_BUILD_DIR/android/app/release-key.jks"
-          python3 -c 'import os,base64; open(os.environ["KEYSTORE_PATH"], "wb").write(base64.b64decode(os.environ["ANDROID_KEYSTORE_BASE64"], validate=True))' 
-        env:
-          KEYSTORE_PATH: "$CM_BUILD_DIR/android/app/release-key.jks"
+          KEYSTORE_PATH="$KEYSTORE" python3 -c 'import os,base64; open(os.environ["KEYSTORE_PATH"], "wb").write(base64.b64decode(os.environ["ANDROID_KEYSTORE_BASE64"], validate=True))'
       - name: Verify keystore and configure release signing
         script: |
           set -euo pipefail
