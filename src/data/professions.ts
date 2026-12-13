@@ -986,6 +986,114 @@ export const professionCategories: ProfessionCategory[] = [
       { key: "farm_equipment", label: "المعدات الزراعية التي تستخدمها" },
       { key: "experience_years", label: "سنوات الخبرة" }
     ]
+  },
+  {
+    slug: "transport-11",
+    nameAr: "عامل توصيل طلبات",
+    groupAr: "النقل والقيادة",
+    fields: [
+      { key: "delivery_types", label: "أنواع الطلبات التي توصلها" },
+      { key: "delivery_area", label: "مناطق التوصيل" },
+      { key: "vehicle_type", label: "وسيلة التوصيل" },
+      { key: "cash_handling", label: "خبرة تحصيل قيمة الطلبات" },
+      { key: "experience_years", label: "سنوات الخبرة" }
+    ]
+  },
+  {
+    slug: "transport-12",
+    nameAr: "موزع بضائع",
+    groupAr: "النقل والقيادة",
+    fields: [
+      { key: "goods_types", label: "أنواع البضائع التي توزعها" },
+      { key: "distribution_area", label: "مناطق التوزيع" },
+      { key: "vehicle_type", label: "وسيلة النقل" },
+      { key: "loading_experience", label: "خبرة التحميل والتسليم" },
+      { key: "experience_years", label: "سنوات الخبرة" }
+    ]
+  },
+  {
+    slug: "transport-13",
+    nameAr: "مندوب توصيل طلبات",
+    groupAr: "النقل والقيادة",
+    fields: [
+      { key: "delivery_platforms", label: "خبرة تطبيقات ومنصات التوصيل" },
+      { key: "delivery_area", label: "مناطق التوصيل" },
+      { key: "vehicle_type", label: "وسيلة التوصيل" },
+      { key: "customer_service", label: "خبرة التعامل مع العملاء" },
+      { key: "experience_years", label: "سنوات الخبرة" }
+    ]
+  },
+  {
+    slug: "transport-14",
+    nameAr: "موزع مواد غذائية",
+    groupAr: "النقل والقيادة",
+    fields: [
+      { key: "food_products", label: "المنتجات الغذائية التي توزعها" },
+      { key: "distribution_area", label: "مناطق التوزيع" },
+      { key: "storage_transport", label: "خبرة حفظ ونقل المواد الغذائية" },
+      { key: "vehicle_type", label: "وسيلة النقل" },
+      { key: "experience_years", label: "سنوات الخبرة" }
+    ]
+  },
+  {
+    slug: "agriculture-12",
+    nameAr: "مبزّغ قات",
+    groupAr: "الزراعة والصناعة",
+    fields: [
+      { key: "qat_harvest_experience", label: "خبرة تبزيغ وتجهيز القات" },
+      { key: "qat_varieties", label: "أنواع القات التي تتعامل معها" },
+      { key: "farm_tasks", label: "المهام الزراعية التي تجيدها" },
+      { key: "work_location", label: "موقع العمل" },
+      { key: "experience_years", label: "سنوات الخبرة" }
+    ]
+  },
+  {
+    slug: "security-01",
+    nameAr: "حارس أمن",
+    groupAr: "الأمن والحراسة",
+    fields: [
+      { key: "security_experience", label: "خبرة الحراسة والأمن" },
+      { key: "work_sites", label: "أنواع المواقع التي عملت بها" },
+      { key: "shift", label: "فترات العمل المتاحة" },
+      { key: "first_aid", label: "معرفة الإسعافات الأولية" },
+      { key: "experience_years", label: "سنوات الخبرة" }
+    ]
+  },
+  {
+    slug: "security-02",
+    nameAr: "حارس منشآت",
+    groupAr: "الأمن والحراسة",
+    fields: [
+      { key: "facility_types", label: "أنواع المنشآت التي عملت بها" },
+      { key: "access_control", label: "خبرة تنظيم الدخول والخروج" },
+      { key: "shift", label: "فترات العمل المتاحة" },
+      { key: "security_training", label: "الدورات الأمنية" },
+      { key: "experience_years", label: "سنوات الخبرة" }
+    ]
+  },
+  {
+    slug: "retail-13",
+    nameAr: "موزع منتجات",
+    groupAr: "التجارة والخدمات",
+    fields: [
+      { key: "product_types", label: "المنتجات التي تقوم بتوزيعها" },
+      { key: "sales_area", label: "منطقة التوزيع" },
+      { key: "customer_network", label: "خبرة التعامل مع المتاجر والعملاء" },
+      { key: "vehicle_type", label: "وسيلة النقل" },
+      { key: "experience_years", label: "سنوات الخبرة" }
+    ]
+  },
+  {
+    slug: "retail-14",
+    nameAr: "موزع قات",
+    groupAr: "التجارة والخدمات",
+    fields: [
+      { key: "qat_distribution_area", label: "مناطق توزيع القات" },
+      { key: "qat_market_experience", label: "خبرة سوق القات والتعامل مع الموردين" },
+      { key: "delivery_method", label: "وسيلة التوزيع" },
+      { key: "customer_network", label: "العملاء ونقاط البيع" },
+      { key: "experience_years", label: "سنوات الخبرة" }
+    ]
   }
 ]);
 
