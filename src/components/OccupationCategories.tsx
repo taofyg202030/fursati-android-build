@@ -1,49 +1,101 @@
-import { useMemo, useState } from "react";
-import { BriefcaseBusiness, Search, Shapes, ChevronDown, ChevronUp } from "lucide-react";
-import { professionCategories } from "../data/professions";
+import { useEffect, useMemo, useState } from "react";
+import { supabase } from "../lib/supabase";
+
+type JobCategoryRow = { category_name: string | null; category_group: string | null };
+type CategoryCard = {
+  title: string;
+  emoji: string;
+  searchTerm: string;
+  names?: string[];
+  groups?: string[];
+  other?: boolean;
+};
+
+const categoryCards: CategoryCard[] = [
+  { title: "الأطباء", emoji: "🩺", searchTerm: "طبيب", names: ["طبيب عام", "طبيب أسنان", "طبيب أطفال", "طبيب نساء وولادة", "طبيب باطنية", "طبيب عظام", "طبيب عيون"] },
+  { title: "المهندسون", emoji: "🦺", searchTerm: "الهندسة", groups: ["الهندسة"] },
+  { title: "الممرضون", emoji: "💗", searchTerm: "ممرض", names: ["ممرض"] },
+  { title: "المحاسبون", emoji: "🧮", searchTerm: "محاسب", names: ["محاسب", "مراجع حسابات"] },
+  { title: "المعلمون", emoji: "🎓", searchTerm: "التعليم والتدريب", groups: ["التعليم والتدريب"] },
+  { title: "المبرمجون ومطورو التطبيقات والمواقع", emoji: "💻", searchTerm: "التقنية والإبداع", names: ["مبرمج تطبيقات", "مطور مواقع"] },
+  { title: "تقنيو الحاسوب", emoji: "🖥️", searchTerm: "فني حاسوب", names: ["فني حاسوب"] },
+  { title: "مصممو الجرافيك", emoji: "🎨", searchTerm: "مصمم جرافيك", names: ["مصمم جرافيك"] },
+  { title: "الخدمات الصحية", emoji: "🏥", searchTerm: "الصحة والطب", groups: ["الصحة والطب"] },
+  { title: "عمال البناء", emoji: "🧱", searchTerm: "عامل بناء", names: ["عامل بناء"] },
+  { title: "عمال البناء والصبّيات", emoji: "🏗️", searchTerm: "عامل صبّيات", names: ["عامل صبّيات"] },
+  { title: "النجارون", emoji: "🔨", searchTerm: "نجار", names: ["نجار"] },
+  { title: "السباكون", emoji: "🔧", searchTerm: "سباك", names: ["سباك"] },
+  { title: "الكهربائيون", emoji: "⚡", searchTerm: "كهربائي", names: ["كهربائي مبانٍ"] },
+  { title: "الميكانيكيون", emoji: "🚗", searchTerm: "ميكانيكي", names: ["ميكانيكي سيارات"] },
+  { title: "السائقون", emoji: "🚕", searchTerm: "النقل والقيادة", groups: ["النقل والقيادة"] },
+  { title: "عمال التحميل والتنزيل", emoji: "📦", searchTerm: "عامل تحميل وتنزيل", names: ["عامل تحميل وتنزيل"] },
+  { title: "عمال النظافة", emoji: "🧹", searchTerm: "عامل نظافة", names: ["عامل نظافة"] },
+  { title: "الطهاة", emoji: "👨‍🍳", searchTerm: "طباخ", names: ["طباخ", "مساعد طباخ"] },
+  { title: "حراس الأمن", emoji: "🛡️", searchTerm: "حارس أمن", names: ["حارس أمن"] },
+  { title: "المزارعون", emoji: "🌱", searchTerm: "الزراعة والصناعة", groups: ["الزراعة والصناعة"], names: ["مزارع", "عامل مزرعة", "مربي مواشٍ", "عامل دواجن", "فني ري"] },
+  { title: "الحرفيون", emoji: "🛠️", searchTerm: "البناء والحرف", groups: ["البناء والحرف"] },
+  { title: "مندوبو التوصيل وعمال توصيل الطلبات", emoji: "🛵", searchTerm: "مندوب توصيل", names: ["مندوب توصيل"] },
+  { title: "مزارعو القات", emoji: "🌿", searchTerm: "مزارع قات", names: ["مزارع قات"] },
+  { title: "موزعو وبائعو القات", emoji: "🍃", searchTerm: "قات", names: ["بائع قات", "موزع قات"] },
+  { title: "التجارة والمبيعات", emoji: "🛒", searchTerm: "التجارة والخدمات", groups: ["التجارة والخدمات"], names: ["مندوب مبيعات"] },
+  { title: "الأعمال الإدارية والمحاسبة", emoji: "🗂️", searchTerm: "الإدارة والمال", groups: ["الإدارة والمال"] },
+  { title: "مهن أخرى", emoji: "💼", searchTerm: "مهنة أخرى", other: true }
+];
+
+function matchesCategory(job: JobCategoryRow, category: CategoryCard) {
+  return Boolean(
+    (job.category_name && category.names?.includes(job.category_name)) ||
+    (job.category_group && category.groups?.includes(job.category_group))
+  );
+}
 
 export default function OccupationCategories({ onExplore }: { onExplore: (term: string) => void }) {
-  const [query, setQuery] = useState("");
-  const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
-  const groups = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase("ar");
-    return Array.from(new Set(professionCategories.map(item => item.groupAr))).map(group => ({
-      name: group,
-      items: professionCategories.filter(item => item.groupAr === group &&
-        (!normalized || item.nameAr.toLocaleLowerCase("ar").includes(normalized)))
-    })).filter(group => group.items.length > 0);
-  }, [query]);
+  const [jobs, setJobs] = useState<JobCategoryRow[]>([]);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!supabase) { setLoaded(true); return; }
+    let active = true;
+    const loadCounts = async () => {
+      const { data, error } = await supabase.from("jobs")
+        .select("category_name,category_group")
+        .eq("status", "published")
+        .limit(2000);
+      if (!active) return;
+      if (!error) setJobs((data ?? []) as JobCategoryRow[]);
+      setLoaded(true);
+    };
+    void loadCounts();
+    const channel = supabase.channel("occupation-category-counts")
+      .on("postgres_changes", { event: "*", schema: "public", table: "jobs" }, () => { void loadCounts(); })
+      .subscribe();
+    return () => {
+      active = false;
+      void supabase?.removeChannel(channel);
+    };
+  }, []);
+
+  const counts = useMemo(() => categoryCards.map(category =>
+    jobs.filter(job => matchesCategory(job, category)).length
+  ), [jobs]);
 
   return <section className="occupation-section">
     <div className="section-heading">
-      <div><span className="section-kicker">اختر المجال أولاً</span><h2>استكشف فرص العمل حسب المجال</h2></div>
+      <div><span className="section-kicker">اختر المجال أولاً</span><h2>استكشف فرص العمل حسب المهنة</h2></div>
     </div>
-    <label className="auth-field occupation-search">
-      <span>ابحث عن مهنتك</span>
-      <div className="occupation-search-input"><Search size={17}/><input value={query} onChange={event => { setQuery(event.target.value); setExpandedGroup(null); }} placeholder="مثلاً: سائق، طبيب، نجار، مهندس"/></div>
-    </label>
-    {groups.length === 0 ? <p className="empty-state">لم نجد هذه المهنة ضمن التصنيفات الحالية. يمكنك اختيار «مهنة أخرى» وتسجيل اسمها من ملفك المهني.</p> :
-      groups.map(group => {
-        const expanded = expandedGroup === group.name || Boolean(query.trim());
-        return <div className="occupation-group" key={group.name}>
-          <button type="button" className={expanded ? "occupation-category-button expanded" : "occupation-category-button"} onClick={() => setExpandedGroup(expandedGroup === group.name ? null : group.name)} aria-expanded={expanded}>
-            <span className="occupation-icon"><BriefcaseBusiness size={21}/></span>
-            <span className="occupation-category-copy"><strong>{group.name}</strong><small>{group.items.length} مهنة — اضغط لعرض التخصصات</small></span>
-            {expanded ? <ChevronUp size={19}/> : <ChevronDown size={19}/>}
-          </button>
-          {expanded && <div className="occupation-grid">
-            {group.items.map(item => <button className="occupation-card" key={item.slug} onClick={() => onExplore(item.nameAr)}>
-              <span className="occupation-icon"><BriefcaseBusiness size={20}/></span>
-              <strong>{item.nameAr}</strong>
-              <span className="occupation-explore">فتح المهنة والحقول <span aria-hidden="true">←</span></span>
-            </button>)}
-          </div>}
-        </div>;
+    <div className="occupation-card-grid">
+      {categoryCards.map((category, index) => {
+        const count = counts[index] ?? 0;
+        return <button type="button" className="occupation-card occupation-category-tile" key={category.title}
+          onClick={() => onExplore(category.searchTerm)} aria-label={`استكشف ${category.title}`}>
+          <span className="occupation-tile-emoji" aria-hidden="true">{category.emoji}</span>
+          <strong>{category.title}</strong>
+          <span className="occupation-explore">
+            {category.other ? "استكشف الفرص المتاحة" : !loaded || count === 0 ? "استكشف الفرص المتاحة" : count === 1 ? "1 وظيفة متاحة" : `${count.toLocaleString("ar-YE")} وظائف متاحة`}
+            <span aria-hidden="true">←</span>
+          </span>
+        </button>;
       })}
-    <button className="occupation-card occupation-other" onClick={() => onExplore("مهنة أخرى")}>
-      <span className="occupation-icon"><Shapes size={22}/></span>
-      <strong>مهنة أخرى</strong>
-      <span className="occupation-explore">سجّل مهنة غير موجودة في القائمة <span aria-hidden="true">←</span></span>
-    </button>
+    </div>
   </section>;
 }
