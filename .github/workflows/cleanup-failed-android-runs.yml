@@ -69,8 +69,7 @@ jobs:
           while IFS= read -r run_id; do
             [ -n "$run_id" ] || continue
 
-            artifact_names="$(gh api "/repos/$repo/actions/runs/$run_id/artifacts" --jq '[.artifacts[].name] | join("
-")')"
+            artifact_names="$(gh api "/repos/$repo/actions/runs/$run_id/artifacts" --jq '[.artifacts[].name] | join(" ")')"
 
             # Preserve runs carrying release/signing artifacts.
             if grep -Eiq 'signing|release' <<< "$artifact_names"; then
