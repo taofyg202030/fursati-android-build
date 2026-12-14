@@ -1,0 +1,88 @@
+name: Cleanup failed Android build runs
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type DELETE-FAILED-ANDROID-RUNS to confirm deletion'
+        required: true
+        default: 'NO'
+        type: string
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require explicit confirmation
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$CONFIRM" != "DELETE-FAILED-ANDROID-RUNS" ]; then
+            echo "Cancelled. The exact confirmation phrase was not entered."
+            exit 1
+          fi
+
+      - name: Delete failed Android build runs only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          ids_file="$(mktemp)"
+          page=1
+
+          # Collect every matching run ID first, before deleting anything.
+          # This prevents page offsets shifting while runs are removed.
+          while true; do
+            response="$(gh api "/repos/$repo/actions/runs?status=completed&per_page=100&page=$page")"
+            count="$(jq '.workflow_runs | length' <<< "$response")"
+            if [ "$count" -eq 0 ]; then
+              break
+            fi
+
+            jq -r '
+              .workflow_runs[]
+              | select(.conclusion == "failure")
+              | select(
+                  .name == "Android APK build" or
+                  .name == "Android APK" or
+                  .name == "Android live-payment build" or
+                  .name == "Fursati Signed Release APK" or
+                  .name == "Fursati V2 Android APK"
+                )
+              | .id
+            ' <<< "$response" >> "$ids_file"
+
+            if [ "$count" -lt 100 ]; then
+              break
+            fi
+            page=$((page + 1))
+          done
+
+          deleted=0
+          skipped=0
+          while IFS= read -r run_id; do
+            [ -n "$run_id" ] || continue
+
+            artifact_names="$(gh api "/repos/$repo/actions/runs/$run_id/artifacts" --jq '[.artifacts[].name] | join("
+")')"
+
+            # Preserve runs carrying release/signing artifacts.
+            if grep -Eiq 'signing|release' <<< "$artifact_names"; then
+              echo "SKIPPED run $run_id: contains release/signing artifact."
+              skipped=$((skipped + 1))
+              continue
+            fi
+
+            gh api --method DELETE "/repos/$repo/actions/runs/$run_id"
+            echo "DELETED failed Android build run $run_id"
+            deleted=$((deleted + 1))
+          done < "$ids_file"
+
+          echo "Finished. Deleted: $deleted | Preserved (release/signing artifacts): $skipped"
+          rm -f "$ids_file"
