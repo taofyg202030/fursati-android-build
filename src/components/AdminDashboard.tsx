@@ -132,13 +132,12 @@ export default function AdminDashboard() {
         const specs:Record<Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact">,{table:string;select:string;sort:string}> = {
           users:{table:"profiles",select:"id, display_name, role, city, email, phone_number, is_active, created_at",sort:"created_at"},
           jobs:{table:"jobs",select:"id, title, city, status, employment_type, employer_id, created_at",sort:"created_at"},
-          requests:{table:"applications",select:"id, job_id, applicant_id, status, cover_message, created_at",sort:"created_at"},
           payments:{table:"payment_transactions",select:"id, payer_id, purpose, amount_yer, provider, provider_reference, status, verified_at, created_at",sort:"created_at"},
           reports:{table:"reports",select:"id, reporter_id, target_user_id, job_id, reason, details, status, reviewed_by, created_at, resolved_at",sort:"created_at"},
           audit:{table:"audit_logs",select:"id, actor_id, action, entity_type, entity_id, metadata, created_at",sort:"created_at"},
           categories:{table:"job_categories",select:"id, name_ar, slug, parent_id, is_active, sort_order, profession_fields",sort:"sort_order"},
         };
-        const spec=specs[key as Exclude<SectionKey,"verification">];
+        const spec=specs[key as Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact">];
         let query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:false}).limit(100);
         if(key==="categories")query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:true}).limit(200);
         const {data,error:e}=await query;if(e)throw e;setRows((data??[]) as DataRow[]);
