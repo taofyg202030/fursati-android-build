@@ -20,7 +20,8 @@ const purposeLabel = (purpose: string) =>
   purpose === "job_publish" ? "رسوم نشر وظيفة / طلب موظفين" :
   purpose === "contact_unlock" ? "رسوم فتح التواصل" :
   purpose === "seeker_request_publish" ? "رسوم نشر طلب الباحث عن عمل" :
-  purpose === "job_promote" ? "رسوم ترويج وظيفة" : "عملية دفع";
+  purpose === "job_promote" ? "رسوم ترويج وظيفة" :
+  purpose === "employer_search" ? "رسوم البحث عن المرشحين" : "عملية دفع";
 
 const statusLabel = (status: string, hasReceipt: boolean) =>
   status === "verified" ? (hasReceipt ? "إيصال مؤكد" : "تم التأكيد - بيانات الإيصال غير مكتملة") :
