@@ -101,7 +101,7 @@ export default function PaymentCenter({ session }: { session: Session }) {
       <div><span className="section-kicker">سجل الدفع</span><h3><WalletCards size={20}/> المدفوعات والإيصالات</h3></div>
       <button className="text-button" onClick={() => void refresh()} disabled={busy}><RefreshCw size={15}/> تحديث</button>
     </div>
-    <p className="profile-hint">إنشاء الحساب والتصفح مجانيان. تُطلب الرسوم فقط عند بدء نشر خدمة مدفوعة، أو عند فتح التواصل وفق شروط المنصة.</p>
+    <p className="profile-hint">إنشاء الحساب وتصفح الوظائف المنشورة مجانيان. تُطلب الرسوم عند كل عملية نشر، وعند بحث المؤسسة عن المرشحين، وفتح التواصل وتجديده وفق شروط المنصة.</p>
     {error && <p className="auth-error" role="alert">{error}</p>}
     {notice && <p className="auth-success" role="status">{notice}</p>}
     <div className="payment-history-heading"><h4>الإيصالات المؤكدة</h4><span>{confirmedReceipts.length} إيصال</span></div>
