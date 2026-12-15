@@ -7,7 +7,7 @@ import {
   Wallet, XCircle
 } from "lucide-react";
 
-type SectionKey = "users" | "verification" | "jobs" | "requests" | "payments" | "reports" | "audit" | "categories" | "contact";
+type SectionKey = "users" | "verification" | "jobs" | "requests" | "payments" | "revenue" | "reports" | "audit" | "categories" | "contact";
 type DataRow = Record<string, unknown>;
 type RequestRow = {
   user_id: string; organization_name: string; organization_type: string | null;
@@ -18,8 +18,10 @@ type RequestRow = {
 const sections: {id:SectionKey;label:string;icon:typeof Users;description:string}[] = [
   {id:"users",label:"المستخدمون",icon:Users,description:"حسابات المستخدمين وحالاتها"},
   {id:"verification",label:"مراجعة التوثيق",icon:ShieldCheck,description:"طلبات المؤسسات المنتظرة للمراجعة"},
-  {id:"jobs",label:"الوظائف",icon:BriefcaseBusiness,description:"الوظائف المنشورة وحالاتها"},\n  {id:"requests",label:"الطلبات",icon:ClipboardList,description:"طلبات التقديم على الوظائف"},
-  {id:"payments",label:"المدفوعات والإيرادات",icon:Wallet,description:"عمليات الدفع وحالات التحقق والإيرادات"},
+  {id:"jobs",label:"الوظائف",icon:BriefcaseBusiness,description:"الوظائف المنشورة وحالاتها"},
+  {id:"requests",label:"الطلبات",icon:ClipboardList,description:"طلبات التقديم وطلبات الباحثين عن عمل"},
+  {id:"payments",label:"المدفوعات",icon:Wallet,description:"طلبات الدفع والإيصالات وحالات التحقق"},
+  {id:"revenue",label:"الإيرادات",icon:Wallet,description:"الإيرادات المؤكدة من عمليات الدفع الفعلية"},
   {id:"reports",label:"البلاغات",icon:Flag,description:"بلاغات المستخدمين والوظائف"},
   {id:"audit",label:"سجل التدقيق",icon:ScrollText,description:"سجل العمليات الإدارية والنظامية"},
   {id:"categories",label:"التصنيفات المهنية",icon:FolderTree,description:"المهن والتصنيفات المنشورة"},
@@ -34,6 +36,7 @@ const labels: Record<string,string> = {
   actor_id:"منفذ العملية",reason:"سبب البلاغ",details:"التفاصيل",name_ar:"اسم التصنيف",
   requester_id:"مقدم الطلب",target_user_id:"المؤسسة/الطرف الآخر",requester_paid:"دفع مقدم الطلب",
   target_paid:"دفع الطرف الآخر",requester_approved:"موافقة مقدم الطلب",target_approved:"موافقة الطرف الآخر",
+  applicant_id:"مقدم الطلب",job_id:"الوظيفة",user_id:"المستخدم",is_active:"نشط",profession_name:"المهنة",record_type:"نوع الطلب",
 };
 const formatValue = (key:string,value:unknown) => {
   if (value === null || value === undefined || value === "") return "—";
@@ -47,6 +50,7 @@ export default function AdminDashboard() {
   const [allowed,setAllowed]=useState(false),[checked,setChecked]=useState(false);
   const [active,setActive]=useState<SectionKey|null>(null);
   const [rows,setRows]=useState<DataRow[]>([]),[verification,setVerification]=useState<RequestRow[]>([]);
+  const [contactMessages,setContactMessages]=useState<DataRow[]>([]),[revenueTotal,setRevenueTotal]=useState(0);
   const [summary,setSummary]=useState({users:0,pending:0,jobs:0,contacts:0,revenue:0});
   const [selected,setSelected]=useState<RequestRow|null>(null),[note,setNote]=useState("");
   const [links,setLinks]=useState<Record<string,string>>({});
@@ -61,27 +65,71 @@ export default function AdminDashboard() {
   },[]);
   const loadSummary=useCallback(async()=>{
     if(!supabase)return;
-    const [u,v,j,c,p]=await Promise.all([
+    const [u,v,j,c]=await Promise.all([
       supabase.from("profiles").select("id",{count:"exact",head:true}),
       supabase.from("employer_profiles").select("user_id",{count:"exact",head:true}).eq("verification_status","pending"),
       supabase.from("jobs").select("id",{count:"exact",head:true}).eq("status","published"),
-      supabase.from("contact_unlocks").select("id",{count:"exact",head:true}),
-      supabase.from("payment_transactions").select("amount_yer").eq("status","verified")
+      supabase.from("contact_unlocks").select("id",{count:"exact",head:true})
     ]);
-    for(const x of [u,v,j,c,p])if(x.error)throw x.error;
-    const revenue=(p.data??[]).reduce((sum,item)=>sum+Number(item.amount_yer||0),0);
+    for(const x of [u,v,j,c])if(x.error)throw x.error;
+    let revenue=0;
+    for(let from=0;;from+=1000){
+      const {data,error}=await supabase.from("payment_transactions").select("amount_yer")
+        .eq("status","verified").order("created_at",{ascending:true}).range(from,from+999);
+      if(error)throw error;
+      revenue+=(data??[]).reduce((sum,item)=>sum+Number(item.amount_yer||0),0);
+      if((data??[]).length<1000)break;
+    }
     setSummary({users:u.count??0,pending:v.count??0,jobs:j.count??0,contacts:c.count??0,revenue});
   },[]);
   const loadSection=useCallback(async(key:SectionKey)=>{
     if(!supabase)return;
-    setBusy(true);setError("");setRows([]);setVerification([]);setSelected(null);
+    setBusy(true);setError("");setRows([]);setVerification([]);setContactMessages([]);setRevenueTotal(0);setSelected(null);
     try{
       const ok=await checkAdmin();if(!ok)throw new Error("هذه الصفحة مخصصة للمسؤول فقط.");
       if(key==="verification"){
         const {data,error:e}=await supabase.from("employer_profiles").select("user_id, organization_name, organization_type, description, identity_document_path, work_card_path, commercial_register_path, submitted_at, profiles!employer_profiles_user_id_fkey(display_name, city, email, phone_number)").eq("verification_status","pending").order("submitted_at",{ascending:true});
         if(e)throw e;setVerification((data??[]) as unknown as RequestRow[]);
+      }else if(key==="requests"){
+        const [apps,workRequests]=await Promise.all([
+          supabase.from("applications").select("id, job_id, applicant_id, status, cover_message, created_at").order("created_at",{ascending:false}).limit(100),
+          supabase.from("job_seeker_requests").select("id, user_id, profession_name, city, status, experience_years, created_at").order("created_at",{ascending:false}).limit(100)
+        ]);
+        if(apps.error)throw apps.error;if(workRequests.error)throw workRequests.error;
+        setRows([
+          ...(apps.data??[]).map(row=>({...row,record_type:"طلب تقديم على وظيفة"})),
+          ...(workRequests.data??[]).map(row=>({...row,title:row.profession_name,record_type:"طلب باحث عن عمل"}))
+        ].sort((a,b)=>Date.parse(String(b.created_at))-Date.parse(String(a.created_at))).slice(0,150) as DataRow[]);
+      }else if(key==="revenue"){
+        const {data,error:e}=await supabase.from("payment_transactions")
+          .select("id,payer_id,purpose,amount_yer,provider,provider_reference,receipt_number,status,verified_at,created_at")
+          .eq("status","verified").order("verified_at",{ascending:false}).limit(500);
+        if(e)throw e;
+        const paidRows=(data??[]) as DataRow[];
+        setRows(paidRows);
+        setRevenueTotal(paidRows.reduce((sum,row)=>sum+Number(row.amount_yer||0),0));
+      }else if(key==="contact"){
+        const {data:unlockRows,error:e}=await supabase.from("contact_unlocks")
+          .select("id,requester_id,target_user_id,related_job_id,related_seeker_request_id,requester_paid,target_paid,requester_approved,target_approved,status,created_at")
+          .order("created_at",{ascending:false}).limit(100);
+        if(e)throw e;
+        setRows((unlockRows??[]) as DataRow[]);
+        const unlockIds=(unlockRows??[]).map(row=>row.id);
+        if(unlockIds.length){
+          const {data:conversations,error:conversationError}=await supabase.from("conversations")
+            .select("id,contact_unlock_id").in("contact_unlock_id",unlockIds);
+          if(conversationError)throw conversationError;
+          const conversationIds=(conversations??[]).map(row=>row.id);
+          if(conversationIds.length){
+            const {data:messages,error:messagesError}=await supabase.from("messages")
+              .select("id,conversation_id,sender_id,body,message_type,created_at")
+              .in("conversation_id",conversationIds).order("created_at",{ascending:false}).limit(100);
+            if(messagesError)throw messagesError;
+            setContactMessages((messages??[]) as DataRow[]);
+          }
+        }
       }else{
-        const specs:Record<Exclude<SectionKey,"verification">,{table:string;select:string;sort:string}> = {
+        const specs:Record<Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact">,{table:string;select:string;sort:string}> = {
           users:{table:"profiles",select:"id, display_name, role, city, email, phone_number, is_active, created_at",sort:"created_at"},
           jobs:{table:"jobs",select:"id, title, city, status, employment_type, employer_id, created_at",sort:"created_at"},
           requests:{table:"applications",select:"id, job_id, applicant_id, status, cover_message, created_at",sort:"created_at"},
@@ -89,7 +137,6 @@ export default function AdminDashboard() {
           reports:{table:"reports",select:"id, reporter_id, target_user_id, job_id, reason, details, status, reviewed_by, created_at, resolved_at",sort:"created_at"},
           audit:{table:"audit_logs",select:"id, actor_id, action, entity_type, entity_id, metadata, created_at",sort:"created_at"},
           categories:{table:"job_categories",select:"id, name_ar, slug, parent_id, is_active, sort_order, profession_fields",sort:"sort_order"},
-          contact:{table:"contact_unlocks",select:"id, requester_id, target_user_id, related_job_id, requester_paid, target_paid, requester_approved, target_approved, status, created_at",sort:"created_at"}
         };
         const spec=specs[key as Exclude<SectionKey,"verification">];
         let query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:false}).limit(100);
@@ -114,6 +161,39 @@ export default function AdminDashboard() {
     if(e){setError(toArabicError(e,"تعذر الوصول إلى المستند."));return;}
     setLinks(old=>({...old,[label]:data.signedUrl}));
   };
+  const updateJobStatus=async(id:string,status:"paused"|"closed")=>{
+    if(!supabase)return;setBusy(true);setError("");setNotice("");
+    const {error:e}=await supabase.from("jobs").update({status,updated_at:new Date().toISOString()}).eq("id",id);
+    if(e)setError(toArabicError(e,"تعذر تحديث حالة الوظيفة."));
+    else{setNotice("تم تحديث حالة الوظيفة.");await loadSection("jobs");await loadSummary();}
+    setBusy(false);
+  };
+  const updateApplicationStatus=async(id:string,status:"reviewing"|"shortlisted"|"accepted"|"rejected")=>{
+    if(!supabase)return;setBusy(true);setError("");setNotice("");
+    const {error:e}=await supabase.from("applications").update({status,updated_at:new Date().toISOString()}).eq("id",id);
+    if(e)setError(toArabicError(e,"تعذر تحديث حالة الطلب."));
+    else{setNotice("تم تحديث حالة طلب التقديم.");await loadSection("requests");}
+    setBusy(false);
+  };
+  const updateReportStatus=async(id:string,status:"reviewing"|"resolved"|"dismissed")=>{
+    if(!supabase)return;setBusy(true);setError("");setNotice("");
+    const {data:userData,error:userError}=await supabase.auth.getUser();
+    if(userError||!userData.user){setError("تعذر التحقق من حساب المسؤول.");setBusy(false);return;}
+    const {error:e}=await supabase.from("reports").update({
+      status,reviewed_by:userData.user.id,
+      resolved_at:status==="resolved"||status==="dismissed"?new Date().toISOString():null
+    }).eq("id",id);
+    if(e)setError(toArabicError(e,"تعذر تحديث البلاغ."));
+    else{setNotice("تم تحديث حالة البلاغ.");await loadSection("reports");}
+    setBusy(false);
+  };
+  const toggleCategory=async(id:string,isActive:boolean)=>{
+    if(!supabase)return;setBusy(true);setError("");setNotice("");
+    const {error:e}=await supabase.from("job_categories").update({is_active:!isActive}).eq("id",id);
+    if(e)setError(toArabicError(e,"تعذر تحديث التصنيف."));
+    else{setNotice("تم تحديث حالة التصنيف.");await loadSection("categories");}
+    setBusy(false);
+  };
   const review=async(decision:"verified"|"rejected")=>{
     if(!supabase||!selected)return;
     if(decision==="rejected"&&note.trim().length<3){setError("اكتب سبب الرفض أو النواقص بوضوح.");return;}
@@ -134,7 +214,7 @@ export default function AdminDashboard() {
         <div><strong>{summary.users.toLocaleString("ar-YE")}</strong><span>المستخدمون</span></div>
         <div><strong>{summary.revenue.toLocaleString("ar-YE")} ريال</strong><span>إجمالي الإيرادات المؤكدة</span></div>
         <div><strong>{summary.pending.toLocaleString("ar-YE")}</strong><span>وثائق بانتظار المراجعة</span></div>
-        <div><strong>{summary.jobs.toLocaleString("ar-YE")}</strong><span>وظائف مفتوحة</span></div>
+        <div><strong>{summary.jobs.toLocaleString("ar-YE")}</strong><span>وظائف منشورة</span></div>
         <div><strong>{summary.contacts.toLocaleString("ar-YE")}</strong><span>طلبات التواصل</span></div>
       </div>
       <div className="admin-v2-menu">{sections.map(item=>{const Icon=item.icon;return <button key={item.id} onClick={()=>void loadSection(item.id)}><span className="admin-v2-icon"><Icon size={21}/></span><span className="admin-v2-menu-copy"><strong>{item.label}</strong><small>{item.description}</small></span><ArrowRight size={17}/></button>;})}</div>
@@ -151,8 +231,15 @@ export default function AdminDashboard() {
           <div className="admin-actions"><button className="primary-button" disabled={busy} onClick={()=>void review("verified")}><CheckCircle2 size={17}/> اعتماد المؤسسة</button><button className="secondary-button" disabled={busy} onClick={()=>void review("rejected")}><XCircle size={17}/> رفض</button></div>
         </div>}
       </>:<>
+        {active==="revenue"&&<div className="admin-v2-revenue-total"><strong>{revenueTotal.toLocaleString("ar-YE")} ريال</strong><span>إجمالي المدفوعات المؤكدة المعروضة</span></div>}
         <div className="admin-count">عدد السجلات المعروضة: <strong>{rows.length}</strong>{rows.length===100?" — تم عرض أحدث 100 سجل":""}</div>
-        {rows.length===0?<div className="empty-state">لا توجد بيانات في هذا القسم حالياً.</div>:<div className="admin-v2-records">{rows.map((row,index)=><article className="admin-v2-record" key={String(row.id??index)}><div className="admin-v2-record-title"><strong>{String(row.title??row.organization_name??row.display_name??row.name_ar??row.action??row.reason??row.id??"سجل")}</strong><span>{formatValue("status",row.status??row.verification_status??row.role??"")}</span></div><dl>{Object.entries(row).filter(([key])=>!["id","title","organization_name","display_name","name_ar","action","reason"].includes(key)).slice(0,7).map(([key,value])=><div key={key}><dt>{labels[key]??key}</dt><dd>{formatValue(key,value)}</dd></div>)}</dl></article>)}</div>}
+        {rows.length===0?<div className="empty-state">لا توجد بيانات في هذا القسم حالياً.</div>:<div className="admin-v2-records">{rows.map((row,index)=><article className="admin-v2-record" key={String(row.id??index)}><div className="admin-v2-record-title"><strong>{String(row.title??row.organization_name??row.display_name??row.profession_name??row.name_ar??row.action??row.reason??row.id??"سجل")}</strong><span>{formatValue("status",row.status??row.verification_status??row.role??"")}</span></div><dl>{Object.entries(row).filter(([key])=>!["id","title","organization_name","display_name","name_ar","action","reason"].includes(key)).slice(0,7).map(([key,value])=><div key={key}><dt>{labels[key]??key}</dt><dd>{formatValue(key,value)}</dd></div>)}</dl>
+          {active==="jobs"&&row.status==="published"&&<div className="admin-actions"><button className="secondary-button" disabled={busy} onClick={()=>void updateJobStatus(String(row.id),"paused")}>إيقاف مؤقت</button><button className="secondary-button" disabled={busy} onClick={()=>void updateJobStatus(String(row.id),"closed")}>إغلاق الوظيفة</button></div>}
+          {active==="requests"&&row.record_type==="طلب تقديم على وظيفة"&&row.status!=="rejected"&&<div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"reviewing")}>قيد المراجعة</button><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"shortlisted")}>ترشيح</button><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"accepted")}>قبول</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"rejected")}>رفض</button></div>}
+          {active==="reports"&&row.status!=="resolved"&&row.status!=="dismissed"&&<div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void updateReportStatus(String(row.id),"reviewing")}>بدء المراجعة</button><button className="text-button" disabled={busy} onClick={()=>void updateReportStatus(String(row.id),"resolved")}>حل البلاغ</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateReportStatus(String(row.id),"dismissed")}>إغلاق دون إجراء</button></div>}
+          {active==="categories"&&<div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void toggleCategory(String(row.id),Boolean(row.is_active))}>{row.is_active?"إيقاف التصنيف":"تفعيل التصنيف"}</button></div>}
+        </article>)}</div>}
+        {active==="contact"&&contactMessages.length>0&&<section className="admin-v2-contact-messages"><h4>أحدث رسائل المحادثات</h4>{contactMessages.map(message=><article key={String(message.id)}><strong>المرسل: {String(message.sender_id)}</strong><p>{String(message.body??(message.message_type==="image"?"مرفق صورة":"مرفق صوتي"))}</p><small>{formatValue("created_at",message.created_at)}</small></article>)}</section>}
       </>}
     </>}
     {busy&&<p className="admin-v2-loading">جارٍ تحميل البيانات…</p>}
