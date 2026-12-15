@@ -101,6 +101,9 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         const { data: quota, error: quotaError } = await supabase.rpc("get_employer_search_status");
         if (quotaError) throw quotaError;
         setEmployerSearchRemaining(Number(quota?.[0]?.remaining_today ?? 5));
+        const { data: openSession, error: openSessionError } = await supabase.rpc("get_my_open_employer_search_session");
+        if (openSessionError) throw openSessionError;
+        setEmployerSearchSessionId(typeof openSession === "string" ? openSession : null);
         setDrafts([]); setDraftPayments({}); setIncomingRequests([]);
         return;
       }
@@ -173,6 +176,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
             setNotice("تم تأكيد رسوم البحث 200 ريال. ظهرت نتائج المرشحين الخاصة بهذه العملية.");
             const { data: quota } = await client.rpc("get_employer_search_status");
             setEmployerSearchRemaining(Number(quota?.[0]?.remaining_today ?? 0));
+            setEmployerSearchSessionId(null);
           } else {
             setNotice(checkout.purpose === "contact_unlock"
               ? "تم تأكيد دفعة فتح التواصل. يجري تحديث حالة موافقة الطرفين والرصيد المتبقي."
@@ -285,15 +289,20 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         qualification: qualificationFilter,
         profession: initialProfessionName || ""
       };
-      const { data: sessionId, error: sessionError } = await supabase.rpc("create_employer_search_session", { p_filters: filters });
-      if (sessionError) throw sessionError;
-      if (!sessionId) throw new Error("تعذر إنشاء جلسة البحث المدفوع.");
-      setEmployerSearchSessionId(sessionId);
+      let sessionId = employerSearchSessionId;
+      if (!sessionId) {
+        const { data: createdSession, error: sessionError } = await supabase.rpc("create_employer_search_session", { p_filters: filters });
+        if (sessionError) throw sessionError;
+        if (typeof createdSession !== "string") throw new Error("تعذر إنشاء جلسة البحث المدفوع.");
+        sessionId = createdSession;
+        setEmployerSearchSessionId(sessionId);
+      }
       const { data, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
         body: { purpose: "employer_search", employer_search_session_id: sessionId }
       });
       if (paymentError) {
-        await supabase.rpc("cancel_my_employer_search_session", { p_session_id: sessionId });
+        const { data: cancelled } = await supabase.rpc("cancel_my_employer_search_session", { p_session_id: sessionId });
+        if (cancelled === true) setEmployerSearchSessionId(null);
         throw paymentError;
       }
       if (!data?.payment) throw new Error(data?.error || "تعذر تجهيز رسوم البحث.");
@@ -552,7 +561,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
     <div className="checkout-card employer-search-payment-panel">
       <strong>بحث المرشحين للمؤسسات الموثقة</strong>
       <p>كل عملية بحث تكلف 200 ريال، والحد الأقصى خمس عمليات في اليوم. المتبقي اليوم: {employerSearchRemaining ?? "—"} من 5.</p>
-      <button className="primary-button" disabled={busy || employerSearchRemaining === 0} onClick={() => void startEmployerSearch()}>{busy ? "جارٍ تجهيز الدفع..." : "ابدأ البحث وادفع 200 ريال"}</button>
+      <button className="primary-button" disabled={busy || employerSearchRemaining === 0} onClick={() => void startEmployerSearch()}>{busy ? "جارٍ تجهيز الدفع..." : employerSearchSessionId ? "استكمال دفع البحث الحالي — 200 ريال" : "ابدأ البحث وادفع 200 ريال"}</button>
     </div>
     <p className="profile-hint">عدد النتائج: {filtered.length}</p>
     <p className="seeker-privacy-note">🔒 لا تظهر أرقام الهواتف أو البريد أو وثائق الهوية هنا — إطلاقاً. فتح التواصل يتطلب رسوم 200 ريال لكل طرف بعد موافقتكم.</p>
