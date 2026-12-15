@@ -235,15 +235,14 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       } else {
         setNotice("وجدنا مسودة حديثة للمهنة والمدينة نفسيهما؛ سنكمل عليها بدلاً من إنشاء نسخة مكررة.");
       }
-      const { data, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
-        body: { purpose: "seeker_request_publish", seeker_request_id: draftId }
+      if (!draftId) throw new Error("تعذر تحديد مسودة طلب العمل.");
+      const { error: publishError } = await supabase.rpc("publish_my_seeker_request_free", {
+        p_request_id: draftId
       });
-      if (paymentError) throw paymentError;
-      if (!data?.payment) throw new Error(data?.error || "تم حفظ الطلب كمسودة، لكن تعذر إنشاء طلب الدفع.");
-      if (data.payment.pay_url) { window.location.assign(data.payment.pay_url); return; }
-      setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
-      setReference("");
-      setNotice("تم حفظ المسودة وتجهيز بيانات الدفع. راجع المبلغ وبيانات محفظة جيب قبل الانتقال إلى إيصالات.");
+      if (publishError) throw publishError;
+      setShowForm(false);
+      setNotice("تم نشر طلبك المهني مجاناً، وأصبح ظاهراً للجهات التي تبحث عن أصحاب هذه المهنة.");
+      await load();
     } catch (cause) {
       setError(toArabicError(cause, "تعذر إنشاء طلب العمل."));
     } finally { paymentActionLock.current = false; setBusy(false); }
@@ -371,7 +370,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       if (role !== "job_seeker") { setError("نشر طلب العمل متاح لحسابات الباحثين عن عمل فقط. نوع حسابك الحالي لا يملك صلاحية النشر."); return; }
       setShowForm(value => !value);
     }}>
-      <BriefcaseBusiness size={17}/>{showForm ? "إغلاق نموذج طلب العمل" : "نشر طلب عمل — 200 ريال"}
+      <BriefcaseBusiness size={17}/>{showForm ? "إغلاق نموذج طلب العمل" : "نشر طلب عمل مجاناً"}
     </button>
     {!session && <p className="profile-hint">تصفح طلبات الباحثين مجاني. سجّل الدخول لنشر طلبك المهني.</p>}
     {error && <p className="auth-error" role="alert">{error}</p>}
@@ -421,8 +420,8 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         {["دوام كامل","دوام جزئي","عمل يومي","عمل مؤقت","عن بُعد"].map(value => <label className="profile-check" key={value}><input type="checkbox" checked={employment.includes(value)} onChange={() => toggle(value, employment, setEmployment)}/><span>{value}</span></label>)}
       </div></fieldset>
       <label className="auth-field"><span>المهارات</span><input value={skills} onChange={event => setSkills(event.target.value)} placeholder="افصل المهارات بفاصلة"/></label>
-      <p className="profile-hint">يُحفظ الطلب كمسودة أولاً، ولا يظهر في القوائم العامة إلا بعد تأكيد الدفع عبر محفظة جيب من خلال إيصالات لرسوم النشر 200 ريال.</p>
-      <button className="primary-button" disabled={busy} onClick={() => void publishRequest()}>{busy ? "جارٍ الحفظ وتجهيز الدفع..." : "حفظ الطلب ومتابعة دفع 200 ريال"}</button>
+      <p className="profile-hint">نشر طلبك المهني مجاني. بعد مراجعة البيانات، سيظهر طلبك للجهات التي تبحث عن أصحاب هذه المهنة.</p>
+      <button className="primary-button" disabled={busy} onClick={() => void publishRequest()}>{busy ? "جارٍ حفظ ونشر الطلب..." : "حفظ ونشر طلب العمل مجاناً"}</button>
     </div>}
     {checkout && <div className="job-detail-overlay payment-checkout-overlay"><section className="job-detail-panel checkout-page">
       <div className="job-form-heading"><h3>{checkout.purpose === "contact_unlock" ? "إتمام دفع رسوم فتح التواصل" : "إتمام دفع رسوم نشر طلب العمل"}</h3><button className="icon-button" onClick={() => setCheckout(null)} aria-label="إغلاق صفحة الدفع والعودة للمسودة"><X size={18}/></button></div>
