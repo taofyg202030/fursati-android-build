@@ -44,12 +44,7 @@ DROP POLICY IF EXISTS "public can view published work requests" ON public.job_se
 DROP POLICY IF EXISTS "employers view paid directory requests" ON public.job_seeker_requests;
 CREATE POLICY "employers view paid directory requests"
   ON public.job_seeker_requests FOR SELECT TO authenticated
-  USING (
-    user_id = auth.uid()
-    OR public.is_admin()
-    OR public.is_admin()
-  )
-  );
+  USING (user_id = auth.uid() OR public.is_admin());
 
 -- Create one paid search reservation. The daily quota counts successful payments and live reservations,
 -- preventing parallel checkout sessions from exceeding five.
