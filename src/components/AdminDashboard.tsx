@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
+import AdminSupportMessages from "./AdminSupportMessages";
 import {
   ArrowRight, BriefcaseBusiness, CheckCircle2, ClipboardList, FileText,
   Flag, FolderTree, Mail, RefreshCw, ScrollText, ShieldCheck, Users,
@@ -55,7 +56,7 @@ const formatValue = (key:string,value:unknown) => {
   return String(value);
 };
 export default function AdminDashboard() {
-  const [allowed,setAllowed]=useState(false),[checked,setChecked]=useState(false);
+  const [allowed,setAllowed]=useState(false),[checked,setChecked]=useState(false),[adminUserId,setAdminUserId]=useState("");
   const [active,setActive]=useState<SectionKey|null>(null);
   const [rows,setRows]=useState<DataRow[]>([]),[verification,setVerification]=useState<RequestRow[]>([]);
   const [contactMessages,setContactMessages]=useState<DataRow[]>([]),[revenueTotal,setRevenueTotal]=useState(0);
@@ -69,6 +70,7 @@ export default function AdminDashboard() {
     if(!supabase)return false;
     const {data:userData,error:userError}=await supabase.auth.getUser(); if(userError)throw userError;
     if(!userData.user)throw new Error("يرجى تسجيل الدخول بحساب الإدارة.");
+    setAdminUserId(userData.user.id);
     const {data:me,error:meError}=await supabase.from("profiles").select("role").eq("id",userData.user.id).single();
     if(meError)throw meError; const ok=me?.role==="admin"; setAllowed(ok);setChecked(true);return ok;
   },[]);
@@ -247,6 +249,7 @@ export default function AdminDashboard() {
       <div className="admin-v2-menu">{sections.map(item=>{const Icon=item.icon;return <button key={item.id} onClick={()=>void loadSection(item.id)}><span className="admin-v2-icon"><Icon size={21}/></span><span className="admin-v2-menu-copy"><strong>{item.label}</strong><small>{item.description}</small></span><ArrowRight size={17}/></button>;})}</div>
     </>:<>
       <div className="admin-v2-section-head"><button onClick={()=>{setActive(null);setSelected(null);setError("");setNotice("");}}><ArrowRight size={17}/> رجوع للوحة الإدارة</button><h3>{activeSection?.label}</h3><p>{activeSection?.description}</p></div>
+      {active==="contact"&&<AdminSupportMessages isAdmin={true} userId={adminUserId}/>}
       {active==="verification"?<>
         <div className="admin-count">طلبات قيد المراجعة: <strong>{verification.length}</strong></div>
         {verification.length===0?<div className="empty-state">لا توجد طلبات توثيق معلّقة حالياً.</div>:verification.map(row=><button className="verification-row" key={row.user_id} onClick={()=>{setSelected(row);setLinks({});setNote("");}}>
