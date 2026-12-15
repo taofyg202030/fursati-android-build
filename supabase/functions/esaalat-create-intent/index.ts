@@ -263,7 +263,14 @@ Deno.serve(async (req) => {
       }
       if (!active.esaalat_intent_id && active.esaalat_order_id) {
         if (Number(active.amount_yer) !== amount) {
-          return json({ error: "An existing contact payment attempt has a different amount and needs review." }, 409);
+          return json({
+            error: `يوجد حجز دفع قائم بقيمة ${Number(active.amount_yer)} ريال لهذا التواصل ولم يكتمل ربطه بإيصالات بعد. لم ننشئ طلباً جديداً بقيمة ${amount} ريال لتجنب التكرار.`,
+            active_amount_yer: Number(active.amount_yer),
+            requested_amount_yer: amount,
+            active_payment_payer: "current_user",
+            active_provider_status: "RESERVATION_PENDING",
+            payment_created: false,
+          }, 409);
         }
         reservedPayment = {
           id: active.id,
