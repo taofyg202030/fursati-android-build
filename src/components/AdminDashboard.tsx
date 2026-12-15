@@ -35,7 +35,7 @@ const labels: Record<string,string> = {
   amount_yer:"المبلغ (ريال)",purpose:"الغرض",provider:"وسيلة الدفع",provider_reference:"مرجع العملية",
   verified_at:"تاريخ التحقق",receipt_number:"رقم الإيصال",action:"العملية",entity_type:"نوع السجل",entity_id:"معرّف السجل",
   actor_id:"منفذ العملية",reason:"سبب البلاغ",details:"التفاصيل",name_ar:"اسم التصنيف",
-  requester_id:"مقدم الطلب",target_user_id:"المؤسسة/الطرف الآخر",requester_paid:"دفع مقدم الطلب",
+  requester_id:"مقدم الطلب",target_user_id:"المؤسسة/الطرف الآخر",user_id:"صاحب الطلب",display_name:"اسم الباحث",profession_slug:"رمز المهنة",work_shift:"فترة العمل",employment_type:"نوع الدوام",skills:"المهارات",bio:"نبذة مهنية",published_at:"تاريخ النشر",experience_years:"سنوات الخبرة",requester_paid:"دفع مقدم الطلب",
   target_paid:"دفع الطرف الآخر",requester_approved:"موافقة مقدم الطلب",target_approved:"موافقة الطرف الآخر",
   applicant_id:"مقدم الطلب",job_id:"الوظيفة",user_id:"المستخدم",is_active:"نشط",profession_name:"المهنة",record_type:"نوع الطلب",
 };
@@ -104,7 +104,7 @@ export default function AdminDashboard() {
       }else if(key==="requests"){
         const [apps,workRequests]=await Promise.all([
           supabase.from("applications").select("id, job_id, applicant_id, status, cover_message, created_at").order("created_at",{ascending:false}).limit(100),
-          supabase.from("job_seeker_requests").select("id, user_id, profession_name, city, status, experience_years, created_at").order("created_at",{ascending:false}).limit(100)
+          supabase.rpc("admin_list_job_seeker_requests")
         ]);
         if(apps.error)throw apps.error;if(workRequests.error)throw workRequests.error;
         setRows([
