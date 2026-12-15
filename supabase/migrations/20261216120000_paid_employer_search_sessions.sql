@@ -158,6 +158,10 @@ BEGIN
         ILIKE '%' || (v_filters->>'query') || '%')
     AND (COALESCE(v_filters->>'min_experience','') = '' OR
       COALESCE(sp.experience_years,r.experience_years,0) >= (v_filters->>'min_experience')::numeric)
+    AND (COALESCE(v_filters->>'qualification','') = '' OR
+      COALESCE(sp.profession_fields->>'education',sp.profession_fields->>'qualification','') ILIKE '%' || (v_filters->>'qualification') || '%')
+    AND (COALESCE(v_filters->>'profession','') = '' OR
+      r.profession_name ILIKE '%' || (v_filters->>'profession') || '%')
   ORDER BY r.published_at DESC NULLS LAST;
 END;
 $$;
@@ -325,6 +329,25 @@ BEGIN
 END;
 $function$;
 
+CREATE OR REPLACE FUNCTION public.cancel_my_employer_search_session(p_session_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $
+DECLARE v_user uuid := auth.uid();
+BEGIN
+  IF v_user IS NULL THEN RAISE EXCEPTION 'AUTH_REQUIRED'; END IF;
+  UPDATE public.employer_search_sessions s SET status='cancelled'
+  WHERE s.id=p_session_id AND s.employer_id=v_user AND s.status='awaiting_payment'
+    AND NOT EXISTS (
+      SELECT 1 FROM public.payment_transactions pt
+      WHERE pt.employer_search_session_id=s.id AND pt.status IN ('pending','under_review','verified')
+    );
+  RETURN FOUND;
+END;
+$;
+
 -- Registration remains free; seeker publication is billable at 200 YER.
 CREATE OR REPLACE FUNCTION public.reject_nonbillable_publication_payment_insert()
 RETURNS trigger
@@ -345,6 +368,8 @@ REVOKE ALL ON FUNCTION public.get_public_seeker_requests() FROM PUBLIC, anon, au
 REVOKE ALL ON FUNCTION public.create_employer_search_session(jsonb) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.get_paid_seeker_search_results(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.get_employer_search_status() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.cancel_my_employer_search_session(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.create_employer_search_session(jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_paid_seeker_search_results(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_employer_search_status() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.cancel_my_employer_search_session(uuid) TO authenticated;
