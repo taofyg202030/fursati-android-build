@@ -103,7 +103,6 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         setDrafts([]); setDraftPayments({}); setIncomingRequests([]);
         return;
       }
-      setEmployerSearchRemaining(null);
       if (session) {
         const { data: ownDrafts, error: draftError } = await supabase.rpc("get_my_seeker_request_drafts");
         if (draftError) throw draftError;
