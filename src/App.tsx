@@ -184,6 +184,7 @@ export default function App() {
       setOtp("");
       setAuthPassword("");
       setAuthMessage("تم تأكيد الحساب وحفظ كلمة المرور. يمكنك تسجيل الدخول لاحقاً دون رمز تحقق.");
+      if (authMode === "signup") setTab("account");
     } catch (error) {
       setAuthError(toArabicError(error, "رمز التحقق غير صحيح أو انتهت صلاحيته."));
     } finally {
@@ -242,7 +243,7 @@ export default function App() {
       {tab === "messages" && <ChatPanel session={session}/>}
       {tab === "alerts" && <NotificationsPanel session={session}/>}
       {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>تسجيل آمن: رمز عند إنشاء الحساب، وكلمة مرور عند تسجيل الدخول.</p></div>
-      {session ? <><div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> المحادثات والرسائل <span>فتح</span></button></div><ProfileEditor session={session} onSignOut={signOut}/><AccountSecuritySettings onSignOut={signOut}/><PreferencesSettings session={session}/><PaymentCenter session={session}/></> : <>
+      {session ? <><div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> المحادثات والرسائل <span>فتح</span></button></div><PaymentCenter session={session}/><ProfileEditor session={session} onSignOut={signOut}/><AccountSecuritySettings onSignOut={signOut}/><PreferencesSettings session={session}/></> : <>
         <div className="auth-card">
           <div className="auth-mode"><button className={authMode === "signup" ? "selected" : ""} onClick={() => {setAuthMode("signup");setOtpSent(false);setAuthError("");}}>إنشاء حساب</button><button className={authMode === "login" ? "selected" : ""} onClick={() => {setAuthMode("login");setOtpSent(false);setAuthError("");}}>تسجيل الدخول</button></div>
           {!recoveryMode && authMode === "signup" && <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>}
