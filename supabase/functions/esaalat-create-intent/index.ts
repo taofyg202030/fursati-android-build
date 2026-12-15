@@ -56,7 +56,7 @@ Deno.serve(async (req) => {
   let contactUnlockId: string | null = null;
   let jobId: string | null = null;
   let seekerRequestId: string | null = null;
-  let reservedPayment: { id: string; orderId: string; amount: number; coversOtherShare: boolean } | null = null;
+  let reservedPayment: { id: string; orderId: string; amount: number } | null = null;
 
   const { data: profile, error: profileError } = await admin.from("profiles")
     .select("role").eq("id", user.id).maybeSingle();
@@ -284,7 +284,6 @@ Deno.serve(async (req) => {
           id: active.id,
           orderId: active.esaalat_order_id,
           amount: Number(active.amount_yer),
-          coversOtherShare: Boolean(active.covers_other_share),
         };
         continue;
       }
@@ -299,7 +298,7 @@ Deno.serve(async (req) => {
         try { await expireLocalPayment(active.id, providerStatus); }
         catch { return json({ error: "An expired contact payment could not be closed locally." }, 500); }
       } else {
-        if (Number(active.amount_yer) !== amount) {
+        if (Number(active.amount_yer) !== amount || Boolean(active.covers_other_share) !== payForOther) {
           return json({
             error: `يوجد طلب دفع قائم بقيمة ${Number(active.amount_yer)} ريال. لم يتم إنشاء طلب جديد بقيمة ${amount} ريال حتى لا يحدث خصم مزدوج. أكمل الطلب الحالي أو انتظر انتهاء صلاحيته.`,
             active_amount_yer: Number(active.amount_yer),
