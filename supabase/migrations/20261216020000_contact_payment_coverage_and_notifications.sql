@@ -86,7 +86,7 @@ BEGIN
       END IF;
     ELSIF NEW.purpose = 'job_promote' THEN
       IF NEW.amount_yer <> 200 OR NEW.job_id IS NULL OR NEW.contact_unlock_id IS NOT NULL OR NEW.seeker_request_id IS NOT NULL
-         OR NEW.provider <> 'esaalat' OR NOT v_service_role THEN
+         OR NEW.provider <> 'esaalat' OR NOT v_service_role OR NEW.covers_other_share THEN
         RAISE EXCEPTION 'Job promotion payment must be a trusted Esaalat reservation for exactly 200 YER';
       END IF;
       SELECT * INTO v_job FROM public.jobs WHERE id = NEW.job_id FOR UPDATE;
@@ -95,7 +95,7 @@ BEGIN
       END IF;
     ELSIF NEW.purpose = 'seeker_request_publish' THEN
       IF NEW.amount_yer <> 200 OR NEW.seeker_request_id IS NULL OR NEW.job_id IS NOT NULL
-         OR NEW.contact_unlock_id IS NOT NULL OR NEW.provider <> 'esaalat' OR NOT v_service_role THEN
+         OR NEW.contact_unlock_id IS NOT NULL OR NEW.provider <> 'esaalat' OR NOT v_service_role OR NEW.covers_other_share THEN
         RAISE EXCEPTION 'Seeker request publication payment must be a trusted Esaalat reservation for exactly 200 YER';
       END IF;
       SELECT * INTO v_request FROM public.job_seeker_requests WHERE id = NEW.seeker_request_id FOR UPDATE;
