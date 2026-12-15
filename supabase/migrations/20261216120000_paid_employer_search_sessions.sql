@@ -89,7 +89,7 @@ LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $quota$
 DECLARE v_user uuid := auth.uid(); v_count integer; v_day_start timestamptz;
 BEGIN
   IF v_user IS NULL OR NOT EXISTS (
@@ -104,7 +104,7 @@ BEGIN
     AND (s.status='paid' OR (s.status='awaiting_payment' AND (pt.id IS NULL OR pt.status IN ('pending','under_review'))));
   RETURN QUERY SELECT v_count, GREATEST(0,5-v_count);
 END;
-$;
+$quota$;
 
 -- Returns only non-sensitive candidate fields and only after this employer's session is paid.
 CREATE OR REPLACE FUNCTION public.get_paid_seeker_search_results(p_session_id uuid)
