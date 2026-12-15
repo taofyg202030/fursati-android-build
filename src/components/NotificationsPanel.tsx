@@ -15,7 +15,8 @@ const notificationKindLabels: Record<string, string> = {
   application_received: "طلب تقديم جديد",
   application_status: "تحديث طلب تقديم",
   employer_verification: "توثيق مؤسسة",
-  admin_support_message: "رسالة إدارية مجانية"
+  admin_support_message: "رسالة إدارية مجانية",
+  seeker_request_closed: "تم إغلاق طلب العمل"
 };
 
 type NotificationRow = {
