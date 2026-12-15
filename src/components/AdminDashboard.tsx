@@ -37,7 +37,7 @@ const labels: Record<string,string> = {
   actor_id:"منفذ العملية",actor_id_name:"اسم المنفذ",payer_id_name:"اسم صاحب الدفع",employer_id_name:"اسم المؤسسة",applicant_id_name:"اسم المتقدم",reporter_id_name:"اسم المبلّغ",target_user_id_name:"اسم الطرف الآخر",reviewed_by_name:"اسم المراجع",user_id_name:"اسم صاحب الطلب",reason:"سبب البلاغ",details:"التفاصيل",name_ar:"اسم التصنيف",
   requester_id:"مقدم الطلب",target_user_id:"المؤسسة/الطرف الآخر",profession_slug:"رمز المهنة",work_shift:"فترة العمل",skills:"المهارات",bio:"نبذة مهنية",published_at:"تاريخ النشر",experience_years:"سنوات الخبرة",requester_paid:"دفع مقدم الطلب",
   target_paid:"دفع الطرف الآخر",requester_approved:"موافقة مقدم الطلب",target_approved:"موافقة الطرف الآخر",
-  applicant_id:"مقدم الطلب",job_id:"الوظيفة",user_id:"صاحب الطلب",is_active:"نشط",profession_name:"المهنة",record_type:"نوع الطلب",
+  applicant_id:"مقدم الطلب",job_id:"الوظيفة",user_id:"صاحب الطلب",is_active:"الحساب نشط",registration_paid:"رسوم التسجيل مدفوعة",profession_name:"المهنة",record_type:"نوع الطلب",
 };
 const formatValue = (key:string,value:unknown) => {
   if (value === null || value === undefined || value === "") return "—";
@@ -189,7 +189,7 @@ export default function AdminDashboard() {
         }
       }else{
         const specs:Record<Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact">,{table:string;select:string;sort:string}> = {
-          users:{table:"profiles",select:"id, display_name, role, city, email, phone_number, is_active, created_at",sort:"created_at"},
+          users:{table:"profiles",select:"id, display_name, role, city, email, phone_number, is_active, registration_paid, created_at",sort:"created_at"},
           jobs:{table:"jobs",select:"id, title, city, status, employment_type, employer_id, created_at",sort:"created_at"},
           payments:{table:"payment_transactions",select:"id, payer_id, purpose, amount_yer, provider, provider_reference, receipt_number, review_note, status, verified_at, created_at",sort:"created_at"},
           reports:{table:"reports",select:"id, reporter_id, target_user_id, job_id, reason, details, status, reviewed_by, created_at, resolved_at",sort:"created_at"},
