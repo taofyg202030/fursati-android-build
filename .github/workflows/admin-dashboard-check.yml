@@ -1,9 +1,6 @@
 name: Admin dashboard typecheck and web build
 
 on:
-  push:
-    branches:
-      - feature/complete-paid-chat-promotion-system
   workflow_dispatch:
 
 permissions:
