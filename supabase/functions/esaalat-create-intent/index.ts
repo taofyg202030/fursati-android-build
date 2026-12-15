@@ -47,19 +47,19 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
 
   const purpose = body.purpose;
-  if (purpose !== "contact_unlock" && purpose !== "job_publish" && purpose !== "seeker_request_publish" && purpose !== "job_promote") {
+  if (purpose !== "registration" && purpose !== "contact_unlock" && purpose !== "job_publish" && purpose !== "seeker_request_publish" && purpose !== "job_promote") {
     return json({ error: "Unsupported payment purpose." }, 400);
   }
   if (body.pay_for_both === true && body.pay_for_other === true) return json({ error: "اختر الدفع عن الطرفين أو عن الطرف الآخر، وليس الخيارين معاً." }, 400);
   const payForOther = purpose === "contact_unlock" && body.pay_for_other === true;
-  const amount = purpose === "job_publish" || purpose === "job_promote" || purpose === "seeker_request_publish" ? 200 : (body.pay_for_both === true ? 400 : 200);
+  const amount = purpose === "registration" || purpose === "job_publish" || purpose === "job_promote" || purpose === "seeker_request_publish" ? 200 : (body.pay_for_both === true ? 400 : 200);
   let contactUnlockId: string | null = null;
   let jobId: string | null = null;
   let seekerRequestId: string | null = null;
   let reservedPayment: { id: string; orderId: string; amount: number } | null = null;
 
   const { data: profile, error: profileError } = await admin.from("profiles")
-    .select("role,is_active").eq("id", user.id).maybeSingle();
+    .select("role,is_active,registration_paid").eq("id", user.id).maybeSingle();
   if (profileError) return json({ error: "Could not verify account status." }, 500);
   if (!profile) return json({ error: "Account profile was not found." }, 404);
   if (profile.is_active !== true) return json({ error: "حسابك غير نشط حالياً، لا يمكن إنشاء طلب دفع جديد." }, 403);
@@ -184,7 +184,44 @@ Deno.serve(async (req) => {
   const isTerminalIntent = (status: string) =>
     ["EXPIRED", "CANCELLED", "WRONG_AMOUNT"].includes(status);
 
-  if (purpose === "job_publish" || purpose === "seeker_request_publish" || purpose === "job_promote") {
+  if (purpose === "registration") {
+    if (profile.registration_paid === true) {
+      return json({ error: "تم سداد رسوم التسجيل لمرة واحدة بالفعل.", payment_created: false }, 409);
+    }
+    const { data: existing, error: existingError } = await admin.from("payment_transactions")
+      .select("id,status,provider,esaalat_intent_id,esaalat_order_id,amount_yer")
+      .eq("payer_id", user.id).eq("purpose", "registration")
+      .in("status", ["pending", "under_review", "verified"])
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (existingError) return json({ error: "Could not check the existing registration payment." }, 500);
+    if (existing?.status === "verified") {
+      return json({ error: "تم تأكيد رسوم التسجيل بالفعل. حدّث ملفك الشخصي.", payment_created: false }, 409);
+    }
+    if (existing) {
+      if (existing.provider !== "esaalat") {
+        return json({ error: "توجد رسوم تسجيل سابقة قيد المراجعة. تواصل مع الإدارة قبل إنشاء دفع جديد.", payment_created: false }, 409);
+      }
+      if (Number(existing.amount_yer) !== 200) {
+        return json({ error: "قيمة طلب رسوم التسجيل السابق غير صحيحة؛ يلزم مراجعة الإدارة.", payment_created: false }, 409);
+      }
+      if (existing.esaalat_intent_id) {
+        let existingIntent: Record<string, unknown>;
+        try { existingIntent = await readIntent(existing.esaalat_intent_id); }
+        catch { return json({ error: "تعذر التحقق من طلب التسجيل السابق لدى إيصالات. لم ننشئ طلباً جديداً.", payment_created: false }, 502); }
+        const providerStatus = String(existingIntent.status ?? "").toUpperCase();
+        if (isTerminalIntent(providerStatus)) {
+          try { await expireLocalPayment(existing.id, providerStatus); }
+          catch { return json({ error: "تعذر إغلاق طلب التسجيل السابق المنتهي.", payment_created: false }, 500); }
+        } else {
+          return resumeCheckout(existing, "registration", existingIntent);
+        }
+      } else if (existing.esaalat_order_id) {
+        reservedPayment = { id: existing.id, orderId: existing.esaalat_order_id, amount: Number(existing.amount_yer) };
+      } else {
+        return json({ error: "طلب التسجيل السابق لا يحتوي على معرّفات إيصالات؛ يلزم مراجعة الإدارة.", payment_created: false }, 409);
+      }
+    }
+  } else if (purpose === "job_publish" || purpose === "seeker_request_publish" || purpose === "job_promote") {
     if (purpose === "job_publish" || purpose === "job_promote") {
       jobId = body.job_id ?? null;
       if (!jobId) return json({ error: "job_id is required for this job payment." }, 400);
