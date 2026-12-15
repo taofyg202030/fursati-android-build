@@ -209,8 +209,6 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       (!experienceFilter || (experienceFilter === "0" ? Number(row.experience_years ?? 0) === 0 : Number(row.experience_years ?? 0) >= Number(experienceFilter))) &&
       (!qualificationFilter || qualificationOf(row) === qualificationFilter);
   }), [rows, query, cityFilter, experienceFilter, qualificationFilter]);
-  const cities = useMemo(() => Array.from(new Set(rows.map(row => row.city).filter(Boolean))).sort((a,b)=>a.localeCompare(b,"ar")), [rows]);
-  const qualifications = useMemo(() => Array.from(new Set(rows.map(qualificationOf).filter(Boolean))).sort((a,b)=>a.localeCompare(b,"ar")), [rows]);
 
   const toggle = (value: string, values: string[], setter: (next: string[]) => void) =>
     setter(values.includes(value) ? values.filter(item => item !== value) : [...values, value]);
@@ -553,9 +551,9 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
     </div>
     <div className="seeker-directory-filters">
       <label className="auth-field"><span>بحث</span><div className="occupation-search-input"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث بالاسم أو العمل أو المهنة أو المنطقة أو المؤهل..."/></div></label>
-      <label className="auth-field"><span>المحافظة</span><select value={cityFilter} onChange={event => setCityFilter(event.target.value)}><option value="">كل المحافظات</option>{cities.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
+      <label className="auth-field"><span>المحافظة</span><input value={cityFilter} onChange={event => setCityFilter(event.target.value)} placeholder="مثال: صنعاء"/></label>
       <label className="auth-field"><span>الخبرة</span><select value={experienceFilter} onChange={event => setExperienceFilter(event.target.value)}><option value="">الخبرة (الكل)</option><option value="0">بلا خبرة</option><option value="1">سنة فأكثر</option><option value="2">سنتان فأكثر</option><option value="3">3 سنوات فأكثر</option><option value="5">5 سنوات فأكثر</option></select></label>
-      <label className="auth-field"><span>المؤهل</span><select value={qualificationFilter} onChange={event => setQualificationFilter(event.target.value)}><option value="">كل المؤهلات</option>{qualifications.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
+      <label className="auth-field"><span>المؤهل</span><input value={qualificationFilter} onChange={event => setQualificationFilter(event.target.value)} placeholder="مثال: جامعي أو دبلوم"/></label>
       <button className="text-button" type="button" onClick={() => {setQuery("");setCityFilter("");setExperienceFilter("");setQualificationFilter("");}}>مسح الفلاتر</button>
     </div>
     <div className="checkout-card employer-search-payment-panel">
