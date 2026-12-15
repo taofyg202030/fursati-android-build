@@ -63,10 +63,10 @@ const formatValue = (key:string,value:unknown) => {
     return actions[String(value)] ?? String(value);
   }
   if (key === "entity_type") {
-    const entities:Record<string,string> = {jobs:"وظيفة",applications:"طلب تقديم",payment_transactions:"عملية دفع",contact_unlocks:"طلب تواصل",reports:"بلاغ",job_categories:"تصنيف مهني",job_seeker_requests:"طلب باحث عن عمل",profiles:"حساب",employer_profile:"ملف مؤسسة"};
+    const entities:Record<string,string> = {jobs:"وظيفة",applications:"طلب تقديم",payment_transactions:"عملية دفع",contact_unlocks:"طلب تواصل",reports:"بلاغ",job_categories:"تصنيف مهني",job_seeker_requests:"طلب باحث عن عمل",profiles:"حساب",employer_profile:"ملف مؤسسة",employer_profiles:"ملف المؤسسة"};
     return entities[String(value)] ?? String(value);
   }
-  if (key === "actor_role") return value==="service_role"?"الخادم الآمن":value==="authenticated"?"مسؤول مسجل":String(value);
+  if (key === "actor_role") return value==="service_role"?"النظام الآلي":value==="admin"?"المسؤول":value==="authenticated"?"مستخدم مسجل":String(value);
   if (key === "purpose") {
     const purposes:Record<string,string> = {contact_unlock:"فتح التواصل",job_publish:"نشر وظيفة",job_promote:"ترويج وظيفة",seeker_request_publish:"نشر طلب عمل",registration:"رسوم التسجيل"};
     return purposes[String(value)] ?? String(value);
