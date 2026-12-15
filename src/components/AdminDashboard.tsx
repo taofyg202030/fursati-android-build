@@ -57,7 +57,7 @@ const formatValue = (key:string,value:unknown) => {
       payment_transactions_insert:"إنشاء عملية دفع",payment_transactions_update:"تحديث عملية دفع",
       contact_unlocks_insert:"إنشاء طلب تواصل",contact_unlocks_update:"تحديث طلب تواصل",
       reports_insert:"إضافة بلاغ",reports_update:"معالجة بلاغ",job_categories_update:"تعديل تصنيف مهني",
-      profiles_update:"تحديث حساب",job_seeker_requests_insert:"إضافة طلب باحث عن عمل",job_seeker_requests_update:"تحديث طلب باحث عن عمل",job_seeker_requests_delete:"حذف طلب باحث عن عمل",employer_verification_submitted:"إرسال طلب توثيق",
+      profiles_update:"تحديث حساب",employer_profiles_insert:"إرسال طلب توثيق مؤسسة",job_seeker_requests_insert:"إضافة طلب باحث عن عمل",job_seeker_requests_update:"تحديث طلب باحث عن عمل",job_seeker_requests_delete:"حذف طلب باحث عن عمل",employer_verification_submitted:"إرسال طلب توثيق",
       employer_verification_verified:"اعتماد مؤسسة",employer_verification_rejected:"رفض توثيق مؤسسة"
     };
     return actions[String(value)] ?? String(value);
