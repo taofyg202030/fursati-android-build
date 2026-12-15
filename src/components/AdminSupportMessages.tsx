@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { MessageCircle, RefreshCw, Send, Search } from "lucide-react";
+import { MessageCircle, RefreshCw, Send } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
 
@@ -92,7 +92,6 @@ export default function AdminSupportMessages({ isAdmin, userId }: { isAdmin:bool
   };
 
   const active=threads.find(t=>t.id===selected);
-  const otherId=active?(isAdmin?active.participant_id:active.admin_id):"";
   return <section className="admin-support-messages">
     <div className="admin-count">محادثات إدارية مجانية — لا تُخصم منها رسوم فتح التواصل أو حد الكلمات.</div>
     {error&&<p className="auth-error" role="alert">{error}</p>}
