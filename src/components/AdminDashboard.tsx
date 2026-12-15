@@ -237,6 +237,14 @@ export default function AdminDashboard() {
     else{setNotice("تم تحديث حالة طلب التقديم.");await loadSection("requests");}
     setBusy(false);
   };
+  const closeSeekerRequest=async(id:string)=>{
+    if(!supabase)return;
+    setBusy(true);setError("");setNotice("");
+    const {error:e}=await supabase.rpc("admin_close_job_seeker_request",{p_request_id:id});
+    if(e)setError(toArabicError(e,"تعذر إغلاق طلب الباحث عن عمل."));
+    else{setNotice("تم إغلاق طلب العمل وإشعار صاحبه مع الاحتفاظ بسجل الطلب.");await loadSection("requests");}
+    setBusy(false);
+  };
   const updateReportStatus=async(id:string,status:"reviewing"|"resolved"|"dismissed")=>{
     if(!supabase)return;setBusy(true);setError("");setNotice("");
     const {data:userData,error:userError}=await supabase.auth.getUser();
@@ -309,6 +317,7 @@ export default function AdminDashboard() {
         <div className="admin-count">عدد السجلات المعروضة: <strong>{rows.length}</strong>{rows.length===100?" — تم عرض أحدث 100 سجل":""}</div>
         {rows.length===0?<div className="empty-state">لا توجد بيانات في هذا القسم حالياً.</div>:<div className="admin-v2-records">{rows.map((row,index)=><article className="admin-v2-record" key={String(row.id??index)}><div className="admin-v2-record-title"><strong>{String(row.title??row.organization_name??row.display_name??row.profession_name??row.name_ar??(row.action?formatValue("action",row.action):undefined)??row.reason??row.id??"سجل")}</strong><span>{formatValue(row.status!==undefined?"status":row.verification_status!==undefined?"verification_status":row.role!==undefined?"role":"",row.status??row.verification_status??row.role??"")}</span></div><dl>{Object.entries(row).filter(([key])=>!["id","title","organization_name","display_name","name_ar","action","reason"].includes(key)&&!(key.endsWith("_id")&&Boolean(row[`${key}_name`]))).slice(0,7).map(([key,value])=><div key={key}><dt>{labels[key]??key}</dt><dd>{formatValue(key,value)}</dd></div>)}</dl>
           {active==="jobs"&&row.status==="published"&&<div className="admin-actions"><button className="secondary-button" disabled={busy} onClick={()=>void updateJobStatus(String(row.id),"paused")}>إيقاف مؤقت</button><button className="secondary-button" disabled={busy} onClick={()=>void updateJobStatus(String(row.id),"closed")}>إغلاق الوظيفة</button></div>}
+          {active==="requests"&&row.record_type==="طلب باحث عن عمل"&&row.status==="published"&&<div className="admin-actions"><button className="secondary-button" disabled={busy} onClick={()=>void closeSeekerRequest(String(row.id))}>إغلاق طلب العمل</button></div>}
           {active==="requests"&&row.record_type==="طلب تقديم على وظيفة"&&row.status!=="rejected"&&row.status!=="withdrawn"&&row.status!=="accepted"&&<div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"reviewing")}>قيد المراجعة</button><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"shortlisted")}>ترشيح</button><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"accepted")}>قبول</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"rejected")}>رفض</button></div>}
           {active==="reports"&&row.status!=="resolved"&&row.status!=="dismissed"&&<div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void updateReportStatus(String(row.id),"reviewing")}>بدء المراجعة</button><button className="text-button" disabled={busy} onClick={()=>void updateReportStatus(String(row.id),"resolved")}>حل البلاغ</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateReportStatus(String(row.id),"dismissed")}>إغلاق دون إجراء</button></div>}
           {active==="categories"&&<div className="admin-category-actions"><input className="admin-category-name-input" aria-label="اسم التصنيف" value={categoryDrafts[String(row.id)]??String(row.name_ar??"")} onChange={event=>setCategoryDrafts(old=>({...old,[String(row.id)]:event.target.value}))}/><div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void updateCategoryName(String(row.id),String(row.name_ar??""))}>حفظ الاسم</button><button className="text-button" disabled={busy} onClick={()=>void toggleCategory(String(row.id),Boolean(row.is_active))}>{row.is_active?"إيقاف التصنيف":"تفعيل التصنيف"}</button></div></div>}
