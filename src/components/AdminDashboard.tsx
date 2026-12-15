@@ -32,7 +32,7 @@ const labels: Record<string,string> = {
   organization_name:"المؤسسة",verification_status:"حالة التوثيق",title:"العنوان",status:"الحالة",
   description:"الوصف",employment_type:"نوع العمل",created_at:"تاريخ الإنشاء",submitted_at:"تاريخ الإرسال",
   amount_yer:"المبلغ (ريال)",purpose:"الغرض",provider:"وسيلة الدفع",provider_reference:"مرجع العملية",
-  verified_at:"تاريخ التحقق",action:"العملية",entity_type:"نوع السجل",entity_id:"معرّف السجل",
+  verified_at:"تاريخ التحقق",receipt_number:"رقم الإيصال",action:"العملية",entity_type:"نوع السجل",entity_id:"معرّف السجل",
   actor_id:"منفذ العملية",reason:"سبب البلاغ",details:"التفاصيل",name_ar:"اسم التصنيف",
   requester_id:"مقدم الطلب",target_user_id:"المؤسسة/الطرف الآخر",requester_paid:"دفع مقدم الطلب",
   target_paid:"دفع الطرف الآخر",requester_approved:"موافقة مقدم الطلب",target_approved:"موافقة الطرف الآخر",
@@ -51,6 +51,7 @@ export default function AdminDashboard() {
   const [active,setActive]=useState<SectionKey|null>(null);
   const [rows,setRows]=useState<DataRow[]>([]),[verification,setVerification]=useState<RequestRow[]>([]);
   const [contactMessages,setContactMessages]=useState<DataRow[]>([]),[revenueTotal,setRevenueTotal]=useState(0);
+  const [categoryDrafts,setCategoryDrafts]=useState<Record<string,string>>({});
   const [summary,setSummary]=useState({users:0,pending:0,jobs:0,contacts:0,revenue:0});
   const [selected,setSelected]=useState<RequestRow|null>(null),[note,setNote]=useState("");
   const [links,setLinks]=useState<Record<string,string>>({});
@@ -140,7 +141,7 @@ export default function AdminDashboard() {
         const specs:Record<Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact">,{table:string;select:string;sort:string}> = {
           users:{table:"profiles",select:"id, display_name, role, city, email, phone_number, is_active, created_at",sort:"created_at"},
           jobs:{table:"jobs",select:"id, title, city, status, employment_type, employer_id, created_at",sort:"created_at"},
-          payments:{table:"payment_transactions",select:"id, payer_id, purpose, amount_yer, provider, provider_reference, status, verified_at, created_at",sort:"created_at"},
+          payments:{table:"payment_transactions",select:"id, payer_id, purpose, amount_yer, provider, provider_reference, receipt_number, review_note, status, verified_at, created_at",sort:"created_at"},
           reports:{table:"reports",select:"id, reporter_id, target_user_id, job_id, reason, details, status, reviewed_by, created_at, resolved_at",sort:"created_at"},
           audit:{table:"audit_logs",select:"id, actor_id, action, entity_type, entity_id, metadata, created_at",sort:"created_at"},
           categories:{table:"job_categories",select:"id, name_ar, slug, parent_id, is_active, sort_order, profession_fields",sort:"sort_order"},
@@ -194,6 +195,17 @@ export default function AdminDashboard() {
     else{setNotice("تم تحديث حالة البلاغ.");await loadSection("reports");}
     setBusy(false);
   };
+  const updateCategoryName=async(id:string,currentName:string)=>{
+    if(!supabase)return;
+    const nextName=(categoryDrafts[id]??currentName).trim();
+    if(nextName.length<2||nextName.length>120){setError("اسم التصنيف يجب أن يكون بين حرفين و120 حرفاً.");return;}
+    if(nextName===currentName){setNotice("لم يتغير اسم التصنيف.");return;}
+    setBusy(true);setError("");setNotice("");
+    const {error:e}=await supabase.from("job_categories").update({name_ar:nextName}).eq("id",id);
+    if(e)setError(toArabicError(e,"تعذر حفظ اسم التصنيف."));
+    else{setNotice("تم حفظ اسم التصنيف.");setCategoryDrafts(old=>({...old,[id]:nextName}));await loadSection("categories");}
+    setBusy(false);
+  };
   const toggleCategory=async(id:string,isActive:boolean)=>{
     if(!supabase)return;setBusy(true);setError("");setNotice("");
     const {error:e}=await supabase.from("job_categories").update({is_active:!isActive}).eq("id",id);
@@ -244,7 +256,7 @@ export default function AdminDashboard() {
           {active==="jobs"&&row.status==="published"&&<div className="admin-actions"><button className="secondary-button" disabled={busy} onClick={()=>void updateJobStatus(String(row.id),"paused")}>إيقاف مؤقت</button><button className="secondary-button" disabled={busy} onClick={()=>void updateJobStatus(String(row.id),"closed")}>إغلاق الوظيفة</button></div>}
           {active==="requests"&&row.record_type==="طلب تقديم على وظيفة"&&row.status!=="rejected"&&<div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"reviewing")}>قيد المراجعة</button><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"shortlisted")}>ترشيح</button><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"accepted")}>قبول</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"rejected")}>رفض</button></div>}
           {active==="reports"&&row.status!=="resolved"&&row.status!=="dismissed"&&<div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void updateReportStatus(String(row.id),"reviewing")}>بدء المراجعة</button><button className="text-button" disabled={busy} onClick={()=>void updateReportStatus(String(row.id),"resolved")}>حل البلاغ</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateReportStatus(String(row.id),"dismissed")}>إغلاق دون إجراء</button></div>}
-          {active==="categories"&&<div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void toggleCategory(String(row.id),Boolean(row.is_active))}>{row.is_active?"إيقاف التصنيف":"تفعيل التصنيف"}</button></div>}
+          {active==="categories"&&<div className="admin-category-actions"><input className="admin-category-name-input" aria-label="اسم التصنيف" value={categoryDrafts[String(row.id)]??String(row.name_ar??"")} onChange={event=>setCategoryDrafts(old=>({...old,[String(row.id)]:event.target.value}))}/><div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void updateCategoryName(String(row.id),String(row.name_ar??""))}>حفظ الاسم</button><button className="text-button" disabled={busy} onClick={()=>void toggleCategory(String(row.id),Boolean(row.is_active))}>{row.is_active?"إيقاف التصنيف":"تفعيل التصنيف"}</button></div></div>}
         </article>)}</div>}
         {active==="contact"&&contactMessages.length>0&&<section className="admin-v2-contact-messages"><h4>أحدث رسائل المحادثات</h4>{contactMessages.map(message=><article key={String(message.id)}><strong>المرسل: {String(message.sender_id)}</strong><p>{String(message.body??(message.message_type==="image"?"مرفق صورة":"مرفق صوتي"))}</p><small>{formatValue("created_at",message.created_at)}</small></article>)}</section>}
       </>}
