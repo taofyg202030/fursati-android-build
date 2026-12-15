@@ -64,18 +64,18 @@ Deno.serve(async (req) => {
   if (!profile) return json({ error: "Account profile was not found." }, 404);
   if (profile.is_active !== true) return json({ error: "حسابك غير نشط حالياً، لا يمكن إنشاء طلب دفع جديد." }, 403);
   if (purpose === "seeker_request_publish") {
-    if (!body.seeker_request_id) return json({ error: "نشر طلب الباحث عن عمل مجاني ولا يحتاج إلى عملية دفع." }, 400);
-    const { data: legacyPayment, error: legacyPaymentError } = await admin.from("payment_transactions")
-      .select("id")
-      .eq("payer_id", user.id)
-      .eq("purpose", "seeker_request_publish")
-      .eq("seeker_request_id", body.seeker_request_id)
-      .in("status", ["pending", "under_review"])
-      .limit(1)
-      .maybeSingle();
-    if (legacyPaymentError) return json({ error: "تعذر التحقق من طلب الدفع السابق." }, 500);
-    if (!legacyPayment) {
-      return json({ error: "نشر طلب الباحث عن عمل أصبح مجانياً. لا حاجة لإنشاء رسوم نشر جديدة." }, 400);
+    if (!body.seeker_request_id) return json({ error: "معرّف طلب العمل مطلوب." }, 400);
+    const { data: request, error: requestError } = await admin.from("job_seeker_requests")
+      .select("id,user_id,status").eq("id", body.seeker_request_id).maybeSingle();
+    if (requestError || !request || request.user_id !== user.id || request.status !== "draft") {
+      return json({ error: "لا يمكن دفع رسوم هذا الطلب؛ تحقق من ملكيته وحالته." }, 403);
+    }
+    const { count, error: countError } = await admin.from("job_seeker_requests")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id).eq("status", "published");
+    if (countError) return json({ error: "تعذر التحقق من استحقاق النشر المجاني." }, 500);
+    if ((count ?? 0) < 1) {
+      return json({ error: "أول طلب عمل مجاني. لا تحتاج إلى دفع رسوم لنشره." }, 400);
     }
   }
 
