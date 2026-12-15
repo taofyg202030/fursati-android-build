@@ -76,7 +76,6 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
   const [notice, setNotice] = useState("");
   const [checkout, setCheckout] = useState<Checkout | null>(null);
   const [reference, setReference] = useState("");
-  const [employerSearchRemaining, setEmployerSearchRemaining] = useState<number | null>(null);
   const [employerSearchSessionId, setEmployerSearchSessionId] = useState<string | null>(null);
 
   const selectedProfession = professionCategories.find(item => item.slug === profession);
@@ -98,9 +97,6 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       } else setRole("");
       setRows([]);
       if (session && currentRole === "employer") {
-        const { data: quota, error: quotaError } = await supabase.rpc("get_employer_search_status");
-        if (quotaError) throw quotaError;
-        setEmployerSearchRemaining(Number(quota?.[0]?.remaining_today ?? 5));
         const { data: openSession, error: openSessionError } = await supabase.rpc("get_my_open_employer_search_session");
         if (openSessionError) throw openSessionError;
         setEmployerSearchSessionId(typeof openSession === "string" ? openSession : null);
@@ -174,8 +170,6 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
             if (resultsError) throw resultsError;
             setRows((results ?? []) as WorkRequest[]);
             setNotice("تم تأكيد رسوم البحث 200 ريال. ظهرت نتائج المرشحين الخاصة بهذه العملية.");
-            const { data: quota } = await client.rpc("get_employer_search_status");
-            setEmployerSearchRemaining(Number(quota?.[0]?.remaining_today ?? 0));
             setEmployerSearchSessionId(null);
           } else {
             setNotice(checkout.purpose === "contact_unlock"
@@ -277,8 +271,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
     if (!supabase) { setError("الاتصال بقاعدة البيانات غير متاح حالياً."); return; }
     if (!session) { onRequireAuth?.(); setError("سجّل الدخول بحساب مؤسسة موثقة لإجراء البحث."); return; }
     if (role !== "employer") { setError("البحث عن المرشحين متاح للمؤسسات الموثقة فقط."); return; }
-    if (employerSearchRemaining === 0) { setError("استهلكت خمس عمليات البحث المسموحة لهذا اليوم. يمكنك المحاولة غداً."); return; }
-    setBusy(true); setError(""); setNotice(""); setRows([]);
+        setBusy(true); setError(""); setNotice(""); setRows([]);
     try {
       const filters = {
         query: query.trim(),
@@ -558,8 +551,8 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
     </div>
     <div className="checkout-card employer-search-payment-panel">
       <strong>بحث المرشحين للمؤسسات الموثقة</strong>
-      <p>كل عملية بحث تكلف 200 ريال، والحد الأقصى خمس عمليات في اليوم. المتبقي اليوم: {employerSearchRemaining ?? "—"} من 5.</p>
-      <button className="primary-button" disabled={busy || employerSearchRemaining === 0} onClick={() => void startEmployerSearch()}>{busy ? "جارٍ تجهيز الدفع..." : employerSearchSessionId ? "استكمال دفع البحث الحالي — 200 ريال" : "ابدأ البحث وادفع 200 ريال"}</button>
+      <p>بحث مفتوح بلا حد يومي. رسوم كل عملية بحث 200 ريال، وتظهر النتائج بعد تأكيد الدفع.</p>
+      <button className="primary-button" disabled={busy} onClick={() => void startEmployerSearch()}>{busy ? "جارٍ تجهيز الدفع..." : employerSearchSessionId ? "استكمال دفع البحث الحالي — 200 ريال" : "ابدأ البحث وادفع 200 ريال"}</button>
     </div>
     <p className="profile-hint">عدد النتائج: {filtered.length}</p>
     <p className="seeker-privacy-note">🔒 لا تظهر أرقام الهواتف أو البريد أو وثائق الهوية هنا — إطلاقاً. فتح التواصل يتطلب رسوم 200 ريال لكل طرف بعد موافقتكم.</p>
