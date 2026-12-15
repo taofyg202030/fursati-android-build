@@ -153,7 +153,9 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
         let detail:Record<string,unknown>|null=null;
         try{detail=await (error as {context?:Response}).context?.json() as Record<string,unknown>;}catch{}
         if(Number(detail?.active_amount_yer)===200&&Number(detail?.requested_amount_yer)===400){
-          throw new Error("يوجد طلب دفع سابق بقيمة 200 ريال ما زال مفتوحاً لدى إيصالات. لا يمكن استبداله بطلب 400 ريال قبل انتهاء الطلب السابق أو إلغائه من لوحة إيصالات؛ حتى لا يحدث دفع مزدوج.");
+          const owner=detail?.active_payment_payer==="other_participant"?"الطرف الآخر لديه":"لديك";
+          const expiry=typeof detail?.active_expires_at==="string"?` وينتهي الطلب في ${new Date(detail.active_expires_at).toLocaleString("ar-YE")}.`:" وينتهي طلب إيصالات تلقائياً بعد ساعة من إنشائه إذا لم يُستكمل.";
+          throw new Error(`${owner} طلب دفع قائم بقيمة 200 ريال. لا يمكن إنشاء طلب 400 ريال قبل انتهاء الطلب القائم أو إلغائه من لوحة إيصالات لتجنب الخصم المزدوج.${expiry}`);
         }
         throw error;
       }
