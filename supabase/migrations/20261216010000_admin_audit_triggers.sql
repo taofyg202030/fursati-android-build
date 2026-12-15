@@ -132,5 +132,10 @@ create trigger audit_admin_profiles
 after insert or update or delete on public.profiles
 for each row execute function public.write_admin_audit_log();
 
+drop trigger if exists audit_admin_job_seeker_requests on public.job_seeker_requests;
+create trigger audit_admin_job_seeker_requests
+after insert or update or delete on public.job_seeker_requests
+for each row execute function public.write_admin_audit_log();
+
 comment on function public.write_admin_audit_log() is
   'Writes sanitized audit entries for admin and trusted service-role mutations; ordinary user writes are ignored.';
