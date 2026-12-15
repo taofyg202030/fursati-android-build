@@ -74,8 +74,8 @@ export default function AdminDashboard() {
     const {data:userData,error:userError}=await supabase.auth.getUser(); if(userError)throw userError;
     if(!userData.user)throw new Error("يرجى تسجيل الدخول بحساب الإدارة.");
     setAdminUserId(userData.user.id);
-    const {data:me,error:meError}=await supabase.from("profiles").select("role").eq("id",userData.user.id).single();
-    if(meError)throw meError; const ok=me?.role==="admin"; setAllowed(ok);setChecked(true);return ok;
+    const {data:me,error:meError}=await supabase.from("profiles").select("role,is_active").eq("id",userData.user.id).single();
+    if(meError)throw meError; const ok=me?.role==="admin"&&me?.is_active===true; setAllowed(ok);setChecked(true);return ok;
   },[]);
   const loadSummary=useCallback(async()=>{
     if(!supabase)return;
