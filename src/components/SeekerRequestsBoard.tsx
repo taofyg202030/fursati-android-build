@@ -171,12 +171,14 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
             if (resultsError) throw resultsError;
             setRows((results ?? []) as WorkRequest[]);
             setNotice("تم تأكيد رسوم البحث 200 ريال. ظهرت نتائج المرشحين الخاصة بهذه العملية.");
+            const { data: quota } = await client.rpc("get_employer_search_status");
+            setEmployerSearchRemaining(Number(quota?.[0]?.remaining_today ?? 0));
           } else {
             setNotice(checkout.purpose === "contact_unlock"
               ? "تم تأكيد دفعة فتح التواصل. يجري تحديث حالة موافقة الطرفين والرصيد المتبقي."
               : payment.receipt_number ? "تم تأكيد رسوم النشر وإصدار الإيصال " + payment.receipt_number + ". ظهر طلبك في قائمة المهنة." : "تم تأكيد الدفع ونشر طلبك في قائمة المهنة.");
           }
-          await load();
+          if (checkout.purpose !== "employer_search") await load();
         } else if (payment.status === "failed") {
           setCheckout(current => current ? { ...current, receipt_status: "failed" } : current);
           setError("تعذر تأكيد الدفع. راجع سجل المدفوعات قبل إنشاء طلب جديد.");
