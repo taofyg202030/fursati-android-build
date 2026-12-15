@@ -103,13 +103,15 @@ Deno.serve(async (req) => {
   if (finalizeError) return json({ error: "Could not atomically finalize payment.", detail: finalizeError.message }, 500);
   if (finalized !== true) return json({ received: true, duplicate: true });
 
-  await admin.from("notifications").insert({
-    user_id: payment.payer_id,
-    title: "تم تأكيد الدفع وإصدار الإيصال",
-    body: `تم تأكيد مبلغ ${expectedAmount} ريال يمني. رقم الإيصال: ${receiptNumber}`,
-    kind: "payment_verified",
-    related_id: payment.id,
-  });
+  if (payment.purpose !== "contact_unlock") {
+    await admin.from("notifications").insert({
+      user_id: payment.payer_id,
+      title: "تم تأكيد الدفع وإصدار الإيصال",
+      body: `تم تأكيد مبلغ ${expectedAmount} ريال يمني. رقم الإيصال: ${receiptNumber}`,
+      kind: "payment_verified",
+      related_id: payment.id,
+    });
+  }
 
   return json({ received: true, verified: true, receipt_number: receiptNumber });
 });
