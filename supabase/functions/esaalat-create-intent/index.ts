@@ -322,9 +322,11 @@ Deno.serve(async (req) => {
       const otherActive = (allActiveRows ?? []).find((row) => row.id !== reservedPayment?.id && row.payer_id !== user.id);
       let activeExpiresAt: string | null = null;
       let activePaymentCode: string | null = null;
+      let activeProviderStatus = otherActive?.esaalat_intent_id ? "UNKNOWN" : "RESERVATION_PENDING";
       if (otherActive?.esaalat_intent_id) {
         try {
           const otherIntent = await readIntent(otherActive.esaalat_intent_id);
+          activeProviderStatus = String(otherIntent.status ?? "UNKNOWN").toUpperCase();
           activeExpiresAt = typeof otherIntent.expires_at === "string" ? otherIntent.expires_at : null;
           activePaymentCode = typeof otherIntent.code === "string" ? otherIntent.code : null;
         } catch {
@@ -338,6 +340,7 @@ Deno.serve(async (req) => {
         active_payment_payer: "other_participant",
         active_payment_code: activePaymentCode,
         active_expires_at: activeExpiresAt,
+        active_provider_status: activeProviderStatus,
         payment_created: false,
       }, 409);
     }
