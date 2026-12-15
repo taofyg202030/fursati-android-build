@@ -107,7 +107,15 @@ export default function AdminDashboard() {
         if(e)throw e;
         const paidRows=(data??[]) as DataRow[];
         setRows(paidRows);
-        setRevenueTotal(paidRows.reduce((sum,row)=>sum+Number(row.amount_yer||0),0));
+        let total=0;
+        for(let from=0;;from+=1000){
+          const {data:amountRows,error:amountError}=await supabase.from("payment_transactions")
+            .select("amount_yer").eq("status","verified").order("created_at",{ascending:true}).range(from,from+999);
+          if(amountError)throw amountError;
+          total+=(amountRows??[]).reduce((sum,row)=>sum+Number(row.amount_yer||0),0);
+          if((amountRows??[]).length<1000)break;
+        }
+        setRevenueTotal(total);
       }else if(key==="contact"){
         const {data:unlockRows,error:e}=await supabase.from("contact_unlocks")
           .select("id,requester_id,target_user_id,related_job_id,related_seeker_request_id,requester_paid,target_paid,requester_approved,target_approved,status,created_at")
@@ -230,7 +238,7 @@ export default function AdminDashboard() {
           <div className="admin-actions"><button className="primary-button" disabled={busy} onClick={()=>void review("verified")}><CheckCircle2 size={17}/> اعتماد المؤسسة</button><button className="secondary-button" disabled={busy} onClick={()=>void review("rejected")}><XCircle size={17}/> رفض</button></div>
         </div>}
       </>:<>
-        {active==="revenue"&&<div className="admin-v2-revenue-total"><strong>{revenueTotal.toLocaleString("ar-YE")} ريال</strong><span>إجمالي المدفوعات المؤكدة المعروضة</span></div>}
+        {active==="revenue"&&<div className="admin-v2-revenue-total"><strong>{revenueTotal.toLocaleString("ar-YE")} ريال</strong><span>إجمالي الإيرادات المؤكدة</span></div>}
         <div className="admin-count">عدد السجلات المعروضة: <strong>{rows.length}</strong>{rows.length===100?" — تم عرض أحدث 100 سجل":""}</div>
         {rows.length===0?<div className="empty-state">لا توجد بيانات في هذا القسم حالياً.</div>:<div className="admin-v2-records">{rows.map((row,index)=><article className="admin-v2-record" key={String(row.id??index)}><div className="admin-v2-record-title"><strong>{String(row.title??row.organization_name??row.display_name??row.profession_name??row.name_ar??row.action??row.reason??row.id??"سجل")}</strong><span>{formatValue("status",row.status??row.verification_status??row.role??"")}</span></div><dl>{Object.entries(row).filter(([key])=>!["id","title","organization_name","display_name","name_ar","action","reason"].includes(key)).slice(0,7).map(([key,value])=><div key={key}><dt>{labels[key]??key}</dt><dd>{formatValue(key,value)}</dd></div>)}</dl>
           {active==="jobs"&&row.status==="published"&&<div className="admin-actions"><button className="secondary-button" disabled={busy} onClick={()=>void updateJobStatus(String(row.id),"paused")}>إيقاف مؤقت</button><button className="secondary-button" disabled={busy} onClick={()=>void updateJobStatus(String(row.id),"closed")}>إغلاق الوظيفة</button></div>}
