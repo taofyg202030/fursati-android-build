@@ -239,9 +239,26 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       const { error: publishError } = await supabase.rpc("publish_my_seeker_request_free", {
         p_request_id: draftId
       });
-      if (publishError) throw publishError;
+      if (publishError) {
+        if (!String(publishError.message ?? "").includes("ADDITIONAL_REQUEST_REQUIRES_PAYMENT")) throw publishError;
+        const { data: paymentData, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
+          body: { purpose: "seeker_request_publish", seeker_request_id: draftId }
+        });
+        if (paymentError) throw paymentError;
+        if (!paymentData?.payment) throw new Error(paymentData?.error || "تعذر تجهيز رسوم نشر الطلب الإضافي.");
+        setShowForm(false);
+        if (paymentData.payment.pay_url) {
+          window.location.assign(paymentData.payment.pay_url);
+          return;
+        }
+        setCheckout({ ...paymentData.payment, receipt_status: paymentData.payment.receipt_status ?? "pending" } as Checkout);
+        setReference("");
+        setNotice("هذا طلبك الإضافي. رسوم نشره 200 ريال، وسيظهر بعد تأكيد الدفع من إيصالات.");
+        await load();
+        return;
+      }
       setShowForm(false);
-      setNotice("تم نشر طلبك المهني مجاناً، وأصبح ظاهراً للجهات التي تبحث عن أصحاب هذه المهنة.");
+      setNotice("تم نشر أول طلب عمل لك مجاناً. الطلبات الإضافية تكلف 200 ريال لكل طلب.");
       await load();
     } catch (cause) {
       setError(toArabicError(cause, "تعذر إنشاء طلب العمل."));
@@ -420,8 +437,8 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         {["دوام كامل","دوام جزئي","عمل يومي","عمل مؤقت","عن بُعد"].map(value => <label className="profile-check" key={value}><input type="checkbox" checked={employment.includes(value)} onChange={() => toggle(value, employment, setEmployment)}/><span>{value}</span></label>)}
       </div></fieldset>
       <label className="auth-field"><span>المهارات</span><input value={skills} onChange={event => setSkills(event.target.value)} placeholder="افصل المهارات بفاصلة"/></label>
-      <p className="profile-hint">نشر طلبك المهني مجاني. بعد مراجعة البيانات، سيظهر طلبك للجهات التي تبحث عن أصحاب هذه المهنة.</p>
-      <button className="primary-button" disabled={busy} onClick={() => void publishRequest()}>{busy ? "جارٍ حفظ ونشر الطلب..." : "حفظ ونشر طلب العمل مجاناً"}</button>
+      <p className="profile-hint">أول طلب عمل لك مجاني. كل طلب إضافي جديد يكلف 200 ريال ويُنشر بعد تأكيد الدفع.</p>
+      <button className="primary-button" disabled={busy} onClick={() => void publishRequest()}>{busy ? "جارٍ حفظ الطلب وتجهيز النشر..." : "حفظ ونشر طلب العمل"}</button>
     </div>}
     {checkout && <div className="job-detail-overlay payment-checkout-overlay"><section className="job-detail-panel checkout-page">
       <div className="job-form-heading"><h3>{checkout.purpose === "contact_unlock" ? "إتمام دفع رسوم فتح التواصل" : "إتمام دفع رسوم نشر طلب العمل"}</h3><button className="icon-button" onClick={() => setCheckout(null)} aria-label="إغلاق صفحة الدفع والعودة للمسودة"><X size={18}/></button></div>
