@@ -31,6 +31,11 @@ Deno.serve(async (req) => {
   const { data: { user }, error: authError } = await userClient.auth.getUser();
   if (authError || !user) return json({ error: "Invalid session." }, 401);
 
+  const { data: profile, error: profileError } = await admin.from("profiles")
+    .select("is_active").eq("id", user.id).maybeSingle();
+  if (profileError || !profile) return json({ error: "Could not verify account status." }, 500);
+  if (profile.is_active !== true) return json({ error: "حسابك غير نشط حالياً، لا يمكن إرسال مرجع دفع." }, 403);
+
   let body: { payment_id?: string; reference?: string };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
   const paymentId = body.payment_id?.trim();
