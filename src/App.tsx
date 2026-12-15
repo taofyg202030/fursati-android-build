@@ -225,7 +225,7 @@ export default function App() {
   };
 
   return <div className="app-shell">
-    <header className="topbar"><div><div className="brand-kicker">منصة الفرص الموثوقة</div><h1>💼 فرصتي <span>للعمل</span></h1></div><div className="topbar-actions"><button className="profile-chip" aria-label="الإشعارات" onClick={() => setTab("alerts")}><Bell size={20}/>{unreadNotifications > 0 && <i className="topbar-unread-dot"/>}</button><button className="profile-chip" aria-label="حسابي" onClick={() => setTab("account")}><CircleUserRound size={21}/></button></div></header>
+    <header className="topbar"><div><div className="brand-kicker">{isAdmin ? "إدارة المنصة" : "منصة الفرص الموثوقة"}</div><h1>{isAdmin ? "لوحة الإدارة" : <>💼 فرصتي <span>للعمل</span></>}</h1></div><div className="topbar-actions"><button className="profile-chip" aria-label="الإشعارات" onClick={() => setTab("alerts")}><Bell size={20}/>{unreadNotifications > 0 && <i className="topbar-unread-dot"/>}</button><button className="profile-chip" aria-label="حسابي" onClick={() => setTab("account")}><CircleUserRound size={21}/></button></div></header>
     {!isAdmin && <FeaturedJobsTicker onSelect={title => { setSearchTerm(title); setSelectedProfession(""); setTab("search"); }}/>}
     <main>
       <>
