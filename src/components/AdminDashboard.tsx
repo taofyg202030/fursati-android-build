@@ -57,13 +57,13 @@ const formatValue = (key:string,value:unknown) => {
       payment_transactions_insert:"إنشاء عملية دفع",payment_transactions_update:"تحديث عملية دفع",
       contact_unlocks_insert:"إنشاء طلب تواصل",contact_unlocks_update:"تحديث طلب تواصل",
       reports_insert:"إضافة بلاغ",reports_update:"معالجة بلاغ",job_categories_update:"تعديل تصنيف مهني",
-      profiles_update:"تحديث حساب",employer_verification_submitted:"إرسال طلب توثيق",
+      profiles_update:"تحديث حساب",job_seeker_requests_insert:"إضافة طلب باحث عن عمل",job_seeker_requests_update:"تحديث طلب باحث عن عمل",job_seeker_requests_delete:"حذف طلب باحث عن عمل",employer_verification_submitted:"إرسال طلب توثيق",
       employer_verification_verified:"اعتماد مؤسسة",employer_verification_rejected:"رفض توثيق مؤسسة"
     };
     return actions[String(value)] ?? String(value);
   }
   if (key === "entity_type") {
-    const entities:Record<string,string> = {jobs:"وظيفة",applications:"طلب تقديم",payment_transactions:"عملية دفع",contact_unlocks:"طلب تواصل",reports:"بلاغ",job_categories:"تصنيف مهني",profiles:"حساب",employer_profile:"ملف مؤسسة"};
+    const entities:Record<string,string> = {jobs:"وظيفة",applications:"طلب تقديم",payment_transactions:"عملية دفع",contact_unlocks:"طلب تواصل",reports:"بلاغ",job_categories:"تصنيف مهني",job_seeker_requests:"طلب باحث عن عمل",profiles:"حساب",employer_profile:"ملف مؤسسة"};
     return entities[String(value)] ?? String(value);
   }
   if (key === "actor_role") return value==="service_role"?"الخادم الآمن":value==="authenticated"?"مسؤول مسجل":String(value);
