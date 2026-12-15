@@ -334,7 +334,7 @@ RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $cancel$
 DECLARE v_user uuid := auth.uid();
 BEGIN
   IF v_user IS NULL THEN RAISE EXCEPTION 'AUTH_REQUIRED'; END IF;
@@ -346,7 +346,7 @@ BEGIN
     );
   RETURN FOUND;
 END;
-$;
+$cancel$;
 
 -- Registration remains free; seeker publication is billable at 200 YER.
 CREATE OR REPLACE FUNCTION public.reject_nonbillable_publication_payment_insert()
