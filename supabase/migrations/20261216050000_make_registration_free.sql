@@ -1,6 +1,6 @@
 -- Registration and account creation are free.
 -- Keep historical payment transactions for audit/accounting; only remove the
--- registration gate and prevent any new registration-fee transaction.
+-- registration gate and prevent new registration or seeker-publication fees.
 
 create or replace function public.has_paid_registration(p_user_id uuid default auth.uid())
 returns boolean
@@ -51,7 +51,7 @@ returns uuid
 language plpgsql
 security definer
 set search_path = public
-as $
+as $func$
 declare
   v_published_id uuid;
 begin
@@ -79,7 +79,7 @@ begin
 
   return v_published_id;
 end;
-$;
+$func$;
 
 revoke all on function public.publish_my_seeker_request_free(uuid) from public, anon;
 grant execute on function public.publish_my_seeker_request_free(uuid) to authenticated;
