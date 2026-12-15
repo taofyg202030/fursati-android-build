@@ -30,7 +30,7 @@ alter table public.admin_support_messages enable row level security;
 drop policy if exists "support conversation participants read" on public.admin_support_conversations;
 create policy "support conversation participants read"
 on public.admin_support_conversations for select to authenticated
-using (admin_id = auth.uid() or participant_id = auth.uid() or public.is_admin());
+using (admin_id = auth.uid() or participant_id = auth.uid());
 
 drop policy if exists "support conversation members read messages" on public.admin_support_messages;
 create policy "support conversation members read messages"
