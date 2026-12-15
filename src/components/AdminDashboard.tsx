@@ -26,7 +26,7 @@ const sections: {id:SectionKey;label:string;icon:typeof Users;description:string
   {id:"reports",label:"البلاغات",icon:Flag,description:"بلاغات المستخدمين والوظائف"},
   {id:"audit",label:"سجل التدقيق",icon:ScrollText,description:"سجل العمليات الإدارية والنظامية"},
   {id:"categories",label:"التصنيفات المهنية",icon:FolderTree,description:"المهن والتصنيفات المنشورة"},
-  {id:"contact",label:"التواصل مع المؤسسات",icon:Mail,description:"طلبات فتح التواصل بين الأطراف"},
+  {id:"contact",label:"التواصل مع المؤسسات والمستخدمين",icon:Mail,description:"رسائل الإدارة المجانية ومتابعة طلبات التواصل المدفوعة"},
 ];
 const labels: Record<string,string> = {
   display_name:"الاسم",role:"نوع الحساب",city:"المدينة",email:"البريد الإلكتروني",phone_number:"الهاتف",
