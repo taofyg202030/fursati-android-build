@@ -438,7 +438,7 @@ Deno.serve(async (req) => {
 
     if (reservationError || !reservation) {
       let existingQuery = admin.from("payment_transactions")
-        .select("id,amount_yer,esaalat_order_id,esaalat_intent_id")
+        .select("id,amount_yer,esaalat_order_id,esaalat_intent_id,covers_other_share")
         .eq("payer_id", user.id).eq("purpose", purpose)
         .in("status", ["pending", "under_review"]);
       if (purpose === "contact_unlock") {
@@ -483,7 +483,7 @@ Deno.serve(async (req) => {
         amount: String(amount),
         currency: "YER",
         external_order_id: paymentId,
-        notes: purpose === "job_promote" ? "رسوم ترويج وظيفة في الشريط العلوي لمنصة فرصتي للعمل" : purpose === "job_publish" ? "رسوم نشر طلب موظفين للمؤسسات في منصة فرصتي للعمل" : purpose === "seeker_request_publish" ? "رسوم نشر طلب وظيفة للباحث عن عمل في منصة فرصتي للعمل" : amount === 400 ? "رسوم فتح بيانات الطرفين والتواصل في منصة فرصتي للعمل" : "رسوم فتح بيانات الطرف الآخر - حصة طرف واحد في منصة فرصتي للعمل",
+        notes: purpose === "registration" ? "رسوم التسجيل لمرة واحدة في منصة فرصتي للعمل" : purpose === "job_promote" ? "رسوم ترويج وظيفة في الشريط العلوي لمنصة فرصتي للعمل" : purpose === "job_publish" ? "رسوم نشر طلب موظفين للمؤسسات في منصة فرصتي للعمل" : purpose === "seeker_request_publish" ? "رسوم نشر طلب وظيفة للباحث عن عمل في منصة فرصتي للعمل" : amount === 400 ? "رسوم فتح بيانات الطرفين والتواصل في منصة فرصتي للعمل" : "رسوم فتح بيانات الطرف الآخر - حصة طرف واحد في منصة فرصتي للعمل",
       }),
       signal: AbortSignal.timeout(15000),
     });
