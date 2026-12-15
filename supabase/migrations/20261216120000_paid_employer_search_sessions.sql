@@ -24,7 +24,7 @@ CREATE INDEX IF NOT EXISTS employer_search_sessions_employer_day_idx
   ON public.employer_search_sessions (employer_id, created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS payment_transactions_one_employer_search_per_session
   ON public.payment_transactions (employer_search_session_id)
-  WHERE employer_search_session_id IS NOT NULL;
+  WHERE employer_search_session_id IS NOT NULL AND status IN ('pending','under_review','verified');
 
 ALTER TABLE public.payment_transactions
   ADD CONSTRAINT payment_transactions_employer_search_session_id_fkey
