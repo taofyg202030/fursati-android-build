@@ -224,7 +224,7 @@ Deno.serve(async (req) => {
       const { data: employer, error: employerError } = await admin.from("employer_profiles")
         .select("verification_status").eq("user_id", user.id).maybeSingle();
       if (employerError || employer?.verification_status !== "verified") return json({ error: "Employer verification is required before publication." }, 403);
-    } else {
+    } else if (purpose === "seeker_request_publish") {
       const { data: request, error: requestError } = await admin.from("job_seeker_requests")
         .select("id,user_id,status").eq("id", seekerRequestId).maybeSingle();
       if (requestError || !request) return json({ error: "Draft work request was not found." }, 404);
