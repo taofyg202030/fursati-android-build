@@ -111,7 +111,7 @@ CREATE OR REPLACE FUNCTION public.get_paid_seeker_search_results(p_session_id uu
 RETURNS TABLE (
   id uuid, display_name text, age smallint, work_capabilities text, profession text,
   city text, education text, experience_summary text, experience_years numeric,
-  previous_work text, published_at timestamptz
+  previous_work text, status text, published_at timestamptz
 )
 LANGUAGE plpgsql
 STABLE
@@ -144,6 +144,7 @@ BEGIN
     COALESCE(NULLIF(BTRIM(sp.profession_fields ->> 'experience_summary'),''), NULLIF(BTRIM(sp.profession_fields ->> 'experience'),''), 'غير محددة'),
     COALESCE(sp.experience_years, r.experience_years),
     COALESCE(NULLIF(BTRIM(sp.previous_work),''), 'غير محدد'),
+    r.status,
     r.published_at
   FROM public.job_seeker_requests r
   LEFT JOIN public.job_seeker_profiles sp ON sp.user_id = r.user_id
