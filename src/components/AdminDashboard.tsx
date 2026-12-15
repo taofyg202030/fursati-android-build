@@ -43,6 +43,14 @@ const formatValue = (key:string,value:unknown) => {
   if (typeof value === "boolean") return value ? "نعم" : "لا";
   if (key.endsWith("_at") && typeof value === "string") return new Date(value).toLocaleString("ar-YE");
   if (key === "amount_yer") return Number(value).toLocaleString("ar-YE") + " ريال";
+  if (key === "status" || key === "verification_status") {
+    const statuses:Record<string,string> = {pending:"قيد الانتظار",under_review:"قيد المراجعة",verified:"مؤكد",failed:"فشل",refunded:"مسترد",published:"منشور",draft:"مسودة",paused:"متوقف مؤقتاً",closed:"مغلق",rejected:"مرفوض",submitted:"مرسل",reviewing:"قيد المراجعة",shortlisted:"ضمن القائمة المختصرة",accepted:"مقبول",withdrawn:"مسحوب",not_submitted:"لم يُرسل",available:"مفتوح",locked:"مقفل",resolved:"تم الحل",dismissed:"مغلق دون إجراء",open:"مفتوح"};
+    return statuses[String(value)] ?? String(value);
+  }
+  if (key === "purpose") {
+    const purposes:Record<string,string> = {contact_unlock:"فتح التواصل",job_publish:"نشر وظيفة",job_promote:"ترويج وظيفة",seeker_request_publish:"نشر طلب عمل",registration:"رسوم التسجيل"};
+    return purposes[String(value)] ?? String(value);
+  }
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
 };
