@@ -59,9 +59,10 @@ Deno.serve(async (req) => {
   let reservedPayment: { id: string; orderId: string; amount: number } | null = null;
 
   const { data: profile, error: profileError } = await admin.from("profiles")
-    .select("role").eq("id", user.id).maybeSingle();
+    .select("role,is_active").eq("id", user.id).maybeSingle();
   if (profileError) return json({ error: "Could not verify account status." }, 500);
   if (!profile) return json({ error: "Account profile was not found." }, 404);
+  if (profile.is_active !== true) return json({ error: "حسابك غير نشط حالياً، لا يمكن إنشاء طلب دفع جديد." }, 403);
 
   let tokenResponse: Response;
   try {
@@ -92,7 +93,7 @@ Deno.serve(async (req) => {
         provider_http_status: 429,
         retry_after_seconds: retryAfterSeconds,
         payment_created: false,
-      }, 200);
+      }, 429);
     }
     return json({ error: "رفضت خدمة إيصالات تسجيل الدخول. لم يتم إنشاء طلب دفع.", provider_http_status: tokenResponse.status, payment_created: false }, 502);
   }
