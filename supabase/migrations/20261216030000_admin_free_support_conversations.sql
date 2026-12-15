@@ -42,8 +42,9 @@ using (exists (
 
 create or replace function public.guard_admin_support_message()
 returns trigger language plpgsql security definer set search_path=public as $$
-declare v_thread public.admin_support_conversations%rowtype;
-declare v_other uuid;
+declare
+  v_thread public.admin_support_conversations%rowtype;
+  v_other uuid;
 begin
   select * into v_thread from public.admin_support_conversations
   where id = new.conversation_id for update;
@@ -77,7 +78,7 @@ begin
   if p_target_user_id is null or p_target_user_id=v_admin then raise exception 'Invalid recipient'; end if;
   if char_length(btrim(coalesce(p_message,''))) not between 1 and 5000 then raise exception 'Message is required'; end if;
   select role::text into v_role from public.profiles where id=p_target_user_id and is_active=true;
-  if v_role not in ('job_seeker','employer') then raise exception 'Recipient account is unavailable'; end if;
+  if v_role is null or v_role not in ('job_seeker','employer') then raise exception 'Recipient account is unavailable'; end if;
   insert into public.admin_support_conversations(admin_id,participant_id,participant_role)
   values(v_admin,p_target_user_id,v_role)
   on conflict(admin_id,participant_id) do update set updated_at=now()
