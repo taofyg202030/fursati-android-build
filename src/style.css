@@ -494,3 +494,21 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .admin-category-actions{display:grid;gap:8px;margin-top:10px}
 .admin-category-name-input{width:100%;min-height:40px;padding:8px 10px;border:1px solid #dfe8e1;border-radius:10px;background:#fbfcfb;color:#20392e;font:inherit;font-size:13px}
 .admin-category-name-input:focus{outline:2px solid #3c92724d;border-color:#3c9272}
+
+
+.admin-support-messages{margin:14px 0;padding:14px;background:#fff;border:1px solid #e4ebe6;border-radius:18px;color:#18372e}
+.admin-support-compose{padding:12px;background:#f7faf8;border-radius:14px;margin:12px 0}
+.admin-support-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;margin-top:14px}
+.admin-support-thread-list,.admin-support-thread{min-width:0;background:#f8faf9;border:1px solid #e5ece7;border-radius:14px;padding:10px}
+.admin-support-list-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.admin-support-thread-list .verification-row{width:100%;text-align:right;margin:5px 0}
+.admin-support-thread-list .verification-row.selected{border-color:#247b5b;background:#edf7f1}
+.admin-support-history{display:flex;flex-direction:column;gap:9px;max-height:340px;overflow:auto;padding:8px 2px}
+.admin-support-history article{max-width:88%;padding:10px 12px;border-radius:13px;background:#fff;border:1px solid #e2e9e4;align-self:flex-start}
+.admin-support-history article.mine{align-self:flex-end;background:#eaf5ee;border-color:#d3e8da}
+.admin-support-history article p{margin:0 0 5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.admin-support-history article small{font-size:11px;color:#718078}
+.admin-support-reply{display:flex;gap:8px;align-items:flex-end;margin-top:10px}
+.admin-support-reply textarea{flex:1;min-width:0;border:1px solid #dbe5de;border-radius:12px;padding:10px;font:inherit;resize:vertical}
+.admin-support-reply .primary-button{white-space:nowrap}
+@media(max-width:680px){.admin-support-layout{grid-template-columns:1fr}.admin-support-thread-list{max-height:220px;overflow:auto}.admin-support-reply{align-items:stretch;flex-direction:column}}
