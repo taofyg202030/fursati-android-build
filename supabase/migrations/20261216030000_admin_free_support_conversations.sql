@@ -98,11 +98,4 @@ with check (
    where c.id=conversation_id and (c.admin_id=auth.uid() or c.participant_id=auth.uid())
  )
 );
-drop policy if exists "support recipients mark messages read" on public.admin_support_messages;
-create policy "support recipients mark messages read"
-on public.admin_support_messages for update to authenticated
-using (exists (
- select 1 from public.admin_support_conversations c
- where c.id=conversation_id and (c.admin_id=auth.uid() or c.participant_id=auth.uid())
-))
-with check (read_at is not null and sender_id <> auth.uid());
+-- Messages are immutable to clients; read receipts can be added later through a narrow RPC.
