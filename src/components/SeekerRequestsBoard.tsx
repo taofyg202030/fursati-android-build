@@ -76,6 +76,8 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
   const [notice, setNotice] = useState("");
   const [checkout, setCheckout] = useState<Checkout | null>(null);
   const [reference, setReference] = useState("");
+  const [employerSearchRemaining, setEmployerSearchRemaining] = useState<number | null>(null);
+  const [employerSearchSessionId, setEmployerSearchSessionId] = useState<string | null>(null);
 
   const selectedProfession = professionCategories.find(item => item.slug === profession);
   const custom = profession === "__other__";
@@ -86,15 +88,23 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
     if (!supabase) return;
     setBusy(true); setError("");
     try {
+      let currentRole = "";
       if (session) {
         const { data: profile, error: profileError } = await supabase.from("profiles")
           .select("role").eq("id", session.user.id).single();
         if (profileError) throw profileError;
-        setRole(profile.role === "admin" ? "job_seeker" : profile.role ?? "");
+        currentRole = profile.role === "admin" ? "job_seeker" : profile.role ?? "";
+        setRole(currentRole);
       } else setRole("");
-      const { data, error: rowsError } = await supabase.rpc("get_public_seeker_requests");
-      if (rowsError) throw rowsError;
-      setRows((data ?? []) as WorkRequest[]);
+      setRows([]);
+      if (session && currentRole === "employer") {
+        const { data: quota, error: quotaError } = await supabase.rpc("get_employer_search_status");
+        if (quotaError) throw quotaError;
+        setEmployerSearchRemaining(Number(quota?.[0]?.remaining_today ?? 5));
+        setDrafts([]); setDraftPayments({}); setIncomingRequests([]);
+        return;
+      }
+      setEmployerSearchRemaining(null);
       if (session) {
         const { data: ownDrafts, error: draftError } = await supabase.rpc("get_my_seeker_request_drafts");
         if (draftError) throw draftError;
@@ -156,9 +166,16 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         const payment = data.payment;
         if (payment.status === "verified") {
           setCheckout(current => current ? { ...current, receipt_status: "verified", receipt_number: payment.receipt_number } : current);
-          setNotice(checkout.purpose === "contact_unlock"
-            ? "تم تأكيد دفعة فتح التواصل. يجري تحديث حالة موافقة الطرفين والرصيد المتبقي."
-            : payment.receipt_number ? "تم تأكيد رسوم النشر وإصدار الإيصال " + payment.receipt_number + ". ظهر طلبك في قائمة المهنة." : "تم تأكيد الدفع ونشر طلبك في قائمة المهنة.");
+          if (checkout.purpose === "employer_search" && employerSearchSessionId) {
+            const { data: results, error: resultsError } = await client.rpc("get_paid_seeker_search_results", { p_session_id: employerSearchSessionId });
+            if (resultsError) throw resultsError;
+            setRows((results ?? []) as WorkRequest[]);
+            setNotice("تم تأكيد رسوم البحث 200 ريال. ظهرت نتائج المرشحين الخاصة بهذه العملية.");
+          } else {
+            setNotice(checkout.purpose === "contact_unlock"
+              ? "تم تأكيد دفعة فتح التواصل. يجري تحديث حالة موافقة الطرفين والرصيد المتبقي."
+              : payment.receipt_number ? "تم تأكيد رسوم النشر وإصدار الإيصال " + payment.receipt_number + ". ظهر طلبك في قائمة المهنة." : "تم تأكيد الدفع ونشر طلبك في قائمة المهنة.");
+          }
           await load();
         } else if (payment.status === "failed") {
           setCheckout(current => current ? { ...current, receipt_status: "failed" } : current);
@@ -173,7 +190,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
     void checkStatus();
     const timer = window.setInterval(() => { void checkStatus(); }, 5000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [checkout, session, load]);
+  }, [checkout, session, load, employerSearchSessionId]);
 
 
   const qualificationOf = (row: WorkRequest) => row.education ?? "";
@@ -250,6 +267,41 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
     } catch (cause) {
       setError(toArabicError(cause, "تعذر إنشاء طلب العمل."));
     } finally { paymentActionLock.current = false; setBusy(false); }
+  };
+
+  const startEmployerSearch = async () => {
+    if (!supabase) { setError("الاتصال بقاعدة البيانات غير متاح حالياً."); return; }
+    if (!session) { onRequireAuth?.(); setError("سجّل الدخول بحساب مؤسسة موثقة لإجراء البحث."); return; }
+    if (role !== "employer") { setError("البحث عن المرشحين متاح للمؤسسات الموثقة فقط."); return; }
+    if (employerSearchRemaining === 0) { setError("استهلكت خمس عمليات البحث المسموحة لهذا اليوم. يمكنك المحاولة غداً."); return; }
+    setBusy(true); setError(""); setNotice(""); setRows([]);
+    try {
+      const filters = {
+        query: query.trim(),
+        city: cityFilter.trim(),
+        min_experience: experienceFilter,
+        qualification: qualificationFilter,
+        profession: initialProfessionName || ""
+      };
+      const { data: sessionId, error: sessionError } = await supabase.rpc("create_employer_search_session", { p_filters: filters });
+      if (sessionError) throw sessionError;
+      if (!sessionId) throw new Error("تعذر إنشاء جلسة البحث المدفوع.");
+      setEmployerSearchSessionId(sessionId);
+      const { data, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
+        body: { purpose: "employer_search", employer_search_session_id: sessionId }
+      });
+      if (paymentError) {
+        await supabase.rpc("cancel_my_employer_search_session", { p_session_id: sessionId });
+        throw paymentError;
+      }
+      if (!data?.payment) throw new Error(data?.error || "تعذر تجهيز رسوم البحث.");
+      setCheckout({ ...data.payment, purpose: "employer_search", receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
+      setReference("");
+      setNotice("رسوم البحث 200 ريال. لن تظهر نتائج المرشحين إلا بعد تأكيد الدفع.");
+      await load();
+    } catch (cause) {
+      setError(toArabicError(cause, "تعذر بدء البحث المدفوع."));
+    } finally { setBusy(false); }
   };
 
   const requestInterview = async (row: WorkRequest, payForBoth: boolean) => {
@@ -428,10 +480,10 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       <button className="primary-button" disabled={busy} onClick={() => void publishRequest()}>{busy ? "جارٍ حفظ الطلب وتجهيز النشر..." : "متابعة ودفع رسوم النشر (200 ريال)"}</button>
     </div>}
     {checkout && <div className="job-detail-overlay payment-checkout-overlay"><section className="job-detail-panel checkout-page">
-      <div className="job-form-heading"><h3>{checkout.purpose === "contact_unlock" ? "إتمام دفع رسوم فتح التواصل" : "إتمام دفع رسوم نشر طلب العمل"}</h3><button className="icon-button" onClick={() => setCheckout(null)} aria-label="إغلاق صفحة الدفع والعودة للمسودة"><X size={18}/></button></div>
-      <p className="profile-hint">ادفع من محفظة جيب عبر صفحة إيصالات الآمنة. {checkout.purpose === "contact_unlock" ? "لن تظهر بيانات الاتصال ولن تُفتح المحادثة إلا بعد موافقة الطرفين وتأكيد الرسوم." : "سيظل طلب العمل مسودة حتى يصل تأكيد الدفع الموثق."}</p>
-      <strong>{checkout.purpose === "contact_unlock" ? "رسوم فتح التواصل" : "رسوم نشر طلب العمل"}</strong><p>المبلغ: <b>{checkout.amount_yer} ريال يمني</b></p>
-      <p className="checkout-status"><ShieldCheck size={17}/>{checkout.receipt_status === "verified" ? "تم تأكيد الدفع ونشر الطلب" : checkout.receipt_status === "failed" ? "تعذر تأكيد الدفع" : checkout.receipt_status === "under_review" ? "مرجع التحويل قيد المراجعة" : "بانتظار تأكيد الدفع"}</p>
+      <div className="job-form-heading"><h3>{checkout.purpose === "contact_unlock" ? "إتمام دفع رسوم فتح التواصل" : checkout.purpose === "employer_search" ? "دفع رسوم البحث عن المرشحين" : "إتمام دفع رسوم نشر طلب العمل"}</h3><button className="icon-button" onClick={() => setCheckout(null)} aria-label="إغلاق صفحة الدفع والعودة للمسودة"><X size={18}/></button></div>
+      <p className="profile-hint">ادفع من محفظة جيب عبر صفحة إيصالات الآمنة. {checkout.purpose === "contact_unlock" ? "لن تظهر بيانات الاتصال ولن تُفتح المحادثة إلا بعد موافقة الطرفين وتأكيد الرسوم." : checkout.purpose === "employer_search" ? "لن تظهر نتائج الباحثين إلا بعد تأكيد الدفع الموثق." : "سيظل طلب العمل مسودة حتى يصل تأكيد الدفع الموثق."}</p>
+      <strong>{checkout.purpose === "contact_unlock" ? "رسوم فتح التواصل" : checkout.purpose === "employer_search" ? "رسوم البحث عن المرشحين" : "رسوم نشر طلب العمل"}</strong><p>المبلغ: <b>{checkout.amount_yer} ريال يمني</b></p>
+      <p className="checkout-status"><ShieldCheck size={17}/>{checkout.receipt_status === "verified" ? (checkout.purpose === "employer_search" ? "تم تأكيد الدفع وإتاحة نتائج البحث" : "تم تأكيد الدفع ونشر الطلب")} : checkout.receipt_status === "failed" ? "تعذر تأكيد الدفع" : checkout.receipt_status === "under_review" ? "مرجع التحويل قيد المراجعة" : "بانتظار تأكيد الدفع"}</p>
       {checkout.pay_url ? <>
         <p className="profile-hint">أكمل الدفع داخل صفحة إيصالات الآمنة. لا تُدخل مرجع تحويل يدوياً عند استخدام رابط الدفع.</p>
         {checkout.payment_code && <p>كود الدفع: <b dir="ltr">{checkout.payment_code}</b></p>}
@@ -483,6 +535,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       </article>;
       })}
     </div>}
+    {session && role === "employer" && <>
     <div className="seeker-directory-intro">
       <div><span className="section-kicker">👥 البحث عن الباحثين عن عمل</span><h3>ابحث عن المرشح المناسب</h3></div>
       <p>ابحث بالاسم أو العمل أو المهنة أو المنطقة أو المؤهل...</p>
@@ -493,6 +546,11 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       <label className="auth-field"><span>الخبرة</span><select value={experienceFilter} onChange={event => setExperienceFilter(event.target.value)}><option value="">الخبرة (الكل)</option><option value="0">بلا خبرة</option><option value="1">سنة فأكثر</option><option value="2">سنتان فأكثر</option><option value="3">3 سنوات فأكثر</option><option value="5">5 سنوات فأكثر</option></select></label>
       <label className="auth-field"><span>المؤهل</span><select value={qualificationFilter} onChange={event => setQualificationFilter(event.target.value)}><option value="">كل المؤهلات</option>{qualifications.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
       <button className="text-button" type="button" onClick={() => {setQuery("");setCityFilter("");setExperienceFilter("");setQualificationFilter("");}}>مسح الفلاتر</button>
+    </div>
+    <div className="checkout-card employer-search-payment-panel">
+      <strong>بحث المرشحين للمؤسسات الموثقة</strong>
+      <p>كل عملية بحث تكلف 200 ريال، والحد الأقصى خمس عمليات في اليوم. المتبقي اليوم: {employerSearchRemaining ?? "—"} من 5.</p>
+      <button className="primary-button" disabled={busy || employerSearchRemaining === 0} onClick={() => void startEmployerSearch()}>{busy ? "جارٍ تجهيز الدفع..." : "ابدأ البحث وادفع 200 ريال"}</button>
     </div>
     <p className="profile-hint">عدد النتائج: {filtered.length}</p>
     <p className="seeker-privacy-note">🔒 لا تظهر أرقام الهواتف أو البريد أو وثائق الهوية هنا — إطلاقاً. فتح التواصل يتطلب رسوم 200 ريال لكل طرف بعد موافقتكم.</p>
@@ -506,6 +564,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
           <span className="seeker-compact-action">عرض الملف المهني وطلب التواصل ←</span>
         </span>
       </button>)}
+    </>}
     {selectedRequest && <div className="job-detail-overlay"><section className="job-detail-panel seeker-detail-panel">
       <div className="job-form-heading"><h3>بيانات الباحث الظاهرة للعامة</h3><button className="icon-button" onClick={() => setSelectedRequest(null)} aria-label="رجوع"><X size={18}/></button></div>
       <button className="text-button seeker-back-button" onClick={() => setSelectedRequest(null)}>← رجوع</button>
