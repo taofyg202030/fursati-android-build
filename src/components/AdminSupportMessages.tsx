@@ -3,7 +3,7 @@ import { MessageCircle, RefreshCw, Send } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
 
-type Thread = { id:string; admin_id:string; participant_id:string; participant_role:string; subject:string; updated_at:string };
+type Thread = { id:string; admin_id:string; participant_id:string; participant_role:string; subject:string; updated_at:string; participant_name?:string };
 type Person = { id:string; display_name:string; role:string; city:string|null };
 
 export default function AdminSupportMessages({ isAdmin, userId }: { isAdmin:boolean; userId:string }) {
@@ -15,6 +15,7 @@ export default function AdminSupportMessages({ isAdmin, userId }: { isAdmin:bool
   const [target,setTarget]=useState("");
   const [targetPerson,setTargetPerson]=useState<Person|null>(null);
   const [draft,setDraft]=useState("");
+  const [newMessage,setNewMessage]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
@@ -28,7 +29,15 @@ export default function AdminSupportMessages({ isAdmin, userId }: { isAdmin:bool
         .select("id,admin_id,participant_id,participant_role,subject,updated_at")
         .eq(column,userId).order("updated_at",{ascending:false});
       if(e)throw e;
-      const next=(data??[]) as Thread[];
+      let next=(data??[]) as Thread[];
+      if(isAdmin&&next.length){
+        const participantIds=[...new Set(next.map(thread=>thread.participant_id))];
+        const {data:profiles,error:profilesError}=await supabase.from("profiles")
+          .select("id,display_name").in("id",participantIds);
+        if(profilesError)throw profilesError;
+        const names=new Map((profiles??[]).map(profile=>[profile.id,profile.display_name]));
+        next=next.map(thread=>({...thread,participant_name:names.get(thread.participant_id)||"مستخدم"}));
+      }
       setThreads(next);
       setSelected(current=>next.some(t=>t.id===current)?current:next[0]?.id??"");
     }catch(cause){setError(toArabicError(cause,"تعذر تحميل رسائل الإدارة."));}
@@ -63,7 +72,7 @@ export default function AdminSupportMessages({ isAdmin, userId }: { isAdmin:bool
 
   const startThread=async(person:Person)=>{
     if(!supabase)return;
-    const text=draft.trim();
+    const text=newMessage.trim();
     if(!text){setError("اكتب الرسالة التي تريد إرسالها أولاً.");return;}
     setBusy(true);setError("");setNotice("");
     try{
@@ -71,7 +80,7 @@ export default function AdminSupportMessages({ isAdmin, userId }: { isAdmin:bool
         p_target_user_id:person.id,p_message:text
       });
       if(e)throw e;
-      setDraft("");setSearch("");setTarget("");setTargetPerson(null);
+      setNewMessage("");setSearch("");setTarget("");setTargetPerson(null);
       setNotice("تم إرسال الرسالة وفتح محادثة إدارية مجانية.");
       await loadThreads();
       if(data)setSelected(String(data));
@@ -108,15 +117,15 @@ export default function AdminSupportMessages({ isAdmin, userId }: { isAdmin:bool
       </button>)}
       {target&&<div className="verification-detail">
         <p>رسالة جديدة إلى: {targetPerson?.display_name||"المستخدم المحدد"}</p>
-        <label className="auth-field"><span>نص الرسالة</span><textarea rows={3} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="مثال: يرجى إكمال بيانات ملفك الشخصي أو تصحيح المعلومات الناقصة."/></label>
-        <button className="primary-button" disabled={busy||!draft.trim()} onClick={()=>{if(targetPerson)void startThread(targetPerson);}}><Send size={16}/> إرسال وفتح المحادثة</button>
+        <label className="auth-field"><span>نص الرسالة</span><textarea rows={3} value={newMessage} onChange={e=>setNewMessage(e.target.value)} placeholder="مثال: يرجى إكمال بيانات ملفك الشخصي أو تصحيح المعلومات الناقصة."/></label>
+        <button className="primary-button" disabled={busy||!newMessage.trim()} onClick={()=>{if(targetPerson)void startThread(targetPerson);}}><Send size={16}/> إرسال وفتح المحادثة</button>
       </div>}
     </div>}
     <div className="admin-support-layout">
       <div className="admin-support-thread-list">
         <div className="admin-support-list-head"><strong>المحادثات</strong><button className="text-button" onClick={()=>void loadThreads()} disabled={busy}><RefreshCw size={15}/> تحديث</button></div>
         {threads.length===0?<div className="empty-state">لا توجد محادثات إدارية بعد.</div>:threads.map(thread=><button key={thread.id} className={selected===thread.id?"verification-row selected":"verification-row"} onClick={()=>setSelected(thread.id)}>
-          <strong>{isAdmin?"محادثة مع مستخدم":"رسالة من إدارة المنصة"}</strong>
+          <strong>{isAdmin?(thread.participant_name||"محادثة مع مستخدم"):"رسالة من إدارة المنصة"}</strong>
           <small>{new Date(thread.updated_at).toLocaleString("ar-YE")}</small>
         </button>)}
       </div>
