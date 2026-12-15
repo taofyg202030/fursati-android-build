@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
+import AdminSupportMessages from "./AdminSupportMessages";
 import { MessageCircle, RefreshCw, Send, LockKeyhole, ImagePlus, Mic, Square } from "lucide-react";
 
 type Conversation = {
@@ -361,7 +362,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
     return () => { cancelled = true; };
   }, [active?.contact_unlock_id, canSend, session]);
 
-  return <section className="chat-panel">
+  return <><AdminSupportMessages isAdmin={false} userId={session.user.id}/><section className="chat-panel">
     <div className="jobs-board-heading"><div><span className="section-kicker">التواصل الآمن</span><h2>محادثاتي</h2></div>
       <button className="text-button" onClick={() => { void loadConversations(); void loadMessages(); }} disabled={busy}><RefreshCw size={15}/> تحديث</button></div>
     {error && <p className="auth-error" role="alert">{error}</p>}
@@ -463,5 +464,5 @@ export default function ChatPanel({ session }: { session: Session | null }) {
           </div>
         </div>}
       </div>}
-  </section>;
+  </section></>;
 }
