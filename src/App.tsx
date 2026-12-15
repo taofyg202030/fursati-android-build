@@ -35,6 +35,7 @@ export default function App() {
   const [selectedProfession, setSelectedProfession] = useState("");
   const [role, setRole] = useState<"باحث عن عمل" | "صاحب عمل">("باحث عن عمل");
   const [session, setSession] = useState<Session | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [authMode, setAuthMode] = useState<"signup" | "login">("signup");
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [authIdentifier, setAuthIdentifier] = useState("");
@@ -56,6 +57,15 @@ export default function App() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => { setSession(nextSession); if (event === "PASSWORD_RECOVERY") setTab("account"); });
     return () => subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (!supabase || !session) { setIsAdmin(false); return; }
+    let active = true;
+    void supabase.from("profiles").select("role").eq("id", session.user.id).maybeSingle().then(({ data }) => {
+      if (active) setIsAdmin(data?.role === "admin");
+    });
+    return () => { active = false; };
+  }, [session]);
 
   useEffect(() => {
     const client = supabase;
@@ -216,23 +226,23 @@ export default function App() {
 
   return <div className="app-shell">
     <header className="topbar"><div><div className="brand-kicker">منصة الفرص الموثوقة</div><h1>💼 فرصتي <span>للعمل</span></h1></div><div className="topbar-actions"><button className="profile-chip" aria-label="الإشعارات" onClick={() => setTab("alerts")}><Bell size={20}/>{unreadNotifications > 0 && <i className="topbar-unread-dot"/>}</button><button className="profile-chip" aria-label="حسابي" onClick={() => setTab("account")}><CircleUserRound size={21}/></button></div></header>
-    <FeaturedJobsTicker onSelect={title => { setSearchTerm(title); setSelectedProfession(""); setTab("search"); }}/>
+    {!isAdmin && <FeaturedJobsTicker onSelect={title => { setSearchTerm(title); setSelectedProfession(""); setTab("search"); }}/>}
     <main>
       <>
-      {tab === "home" && <>
+      {tab === "home" && (isAdmin ? <AdminDashboard/> : <>
         <section className="hero"><div className="hero-copy"><span className="eyebrow"><Sparkles size={14}/> مستقبلك يبدأ بخطوة</span><h2>خطوتك نحو<br/>فرصة أفضل</h2><p>اكتشف فرص العمل المناسبة لمهاراتك وطموحك.</p><button className="primary-button" onClick={() => setTab("search")}>استكشف الوظائف <ChevronLeft size={17}/></button></div><div className="hero-art"><div className="art-circle"><BriefcaseBusiness size={58}/></div><span className="art-dot dot-one"/><span className="art-dot dot-two"/></div></section>
         <section className="stats"><div><strong>فرص جديدة</strong><span>تُضاف باستمرار</span></div><div><strong>بحث أسهل</strong><span>حسب مهنتك وموقعك</span></div><div><strong>تواصل موثوق</strong><span>بخطوات واضحة</span></div></section>
         <OccupationCategories onExplore={(term, title) => { if (term === "مهنة أخرى") { setTab("account"); } else { setSelectedProfession(title); setSearchTerm(term); setTab("search"); } }}/>
         <JobsBoard session={session} view="home" onRequireAuth={() => setTab("account")}/>
         <SeekerRequestsBoard session={session} onRequireAuth={() => setTab("account")}/>
         <PlatformOverview/>
-      </>}
+      </>)}
       {tab === "search" && <><div className="profession-workspace"><div className="profession-workspace-heading"><span className="section-kicker">المهنة المختارة</span><h2>{selectedProfession || "كل الوظائف"}</h2><p>تصفح منشورات الشركات الباحثة عن موظفين والوظائف المنشورة، وطلبات الباحثين عن عمل المرتبطة بهذه المهنة. النشر متاح حسب نوع الحساب وصلاحياته.</p><button className="text-button" onClick={() => { setSelectedProfession(""); setSearchTerm(""); setTab("home"); }}>العودة إلى المجالات</button></div><JobsBoard session={session} view="search" initialQuery={searchTerm} initialJobId={sharedJobId} selectedProfessionName={selectedProfession} onRequireAuth={() => setTab("account")}/><SeekerRequestsBoard session={session} initialQuery={searchTerm} initialProfessionName={selectedProfession} onRequireAuth={() => setTab("account")}/></div></>}
       {tab === "requests" && <ApplicationsPanel session={session}/>}
       {tab === "messages" && <ChatPanel session={session}/>}
       {tab === "alerts" && <NotificationsPanel session={session}/>}
       {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>تسجيل آمن: رمز عند إنشاء الحساب، وكلمة مرور عند تسجيل الدخول.</p></div>
-      {session ? <><div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> المحادثات والرسائل <span>فتح</span></button></div><AdminDashboard/><ProfileEditor session={session} onSignOut={signOut}/><AccountSecuritySettings onSignOut={signOut}/><PreferencesSettings session={session}/><PaymentCenter session={session}/></> : <>
+      {session ? <><div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> المحادثات والرسائل <span>فتح</span></button></div><ProfileEditor session={session} onSignOut={signOut}/><AccountSecuritySettings onSignOut={signOut}/><PreferencesSettings session={session}/><PaymentCenter session={session}/></> : <>
         <div className="auth-card">
           <div className="auth-mode"><button className={authMode === "signup" ? "selected" : ""} onClick={() => {setAuthMode("signup");setOtpSent(false);setAuthError("");}}>إنشاء حساب</button><button className={authMode === "login" ? "selected" : ""} onClick={() => {setAuthMode("login");setOtpSent(false);setAuthError("");}}>تسجيل الدخول</button></div>
           {!recoveryMode && authMode === "signup" && <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>}
