@@ -288,6 +288,10 @@ Deno.serve(async (req) => {
             error: `يوجد طلب دفع قائم بقيمة ${Number(active.amount_yer)} ريال. لم يتم إنشاء طلب جديد بقيمة ${amount} ريال حتى لا يحدث خصم مزدوج. أكمل الطلب الحالي أو انتظر انتهاء صلاحيته.`,
             active_amount_yer: Number(active.amount_yer),
             requested_amount_yer: amount,
+            active_payment_payer: "current_user",
+            active_payment_code: typeof existingIntent.code === "string" ? existingIntent.code : null,
+            active_expires_at: typeof existingIntent.expires_at === "string" ? existingIntent.expires_at : null,
+            active_provider_status: providerStatus,
             payment_created: false,
           }, 409);
         }
@@ -301,14 +305,42 @@ Deno.serve(async (req) => {
     if (paidError) return json({ error: "Could not verify existing contact payments." }, 500);
     const verifiedTotal = (paidRows ?? []).reduce((sum, row) => sum + Number(row.amount_yer), 0);
     const { data: allActiveRows, error: allActiveError } = await admin.from("payment_transactions")
-      .select("id,payer_id,amount_yer").eq("contact_unlock_id", contactUnlockId)
+      .select("id,payer_id,amount_yer,esaalat_intent_id").eq("contact_unlock_id", contactUnlockId)
       .eq("purpose", "contact_unlock").in("status", ["pending", "under_review"]);
     if (allActiveError) return json({ error: "Could not verify all active contact payments." }, 500);
     const otherActiveTotal = (allActiveRows ?? [])
       .filter((row) => row.id !== reservedPayment?.id)
       .reduce((sum, row) => sum + Number(row.amount_yer), 0);
+    if (amount === 400 && otherActiveTotal > 0) {
+      const otherActive = (allActiveRows ?? []).find((row) => row.id !== reservedPayment?.id && row.payer_id !== user.id);
+      let activeExpiresAt: string | null = null;
+      let activePaymentCode: string | null = null;
+      if (otherActive?.esaalat_intent_id) {
+        try {
+          const otherIntent = await readIntent(otherActive.esaalat_intent_id);
+          activeExpiresAt = typeof otherIntent.expires_at === "string" ? otherIntent.expires_at : null;
+          activePaymentCode = typeof otherIntent.code === "string" ? otherIntent.code : null;
+        } catch {
+          // Preserve the safe payment lock when the provider cannot confirm the other intent.
+        }
+      }
+      return json({
+        error: "يوجد طلب دفع بقيمة 200 ريال للطرف الآخر ما زال مفتوحاً. لا يمكن إنشاء طلب 400 ريال حتى ينتهي الطلب القائم أو يُلغى من لوحة إيصالات؛ لتجنب خصم مزدوج.",
+        active_amount_yer: otherActiveTotal,
+        requested_amount_yer: amount,
+        active_payment_payer: "other_participant",
+        active_payment_code: activePaymentCode,
+        active_expires_at: activeExpiresAt,
+        payment_created: false,
+      }, 409);
+    }
     if (verifiedTotal + otherActiveTotal + amount > 400) {
-      return json({ error: "The remaining amount, including another active payment, is less than the selected payment." }, 409);
+      return json({
+        error: "المبلغ المتبقي لا يسمح بإنشاء طلب الدفع المحدد. راجع الدفعات القائمة أو المؤكدة أولاً.",
+        active_amount_yer: otherActiveTotal,
+        requested_amount_yer: amount,
+        payment_created: false,
+      }, 409);
     }
   }
 
