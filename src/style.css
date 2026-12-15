@@ -490,3 +490,7 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .admin-v2-contact-messages article p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.7;color:#344b3d}
 .admin-v2-contact-messages article small{font-size:10px;color:#87938b}
 .contact-pay-both{min-height:40px;padding:9px 13px}
+
+.admin-category-actions{display:grid;gap:8px;margin-top:10px}
+.admin-category-name-input{width:100%;min-height:40px;padding:8px 10px;border:1px solid #dfe8e1;border-radius:10px;background:#fbfcfb;color:#20392e;font:inherit;font-size:13px}
+.admin-category-name-input:focus{outline:2px solid #3c92724d;border-color:#3c9272}
