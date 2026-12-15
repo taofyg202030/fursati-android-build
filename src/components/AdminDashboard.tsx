@@ -50,6 +50,23 @@ const formatValue = (key:string,value:unknown) => {
   }
   if (key === "role") { const roles:Record<string,string> = {job_seeker:"باحث عن عمل",employer:"مؤسسة / صاحب عمل",admin:"مسؤول"}; return roles[String(value)] ?? String(value); }
   if (key === "provider") { const providers:Record<string,string> = {esaalat:"إيصالات",manual:"يدوي",jeeb:"جيب",alkuraimi:"الكريمي",jawali:"جوالي",one_cash:"ون كاش",floosak:"فلوسك"}; return providers[String(value)] ?? String(value); }
+  if (key === "action") {
+    const actions:Record<string,string> = {
+      jobs_insert:"إضافة وظيفة",jobs_update:"تعديل وظيفة",jobs_delete:"حذف وظيفة",
+      applications_insert:"استلام طلب تقديم",applications_update:"تحديث طلب تقديم",applications_delete:"حذف طلب تقديم",
+      payment_transactions_insert:"إنشاء عملية دفع",payment_transactions_update:"تحديث عملية دفع",
+      contact_unlocks_insert:"إنشاء طلب تواصل",contact_unlocks_update:"تحديث طلب تواصل",
+      reports_insert:"إضافة بلاغ",reports_update:"معالجة بلاغ",job_categories_update:"تعديل تصنيف مهني",
+      profiles_update:"تحديث حساب",employer_verification_submitted:"إرسال طلب توثيق",
+      employer_verification_verified:"اعتماد مؤسسة",employer_verification_rejected:"رفض توثيق مؤسسة"
+    };
+    return actions[String(value)] ?? String(value);
+  }
+  if (key === "entity_type") {
+    const entities:Record<string,string> = {jobs:"وظيفة",applications:"طلب تقديم",payment_transactions:"عملية دفع",contact_unlocks:"طلب تواصل",reports:"بلاغ",job_categories:"تصنيف مهني",profiles:"حساب",employer_profile:"ملف مؤسسة"};
+    return entities[String(value)] ?? String(value);
+  }
+  if (key === "actor_role") return value==="service_role"?"الخادم الآمن":value==="authenticated"?"مسؤول مسجل":String(value);
   if (key === "purpose") {
     const purposes:Record<string,string> = {contact_unlock:"فتح التواصل",job_publish:"نشر وظيفة",job_promote:"ترويج وظيفة",seeker_request_publish:"نشر طلب عمل",registration:"رسوم التسجيل"};
     return purposes[String(value)] ?? String(value);
@@ -288,7 +305,7 @@ export default function AdminDashboard() {
       </>:<>
         {active==="revenue"&&<div className="admin-v2-revenue-total"><strong>{revenueTotal.toLocaleString("ar-YE")} ريال</strong><span>إجمالي الإيرادات المؤكدة</span></div>}
         <div className="admin-count">عدد السجلات المعروضة: <strong>{rows.length}</strong>{rows.length===100?" — تم عرض أحدث 100 سجل":""}</div>
-        {rows.length===0?<div className="empty-state">لا توجد بيانات في هذا القسم حالياً.</div>:<div className="admin-v2-records">{rows.map((row,index)=><article className="admin-v2-record" key={String(row.id??index)}><div className="admin-v2-record-title"><strong>{String(row.title??row.organization_name??row.display_name??row.profession_name??row.name_ar??row.action??row.reason??row.id??"سجل")}</strong><span>{formatValue("status",row.status??row.verification_status??row.role??"")}</span></div><dl>{Object.entries(row).filter(([key])=>!["id","title","organization_name","display_name","name_ar","action","reason"].includes(key)&&!(key.endsWith("_id")&&Boolean(row[`${key}_name`]))).slice(0,7).map(([key,value])=><div key={key}><dt>{labels[key]??key}</dt><dd>{formatValue(key,value)}</dd></div>)}</dl>
+        {rows.length===0?<div className="empty-state">لا توجد بيانات في هذا القسم حالياً.</div>:<div className="admin-v2-records">{rows.map((row,index)=><article className="admin-v2-record" key={String(row.id??index)}><div className="admin-v2-record-title"><strong>{String(row.title??row.organization_name??row.display_name??row.profession_name??row.name_ar??row.action??row.reason??row.id??"سجل")}</strong><span>{formatValue(row.status!==undefined?"status":row.verification_status!==undefined?"verification_status":row.role!==undefined?"role":"",row.status??row.verification_status??row.role??"")}</span></div><dl>{Object.entries(row).filter(([key])=>!["id","title","organization_name","display_name","name_ar","action","reason"].includes(key)&&!(key.endsWith("_id")&&Boolean(row[`${key}_name`]))).slice(0,7).map(([key,value])=><div key={key}><dt>{labels[key]??key}</dt><dd>{formatValue(key,value)}</dd></div>)}</dl>
           {active==="jobs"&&row.status==="published"&&<div className="admin-actions"><button className="secondary-button" disabled={busy} onClick={()=>void updateJobStatus(String(row.id),"paused")}>إيقاف مؤقت</button><button className="secondary-button" disabled={busy} onClick={()=>void updateJobStatus(String(row.id),"closed")}>إغلاق الوظيفة</button></div>}
           {active==="requests"&&row.record_type==="طلب تقديم على وظيفة"&&row.status!=="rejected"&&<div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"reviewing")}>قيد المراجعة</button><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"shortlisted")}>ترشيح</button><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"accepted")}>قبول</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"rejected")}>رفض</button></div>}
           {active==="reports"&&row.status!=="resolved"&&row.status!=="dismissed"&&<div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void updateReportStatus(String(row.id),"reviewing")}>بدء المراجعة</button><button className="text-button" disabled={busy} onClick={()=>void updateReportStatus(String(row.id),"resolved")}>حل البلاغ</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateReportStatus(String(row.id),"dismissed")}>إغلاق دون إجراء</button></div>}
