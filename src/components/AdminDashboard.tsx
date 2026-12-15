@@ -34,7 +34,7 @@ const labels: Record<string,string> = {
   description:"الوصف",employment_type:"نوع العمل",created_at:"تاريخ الإنشاء",submitted_at:"تاريخ الإرسال",
   amount_yer:"المبلغ (ريال)",purpose:"الغرض",provider:"وسيلة الدفع",provider_reference:"مرجع العملية",payer_id:"معرّف صاحب الدفع",employer_id:"معرّف المؤسسة",
   verified_at:"تاريخ التحقق",receipt_number:"رقم الإيصال",review_note:"ملاحظة المراجعة",cover_message:"رسالة التقديم",action:"العملية",entity_type:"نوع السجل",entity_id:"معرّف السجل",
-  actor_id:"منفذ العملية",reason:"سبب البلاغ",details:"التفاصيل",name_ar:"اسم التصنيف",
+  actor_id:"منفذ العملية",actor_id_name:"اسم المنفذ",payer_id_name:"اسم صاحب الدفع",employer_id_name:"اسم المؤسسة",applicant_id_name:"اسم المتقدم",reporter_id_name:"اسم المبلّغ",target_user_id_name:"اسم الطرف الآخر",reviewed_by_name:"اسم المراجع",user_id_name:"اسم صاحب الطلب",reason:"سبب البلاغ",details:"التفاصيل",name_ar:"اسم التصنيف",
   requester_id:"مقدم الطلب",target_user_id:"المؤسسة/الطرف الآخر",profession_slug:"رمز المهنة",work_shift:"فترة العمل",skills:"المهارات",bio:"نبذة مهنية",published_at:"تاريخ النشر",experience_years:"سنوات الخبرة",requester_paid:"دفع مقدم الطلب",
   target_paid:"دفع الطرف الآخر",requester_approved:"موافقة مقدم الطلب",target_approved:"موافقة الطرف الآخر",
   applicant_id:"مقدم الطلب",job_id:"الوظيفة",user_id:"صاحب الطلب",is_active:"نشط",profession_name:"المهنة",record_type:"نوع الطلب",
@@ -95,6 +95,23 @@ export default function AdminDashboard() {
     }
     setSummary({users:u.count??0,pending:v.count??0,jobs:j.count??0,contacts:c.count??0,revenue});
   },[]);
+  const addProfileNames=useCallback(async(source:DataRow[],fields:string[])=>{
+    if(!supabase||source.length===0)return source;
+    const ids=Array.from(new Set(source.flatMap(row=>fields.map(field=>row[field])
+      .filter((value):value is string=>typeof value==="string"&&value.length>0))));
+    if(ids.length===0)return source;
+    const {data,error:e}=await supabase.from("profiles").select("id,display_name").in("id",ids);
+    if(e)throw e;
+    const names=new Map((data??[]).map(profile=>[profile.id,profile.display_name]));
+    return source.map(row=>{
+      const enriched={...row};
+      for(const field of fields){
+        const value=row[field];
+        if(typeof value==="string")enriched[`${field}_name`]=names.get(value)??"غير متوفر";
+      }
+      return enriched;
+    });
+  },[]);
   const loadSection=useCallback(async(key:SectionKey)=>{
     if(!supabase)return;
     setBusy(true);setError("");setRows([]);setVerification([]);setContactMessages([]);setRevenueTotal(0);setSelected(null);
@@ -109,16 +126,17 @@ export default function AdminDashboard() {
           supabase.rpc("admin_list_job_seeker_requests")
         ]);
         if(apps.error)throw apps.error;if(workRequests.error)throw workRequests.error;
-        setRows([
+        const requestRows=[
           ...(apps.data??[]).map(row=>({...row,record_type:"طلب تقديم على وظيفة"})),
           ...(workRequests.data??[]).map(row=>({...row,title:row.profession_name,record_type:"طلب باحث عن عمل"}))
-        ].sort((a,b)=>Date.parse(String(b.created_at))-Date.parse(String(a.created_at))).slice(0,150) as DataRow[]);
+        ].sort((a,b)=>Date.parse(String(b.created_at))-Date.parse(String(a.created_at))).slice(0,150) as DataRow[];
+        setRows(await addProfileNames(requestRows,["applicant_id","user_id"]));
       }else if(key==="revenue"){
         const {data,error:e}=await supabase.from("payment_transactions")
           .select("id,payer_id,purpose,amount_yer,provider,provider_reference,receipt_number,status,verified_at,created_at")
           .eq("status","verified").order("verified_at",{ascending:false}).limit(500);
         if(e)throw e;
-        const paidRows=(data??[]) as DataRow[];
+        const paidRows=await addProfileNames((data??[]) as DataRow[],["payer_id"]);
         setRows(paidRows);
         let total=0;
         for(let from=0;;from+=1000){
@@ -134,7 +152,7 @@ export default function AdminDashboard() {
           .select("id,requester_id,target_user_id,related_job_id,related_seeker_request_id,requester_paid,target_paid,requester_approved,target_approved,status,created_at")
           .order("created_at",{ascending:false}).limit(100);
         if(e)throw e;
-        setRows((unlockRows??[]) as DataRow[]);
+        setRows(await addProfileNames((unlockRows??[]) as DataRow[],["requester_id","target_user_id"]));
         const unlockIds=(unlockRows??[]).map(row=>row.id);
         if(unlockIds.length){
           const {data:conversations,error:conversationError}=await supabase.from("conversations")
@@ -146,7 +164,7 @@ export default function AdminDashboard() {
               .select("id,conversation_id,sender_id,body,message_type,created_at")
               .in("conversation_id",conversationIds).order("created_at",{ascending:false}).limit(100);
             if(messagesError)throw messagesError;
-            setContactMessages((messages??[]) as DataRow[]);
+            setContactMessages(await addProfileNames((messages??[]) as DataRow[],["sender_id"]));
           }
         }
       }else{
@@ -161,12 +179,16 @@ export default function AdminDashboard() {
         const spec=specs[key as Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact">];
         let query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:false}).limit(100);
         if(key==="categories")query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:true}).limit(200);
-        const {data,error:e}=await query;if(e)throw e;setRows((data??[]) as DataRow[]);
+        const {data,error:e}=await query;if(e)throw e;
+        const sourceRows=(data??[]) as DataRow[];
+        const nameFields=key==="jobs"?["employer_id"]:key==="payments"?["payer_id"]:
+          key==="reports"?["reporter_id","target_user_id","reviewed_by"]:key==="audit"?["actor_id"]:[];
+        setRows(nameFields.length?await addProfileNames(sourceRows,nameFields):sourceRows);
       }
       setActive(key);
     }catch(cause){setError(toArabicError(cause,"تعذر تحميل بيانات هذا القسم."));}
     finally{setBusy(false);}
-  },[checkAdmin]);
+  },[checkAdmin,addProfileNames]);
   const loadHome=useCallback(async()=>{
     setBusy(true);setError("");
     try{const ok=await checkAdmin();if(!ok)return;await loadSummary();setActive(null);}
