@@ -24,7 +24,8 @@ DECLARE
   v_unlock public.contact_unlocks%rowtype;
   v_job public.jobs%rowtype;
   v_request public.job_seeker_requests%rowtype;
-  v_verified_total numeric(12,2);\n  v_covered_user_id uuid;
+  v_verified_total numeric(12,2);
+  v_covered_user_id uuid;
   v_service_role boolean := COALESCE(auth.role(), '') = 'service_role';
 BEGIN
   IF TG_OP = 'INSERT' THEN
@@ -97,12 +98,14 @@ BEGIN
             AND p.status IN ('pending', 'under_review', 'verified')
             AND (
               p.amount_yer = 400
-              OR CASE
-                WHEN p.covers_other_share THEN
-                  CASE WHEN p.payer_id = v_unlock.requester_id
-                    THEN v_unlock.target_user_id ELSE v_unlock.requester_id END
-                ELSE p.payer_id
-              END = v_covered_user_id
+              OR (
+                CASE
+                  WHEN p.covers_other_share THEN
+                    CASE WHEN p.payer_id = v_unlock.requester_id
+                      THEN v_unlock.target_user_id ELSE v_unlock.requester_id END
+                  ELSE p.payer_id
+                END
+              ) = v_covered_user_id
             )
         ) THEN
           RAISE EXCEPTION 'This participant share already has an active or verified payment';
