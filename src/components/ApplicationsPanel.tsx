@@ -14,7 +14,7 @@ type Unlock = {
   job_title: string;
 };
 type ContactDetails = { display_name?: string | null; phone_number?: string | null; email?: string | null };
-type Checkout = { id: string; amount_yer: number; payment_code?: string | null; pay_url?: string | null; expires_at?: string | null; receipt_status?: string };
+type Checkout = { id: string; amount_yer: number; payment_code?: string | null; pay_url?: string | null; expires_at?: string | null; receipt_status?: string; wallet_name?: string | null; wallet_account_number?: string | null; wallet_provider_name?: string | null };
 
 const statusLabels: Record<string,string> = {
   submitted: "تم استلام الطلب", reviewing: "قيد المراجعة", shortlisted: "ضمن القائمة المختصرة",
@@ -145,15 +145,28 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
     if(!supabase)return;
     setBusy(true);setError("");setNotice("");
     try{
+      const expectedAmount=payForBoth?400:200;
       const {data,error}=await supabase.functions.invoke("esaalat-create-intent",{
         body:{purpose:"contact_unlock",contact_unlock_id:unlockId,pay_for_both:payForBoth}
       });
-      if(error)throw error;
+      if(error){
+        let detail:Record<string,unknown>|null=null;
+        try{detail=await (error as {context?:Response}).context?.json() as Record<string,unknown>;}catch{}
+        if(Number(detail?.active_amount_yer)===200&&Number(detail?.requested_amount_yer)===400){
+          throw new Error("يوجد طلب دفع سابق بقيمة 200 ريال ما زال مفتوحاً لدى إيصالات. لا يمكن استبداله بطلب 400 ريال قبل انتهاء الطلب السابق أو إلغائه من لوحة إيصالات؛ حتى لا يحدث دفع مزدوج.");
+        }
+        throw error;
+      }
       if(!data?.payment)throw new Error(data?.error||"تعذر إنشاء طلب الدفع.");
-      setCheckout({...data.payment,receipt_status:"pending"} as Checkout);
+      if(Number(data.payment.amount_yer)!==expectedAmount){
+        throw new Error(`طلب الدفع الذي أعاده الخادم بقيمة ${data.payment.amount_yer} ريال، بينما اخترت ${expectedAmount} ريال. لم يتم اعتماد الطلب؛ لا تحوّل أي مبلغ قبل مراجعة الحالة.`);
+      }
+      setCheckout({...data.payment,receipt_status:data.payment.receipt_status??"pending"} as Checkout);
       setReference("");
-      setNotice(`تم إنشاء طلب دفع بقيمة ${data.payment.amount_yer} ريال. أكمل التحويل ثم أرسل مرجع العملية للتحقق.`);
-    }catch(cause){setError(cause instanceof Error?cause.message:"تعذر إنشاء طلب الدفع.");}
+      setNotice(payForBoth
+        ?"تم إنشاء طلب دفع واحد بقيمة 400 ريال عن الطرفين. أكمل التحويل ثم أرسل مرجع العملية للتحقق."
+        :"تم إنشاء طلب دفع بقيمة 200 ريال لحصتك. أكمل التحويل ثم أرسل مرجع العملية للتحقق.");
+    }catch(cause){setError(toArabicError(cause,"تعذر إنشاء طلب الدفع."));}
     finally{setBusy(false);}
   };
 
@@ -212,7 +225,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
         const bothPaid=u.requester_paid&&u.target_paid;
         return <article className="application-card" key={u.id}>
           <div><strong>{u.job_title}</strong><span>{u.related_seeker_request_id ? (u.requester_id===session.user.id?"طلب مقابلة أرسلته":"طلب مقابلة واردة إليك") : (u.requester_id===session.user.id?"طلب عمل أرسلته":"طلب عمل وارد إليك")}</span>
-            <small>الدفع: {bothPaid?"اكتمل 400 ريال":minePaid?"دفعت حصتك 200 ريال": "200 ريال لكل طرف"}</small>
+            <small>الدفع: {bothPaid?"اكتمل 400 ريال":u.requester_paid||u.target_paid?"دفع أحد الطرفين 200 ريال؛ المتبقي 200 ريال من الطرف الآخر":minePaid?"دفعت حصتك 200 ريال":"200 ريال لكل طرف، أو 400 ريال بدفعة واحدة عن الطرفين"}</small>
             <small>الموافقة: {u.requester_approved&&u.target_approved?"موافقة الطرفين": "بانتظار موافقة الطرفين"}</small></div>
           <span className={"application-status "+(u.status==="available"?"status-accepted":"")}>{u.status==="available"?"تم فتح البيانات والتواصل": "البيانات ورقم الهاتف مقفلة حتى اكتمال الشروط"}</span>
           {u.status==="available"&&<div className="profile-form-section"><strong>بيانات التواصل التي فُتحت بعد الدفع والموافقة</strong>
@@ -223,7 +236,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
           </div>}
           {u.status!=="available"&&<div className="application-actions">
             {!minePaid&&<button className="text-button" disabled={busy} onClick={()=>void createContactPayment(u.id,false)}>ادفع 200 ريال</button>}
-            {!u.requester_paid&&!u.target_paid&&<button className="text-button" disabled={busy} onClick={()=>void createContactPayment(u.id,true)}>ادفع 400 ريال عن الطرفين</button>}
+            {!u.requester_paid&&!u.target_paid&&<button className="primary-button contact-pay-both" disabled={busy} aria-label="دفع 400 ريال عن الطرفين" onClick={()=>void createContactPayment(u.id,true)}>ادفع 400 ريال عن الطرفين</button>}
             {!(u.requester_id===session.user.id?u.requester_approved:u.target_approved)&&<button className="text-button" disabled={busy} onClick={()=>void approveContactRequest(u.id)}>أوافق على فتح التواصل</button>}
           </div>}
         </article>;
@@ -233,6 +246,9 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
       <strong>طلب دفع فتح التواصل</strong>
       <p>المبلغ: <b>{checkout.amount_yer} ريال يمني</b></p>
       <p className="checkout-status"><ShieldCheck size={17}/>{checkout.receipt_status==="verified"?"تم تأكيد الدفع وإصدار الإيصال":checkout.receipt_status==="failed"?"تعذر تأكيد الدفع":"بانتظار تأكيد إيصالات"}</p>
+      {checkout.wallet_name&&<p>محفظة التحصيل: <b>{checkout.wallet_name}</b></p>}
+      {checkout.wallet_provider_name&&<p>مقدم المحفظة: <b>{checkout.wallet_provider_name}</b></p>}
+      {checkout.wallet_account_number&&<p>رقم حساب التحويل: <b dir="ltr">{checkout.wallet_account_number}</b></p>}
       {checkout.payment_code&&<p>كود إيصالات: <b dir="ltr">{checkout.payment_code}</b></p>}
       {checkout.pay_url&&<p><a className="payment-link" href={checkout.pay_url} target="_blank" rel="noreferrer">فتح صفحة الدفع</a></p>}
       {checkout.expires_at&&<small>ينتهي: {new Date(checkout.expires_at).toLocaleString("ar-YE")}</small>}
