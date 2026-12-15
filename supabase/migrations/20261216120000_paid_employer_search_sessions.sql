@@ -302,6 +302,21 @@ BEGIN
 END;
 $function$;
 
+-- Registration remains free; seeker publication is billable at 200 YER.
+CREATE OR REPLACE FUNCTION public.reject_nonbillable_publication_payment_insert()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = 'public'
+AS $function$
+BEGIN
+  IF NEW.purpose = 'registration' THEN
+    RAISE EXCEPTION 'Account registration is free. No registration payment is accepted.';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
 -- The legacy directory RPC bypasses table RLS through SECURITY DEFINER; remove client execution.
 REVOKE ALL ON FUNCTION public.get_public_seeker_requests() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.create_employer_search_session(jsonb) FROM PUBLIC, anon;
