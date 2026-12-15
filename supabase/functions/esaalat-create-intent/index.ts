@@ -43,18 +43,20 @@ Deno.serve(async (req) => {
   const { data: { user }, error: authError } = await userClient.auth.getUser();
   if (authError || !user) return json({ error: "Invalid session." }, 401);
 
-  let body: { purpose?: string; contact_unlock_id?: string; job_id?: string; seeker_request_id?: string; pay_for_both?: boolean };
+  let body: { purpose?: string; contact_unlock_id?: string; job_id?: string; seeker_request_id?: string; pay_for_both?: boolean; pay_for_other?: boolean };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
 
   const purpose = body.purpose;
   if (purpose !== "contact_unlock" && purpose !== "job_publish" && purpose !== "seeker_request_publish" && purpose !== "job_promote") {
     return json({ error: "Unsupported payment purpose." }, 400);
   }
+  if (body.pay_for_both === true && body.pay_for_other === true) return json({ error: "اختر الدفع عن الطرفين أو عن الطرف الآخر، وليس الخيارين معاً." }, 400);
+  const payForOther = purpose === "contact_unlock" && body.pay_for_other === true;
   const amount = purpose === "job_publish" || purpose === "job_promote" || purpose === "seeker_request_publish" ? 200 : (body.pay_for_both === true ? 400 : 200);
   let contactUnlockId: string | null = null;
   let jobId: string | null = null;
   let seekerRequestId: string | null = null;
-  let reservedPayment: { id: string; orderId: string; amount: number } | null = null;
+  let reservedPayment: { id: string; orderId: string; amount: number; coversOtherShare: boolean } | null = null;
 
   const { data: profile, error: profileError } = await admin.from("profiles")
     .select("role").eq("id", user.id).maybeSingle();
@@ -249,12 +251,18 @@ Deno.serve(async (req) => {
       return json({ error: "You are not a participant in this contact request." }, 403);
     }
     const alreadyPaid = unlock.requester_id === user.id ? unlock.requester_paid : unlock.target_paid;
-    if (alreadyPaid) return json({ error: "Your share has already been paid." }, 409);
+    const otherPaid = unlock.requester_id === user.id ? unlock.target_paid : unlock.requester_paid;
+    if (payForOther) {
+      if (!alreadyPaid) return json({ error: "يجب تأكيد دفع حصتك 200 ريال أولاً قبل دفع حصة الطرف الآخر." }, 409);
+      if (otherPaid) return json({ error: "حصة الطرف الآخر مسددة بالفعل؛ لا يلزم دفع إضافي." }, 409);
+    } else if (alreadyPaid) {
+      return json({ error: "حصتك مسددة بالفعل. إذا لم يدفع الطرف الآخر، يمكنك دفع 200 ريال إضافية عنه." }, 409);
+    }
     if (amount === 400 && (unlock.requester_paid || unlock.target_paid)) {
       return json({ error: "The full 400 YER option is available only before either participant has paid." }, 409);
     }
     const { data: activeRows, error: activeError } = await admin.from("payment_transactions")
-      .select("id,payer_id,amount_yer,status,provider,esaalat_intent_id,esaalat_order_id").eq("contact_unlock_id", contactUnlockId)
+      .select("id,payer_id,amount_yer,status,provider,esaalat_intent_id,esaalat_order_id,covers_other_share").eq("contact_unlock_id", contactUnlockId)
       .eq("payer_id", user.id).eq("purpose", "contact_unlock").in("status", ["pending", "under_review"]);
     if (activeError) return json({ error: "Could not verify active contact payment requests." }, 500);
     for (const active of activeRows ?? []) {
@@ -262,7 +270,7 @@ Deno.serve(async (req) => {
         return json({ error: "There is already an active payment request for this contact link." }, 409);
       }
       if (!active.esaalat_intent_id && active.esaalat_order_id) {
-        if (Number(active.amount_yer) !== amount) {
+        if (Number(active.amount_yer) !== amount || Boolean(active.covers_other_share) !== payForOther) {
           return json({
             error: `يوجد حجز دفع قائم بقيمة ${Number(active.amount_yer)} ريال لهذا التواصل ولم يكتمل ربطه بإيصالات بعد. لم ننشئ طلباً جديداً بقيمة ${amount} ريال لتجنب التكرار.`,
             active_amount_yer: Number(active.amount_yer),
@@ -276,6 +284,7 @@ Deno.serve(async (req) => {
           id: active.id,
           orderId: active.esaalat_order_id,
           amount: Number(active.amount_yer),
+          coversOtherShare: Boolean(active.covers_other_share),
         };
         continue;
       }
@@ -312,7 +321,7 @@ Deno.serve(async (req) => {
     if (paidError) return json({ error: "Could not verify existing contact payments." }, 500);
     const verifiedTotal = (paidRows ?? []).reduce((sum, row) => sum + Number(row.amount_yer), 0);
     const { data: allActiveRows, error: allActiveError } = await admin.from("payment_transactions")
-      .select("id,payer_id,amount_yer,esaalat_intent_id").eq("contact_unlock_id", contactUnlockId)
+      .select("id,payer_id,amount_yer,esaalat_intent_id,covers_other_share").eq("contact_unlock_id", contactUnlockId)
       .eq("purpose", "contact_unlock").in("status", ["pending", "under_review"]);
     if (allActiveError) return json({ error: "Could not verify all active contact payments." }, 500);
     const otherActiveTotal = (allActiveRows ?? [])
@@ -377,6 +386,7 @@ Deno.serve(async (req) => {
         contact_unlock_id: contactUnlockId,
         job_id: jobId,
         seeker_request_id: seekerRequestId,
+        covers_other_share: payForOther,
         status: "pending",
       })
       .select("id")
@@ -399,7 +409,7 @@ Deno.serve(async (req) => {
       if (concurrentError || !concurrent || !concurrent.esaalat_order_id) {
         return json({ error: "Could not reserve this payment safely. No Esaalat request was sent." }, 409);
       }
-      if (Number(concurrent.amount_yer) !== amount) {
+      if (Number(concurrent.amount_yer) !== amount || Boolean(concurrent.covers_other_share) !== payForOther) {
         return json({ error: "Another payment attempt is already active with a different amount." }, 409);
       }
       if (concurrent.esaalat_intent_id) {
