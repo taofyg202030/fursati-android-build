@@ -52,24 +52,42 @@ Deno.serve(async (req) => {
   if (payment.status !== "pending") return json({ error: "Only pending payments accept a reference." }, 409);
   if (!payment.esaalat_intent_id) return json({ error: "Esaalat intent is missing." }, 409);
 
-  const tokenResponse = await fetch("https://api.esaalat.com/api/v1/merchant/token", {
-    method: "POST",
-    headers: { "ESAALAT-CLIENT-ID": clientId, "ESAALAT-CLIENT-SECRET": clientSecret },
-  });
+  let tokenResponse: Response;
+  try {
+    tokenResponse = await fetch("https://api.esaalat.com/api/v1/merchant/token", {
+      method: "POST",
+      headers: { "ESAALAT-CLIENT-ID": clientId, "ESAALAT-CLIENT-SECRET": clientSecret },
+      signal: AbortSignal.timeout(12000),
+    });
+  } catch {
+    return json({ error: "تعذر الاتصال بإيصالات للتحقق من مرجع التحويل. لم يتغير وضع طلب الدفع؛ حاول لاحقاً." }, 502);
+  }
   if (!tokenResponse.ok) return json({ error: "Could not authenticate with Esaalat." }, 502);
-  const tokenData = await tokenResponse.json();
+  let tokenData: Record<string, unknown>;
+  try { tokenData = await tokenResponse.json(); }
+  catch { return json({ error: "Esaalat returned an unreadable authentication response." }, 502); }
   const accessToken = tokenData.access ?? tokenData.access_token ?? tokenData.token;
-  if (!accessToken) return json({ error: "Esaalat did not return an access token." }, 502);
+  if (typeof accessToken !== "string" || !accessToken) {
+    return json({ error: "Esaalat did not return an access token." }, 502);
+  }
 
-  const response = await fetch(
-    `https://api.esaalat.com/api/v1/merchant/intents/${encodeURIComponent(payment.esaalat_intent_id)}/`,
-    {
-      method: "PATCH",
-      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ reference }),
-    },
-  );
-  const result = await response.json();
+  let response: Response;
+  try {
+    response = await fetch(
+      `https://api.esaalat.com/api/v1/merchant/intents/${encodeURIComponent(payment.esaalat_intent_id)}/`,
+      {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ reference }),
+        signal: AbortSignal.timeout(15000),
+      },
+    );
+  } catch {
+    return json({ error: "انقطع الاتصال بإيصالات أثناء إرسال المرجع. لم نغيّر حالة الدفع؛ حدّث الطلب قبل إعادة المحاولة." }, 502);
+  }
+  let result: Record<string, unknown>;
+  try { result = await response.json(); }
+  catch { return json({ error: "Esaalat returned an unreadable reference response." }, 502); }
   if (!response.ok) {
     return json({ error: "Esaalat rejected the wallet reference.", details: result }, 422);
   }
