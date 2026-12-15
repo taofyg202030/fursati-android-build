@@ -14,7 +14,8 @@ const notificationKindLabels: Record<string, string> = {
   chat_renewal_completed: "تم تجديد المحادثة",
   application_received: "طلب تقديم جديد",
   application_status: "تحديث طلب تقديم",
-  employer_verification: "توثيق مؤسسة"
+  employer_verification: "توثيق مؤسسة",
+  admin_support_message: "رسالة إدارية مجانية"
 };
 
 type NotificationRow = {
