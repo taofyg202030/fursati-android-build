@@ -120,11 +120,17 @@ export default function PaymentCenter({ session }: { session: Session }) {
       if (Number(data.payment.amount_yer) !== 200) {
         throw new Error("أعاد خادم الدفع مبلغاً غير رسوم التسجيل المطلوبة (200 ريال). لا تحوّل أي مبلغ قبل مراجعة الإدارة.");
       }
+      const receiptStatus = data.payment.receipt_status ?? "pending";
+      if (receiptStatus === "under_review") {
+        setCheckout({ ...data.payment, receipt_status: receiptStatus } as RegistrationCheckout);
+        setNotice("مرجع رسوم التسجيل قيد التحقق. لا تبدأ تحويلاً جديداً؛ انتظر تأكيد إيصالات.");
+        return;
+      }
       if (data.payment.pay_url) {
         window.location.assign(data.payment.pay_url);
         return;
       }
-      setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as RegistrationCheckout);
+      setCheckout({ ...data.payment, receipt_status: receiptStatus } as RegistrationCheckout);
       setReference("");
       setNotice("تم إنشاء طلب رسوم التسجيل. أكمل التحويل وأرسل مرجع العملية لتأكيد الدفع.");
     } catch (cause) {
@@ -231,7 +237,7 @@ export default function PaymentCenter({ session }: { session: Session }) {
       {checkout.wallet_provider_name && <p>مقدم المحفظة: <b>{checkout.wallet_provider_name}</b></p>}
       {checkout.wallet_account_number && <p>رقم حساب التحويل: <b dir="ltr">{checkout.wallet_account_number}</b></p>}
       {checkout.payment_code && <p>كود إيصالات: <b dir="ltr">{checkout.payment_code}</b></p>}
-      {checkout.pay_url && <a className="primary-button payment-hosted-button" href={checkout.pay_url} target="_self" rel="noopener">فتح صفحة الدفع الآمنة في إيصالات</a>}
+      {checkout.pay_url && checkout.receipt_status === "pending" && <a className="primary-button payment-hosted-button" href={checkout.pay_url} target="_self" rel="noopener">فتح صفحة الدفع الآمنة في إيصالات</a>}
       {checkout.expires_at && <small>ينتهي الطلب: {new Date(checkout.expires_at).toLocaleString("ar-YE")}</small>}
       {checkout.receipt_status === "pending" && !checkout.pay_url && <div className="payment-reference-form">
         <label className="auth-field"><span>مرجع التحويل</span><input value={reference} onChange={event => setReference(event.target.value)} placeholder="أدخل مرجع عملية التحويل"/></label>
