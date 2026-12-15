@@ -83,6 +83,29 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.get_employer_search_status()
+RETURNS TABLE (used_today integer, remaining_today integer)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $
+DECLARE v_user uuid := auth.uid(); v_count integer; v_day_start timestamptz;
+BEGIN
+  IF v_user IS NULL OR NOT EXISTS (
+    SELECT 1 FROM public.profiles p JOIN public.employer_profiles ep ON ep.user_id=p.id
+    WHERE p.id=v_user AND p.role='employer' AND ep.verification_status='verified'
+  ) THEN RAISE EXCEPTION 'VERIFIED_EMPLOYER_REQUIRED'; END IF;
+  v_day_start := date_trunc('day', now() AT TIME ZONE 'Asia/Sanaa') AT TIME ZONE 'Asia/Sanaa';
+  SELECT count(*) INTO v_count
+  FROM public.employer_search_sessions s
+  LEFT JOIN public.payment_transactions pt ON pt.employer_search_session_id=s.id
+  WHERE s.employer_id=v_user AND s.created_at>=v_day_start
+    AND (s.status='paid' OR (s.status='awaiting_payment' AND (pt.id IS NULL OR pt.status IN ('pending','under_review'))));
+  RETURN QUERY SELECT v_count, GREATEST(0,5-v_count);
+END;
+$;
+
 -- Returns only non-sensitive candidate fields and only after this employer's session is paid.
 CREATE OR REPLACE FUNCTION public.get_paid_seeker_search_results(p_session_id uuid)
 RETURNS TABLE (
@@ -321,5 +344,7 @@ $function$;
 REVOKE ALL ON FUNCTION public.get_public_seeker_requests() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.create_employer_search_session(jsonb) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.get_paid_seeker_search_results(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.get_employer_search_status() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.create_employer_search_session(jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_paid_seeker_search_results(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.get_employer_search_status() TO authenticated;
