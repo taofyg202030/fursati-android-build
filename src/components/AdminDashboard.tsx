@@ -32,8 +32,8 @@ const labels: Record<string,string> = {
   display_name:"الاسم",role:"نوع الحساب",city:"المدينة",email:"البريد الإلكتروني",phone_number:"الهاتف",
   organization_name:"المؤسسة",verification_status:"حالة التوثيق",title:"العنوان",status:"الحالة",
   description:"الوصف",employment_type:"نوع العمل",created_at:"تاريخ الإنشاء",submitted_at:"تاريخ الإرسال",
-  amount_yer:"المبلغ (ريال)",purpose:"الغرض",provider:"وسيلة الدفع",provider_reference:"مرجع العملية",
-  verified_at:"تاريخ التحقق",receipt_number:"رقم الإيصال",action:"العملية",entity_type:"نوع السجل",entity_id:"معرّف السجل",
+  amount_yer:"المبلغ (ريال)",purpose:"الغرض",provider:"وسيلة الدفع",provider_reference:"مرجع العملية",payer_id:"معرّف صاحب الدفع",employer_id:"معرّف المؤسسة",
+  verified_at:"تاريخ التحقق",receipt_number:"رقم الإيصال",review_note:"ملاحظة المراجعة",cover_message:"رسالة التقديم",action:"العملية",entity_type:"نوع السجل",entity_id:"معرّف السجل",
   actor_id:"منفذ العملية",reason:"سبب البلاغ",details:"التفاصيل",name_ar:"اسم التصنيف",
   requester_id:"مقدم الطلب",target_user_id:"المؤسسة/الطرف الآخر",profession_slug:"رمز المهنة",work_shift:"فترة العمل",skills:"المهارات",bio:"نبذة مهنية",published_at:"تاريخ النشر",experience_years:"سنوات الخبرة",requester_paid:"دفع مقدم الطلب",
   target_paid:"دفع الطرف الآخر",requester_approved:"موافقة مقدم الطلب",target_approved:"موافقة الطرف الآخر",
@@ -48,6 +48,8 @@ const formatValue = (key:string,value:unknown) => {
     const statuses:Record<string,string> = {pending:"قيد الانتظار",under_review:"قيد المراجعة",verified:"مؤكد",failed:"فشل",refunded:"مسترد",published:"منشور",draft:"مسودة",paused:"متوقف مؤقتاً",closed:"مغلق",rejected:"مرفوض",submitted:"مرسل",reviewing:"قيد المراجعة",shortlisted:"ضمن القائمة المختصرة",accepted:"مقبول",withdrawn:"مسحوب",not_submitted:"لم يُرسل",available:"مفتوح",locked:"مقفل",resolved:"تم الحل",dismissed:"مغلق دون إجراء",open:"مفتوح"};
     return statuses[String(value)] ?? String(value);
   }
+  if (key === "role") { const roles:Record<string,string> = {job_seeker:"باحث عن عمل",employer:"مؤسسة / صاحب عمل",admin:"مسؤول"}; return roles[String(value)] ?? String(value); }
+  if (key === "provider") { const providers:Record<string,string> = {esaalat:"إيصالات",manual:"يدوي",jeeb:"جيب",alkuraimi:"الكريمي",jawali:"جوالي",one_cash:"ون كاش",floosak:"فلوسك"}; return providers[String(value)] ?? String(value); }
   if (key === "purpose") {
     const purposes:Record<string,string> = {contact_unlock:"فتح التواصل",job_publish:"نشر وظيفة",job_promote:"ترويج وظيفة",seeker_request_publish:"نشر طلب عمل",registration:"رسوم التسجيل"};
     return purposes[String(value)] ?? String(value);
