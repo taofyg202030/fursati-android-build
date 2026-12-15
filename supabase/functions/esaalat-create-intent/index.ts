@@ -70,13 +70,6 @@ Deno.serve(async (req) => {
     if (requestError || !request || request.user_id !== user.id || request.status !== "draft") {
       return json({ error: "لا يمكن دفع رسوم هذا الطلب؛ تحقق من ملكيته وحالته." }, 403);
     }
-    const { count, error: countError } = await admin.from("job_seeker_requests")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id).eq("status", "published");
-    if (countError) return json({ error: "تعذر التحقق من استحقاق النشر المجاني." }, 500);
-    if ((count ?? 0) < 1) {
-      return json({ error: "أول طلب عمل مجاني. لا تحتاج إلى دفع رسوم لنشره." }, 400);
-    }
   }
 
   let tokenResponse: Response;
