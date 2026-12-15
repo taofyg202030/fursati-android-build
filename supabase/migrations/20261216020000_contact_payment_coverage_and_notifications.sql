@@ -5,6 +5,15 @@
 alter table public.payment_transactions
   add column if not exists covers_other_share boolean not null default false;
 
+-- A payer may create one payment for their own share and a second payment
+-- for the other participant. Keep duplicate protection per share, not per payer.
+drop index if exists public.one_active_contact_unlock_payment_per_payer;
+create unique index if not exists one_active_contact_unlock_payment_per_share
+  on public.payment_transactions(contact_unlock_id, payer_id, covers_other_share)
+  where purpose = 'contact_unlock'
+    and contact_unlock_id is not null
+    and status in ('pending', 'under_review', 'verified');
+
 CREATE OR REPLACE FUNCTION public.validate_payment_transaction()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -15,7 +24,7 @@ DECLARE
   v_unlock public.contact_unlocks%rowtype;
   v_job public.jobs%rowtype;
   v_request public.job_seeker_requests%rowtype;
-  v_verified_total numeric(12,2);
+  v_verified_total numeric(12,2);\n  v_covered_user_id uuid;
   v_service_role boolean := COALESCE(auth.role(), '') = 'service_role';
 BEGIN
   IF TG_OP = 'INSERT' THEN
@@ -60,6 +69,44 @@ BEGIN
       END IF;
       IF NEW.amount_yer = 400 AND (v_unlock.requester_paid OR v_unlock.target_paid) THEN
         RAISE EXCEPTION 'The 400 YER option is available only before either participant has paid';
+      END IF;
+
+      -- Determine which participant share this payment covers. The unlock row
+      -- is locked above, so concurrent attempts for the same share serialize.
+      IF NEW.amount_yer = 400 THEN
+        IF EXISTS (
+          SELECT 1 FROM public.payment_transactions p
+          WHERE p.contact_unlock_id = NEW.contact_unlock_id
+            AND p.purpose = 'contact_unlock'
+            AND p.status IN ('pending', 'under_review', 'verified')
+        ) THEN
+          RAISE EXCEPTION 'Another payment already covers this contact request';
+        END IF;
+      ELSE
+        v_covered_user_id := CASE
+          WHEN NEW.covers_other_share THEN
+            CASE WHEN NEW.payer_id = v_unlock.requester_id
+              THEN v_unlock.target_user_id ELSE v_unlock.requester_id END
+          ELSE NEW.payer_id
+        END;
+
+        IF EXISTS (
+          SELECT 1 FROM public.payment_transactions p
+          WHERE p.contact_unlock_id = NEW.contact_unlock_id
+            AND p.purpose = 'contact_unlock'
+            AND p.status IN ('pending', 'under_review', 'verified')
+            AND (
+              p.amount_yer = 400
+              OR CASE
+                WHEN p.covers_other_share THEN
+                  CASE WHEN p.payer_id = v_unlock.requester_id
+                    THEN v_unlock.target_user_id ELSE v_unlock.requester_id END
+                ELSE p.payer_id
+              END = v_covered_user_id
+            )
+        ) THEN
+          RAISE EXCEPTION 'This participant share already has an active or verified payment';
+        END IF;
       END IF;
 
       SELECT COALESCE(SUM(amount_yer), 0) INTO v_verified_total
