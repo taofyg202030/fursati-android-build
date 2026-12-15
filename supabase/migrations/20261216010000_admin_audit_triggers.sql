@@ -1,4 +1,4 @@
--- Record privileged administrative and trusted payment-system mutations.
+-- Record authenticated platform changes, administrative actions, and trusted payment-system mutations.
 -- This migration only adds audit triggers; it does not rewrite existing rows.
 
 create or replace function public.write_admin_audit_log()
@@ -14,11 +14,16 @@ declare
   v_changes jsonb := '{}'::jsonb;
   v_key text;
   v_value jsonb;
-  v_actor_role text := coalesce(auth.role(), 'system');
+  v_actor_role text;
 begin
-  -- Ignore ordinary end-user writes. Capture admin actions and trusted
-  -- service-role actions such as payment verification and publication.
-  if v_actor_role <> 'service_role' and not public.is_admin() then
+  -- Attribute admin changes to administrators, normal authenticated changes
+  -- to their account owner, and background payment changes to the system.
+  v_actor_role := case
+    when coalesce(auth.role(), '') = 'service_role' then 'service_role'
+    when public.is_admin() then 'admin'
+    else coalesce(auth.role(), 'system')
+  end;
+  if v_actor_role not in ('service_role', 'admin', 'authenticated') then
     if TG_OP = 'DELETE' then return OLD; end if;
     return NEW;
   end if;
@@ -40,11 +45,15 @@ begin
   loop
     if v_key not in (
       'id', 'user_id', 'created_at', 'updated_at',
-      'email', 'phone_number',
-      'identity_document_path', 'work_card_path', 'commercial_register_path',
-      'receipt_path', 'provider_reference',
-      'esaalat_intent_id', 'esaalat_order_id', 'esaalat_payment_code',
-      'esaalat_wallet_id', 'esaalat_provider', 'cover_message'
+        'email', 'email_address', 'phone', 'phone_number', 'display_name', 'city', 'address',
+        'avatar_url', 'resume_path', 'cv_path', 'date_of_birth', 'age', 'bio', 'skills',
+        'profession_fields', 'details', 'cover_message',
+        'actor_id', 'payer_id', 'applicant_id', 'employer_id', 'requester_id',
+        'target_user_id', 'reporter_id', 'reviewed_by', 'sender_id',
+        'identity_document_path', 'work_card_path', 'commercial_register_path',
+        'receipt_path', 'provider_reference',
+        'esaalat_intent_id', 'esaalat_order_id', 'esaalat_payment_code',
+        'esaalat_wallet_id', 'esaalat_provider'
     ) and (v_old -> v_key) is distinct from v_value then
       v_changes := v_changes || jsonb_build_object(
         v_key,
@@ -59,11 +68,15 @@ begin
     loop
       if v_key not in (
         'id', 'user_id', 'created_at', 'updated_at',
-        'email', 'phone_number',
+        'email', 'email_address', 'phone', 'phone_number', 'display_name', 'city', 'address',
+        'avatar_url', 'resume_path', 'cv_path', 'date_of_birth', 'age', 'bio', 'skills',
+        'profession_fields', 'details', 'cover_message',
+        'actor_id', 'payer_id', 'applicant_id', 'employer_id', 'requester_id',
+        'target_user_id', 'reporter_id', 'reviewed_by', 'sender_id',
         'identity_document_path', 'work_card_path', 'commercial_register_path',
         'receipt_path', 'provider_reference',
         'esaalat_intent_id', 'esaalat_order_id', 'esaalat_payment_code',
-        'esaalat_wallet_id', 'esaalat_provider', 'cover_message'
+        'esaalat_wallet_id', 'esaalat_provider'
       ) then
         v_changes := v_changes || jsonb_build_object(
           v_key,
@@ -137,5 +150,12 @@ create trigger audit_admin_job_seeker_requests
 after insert or update or delete on public.job_seeker_requests
 for each row execute function public.write_admin_audit_log();
 
+-- Capture the institution's initial verification submission. Review decisions
+-- are separately recorded by the review RPC to avoid duplicate audit entries.
+drop trigger if exists audit_employer_profile_submission on public.employer_profiles;
+create trigger audit_employer_profile_submission
+after insert on public.employer_profiles
+for each row execute function public.write_admin_audit_log();
+
 comment on function public.write_admin_audit_log() is
-  'Writes sanitized audit entries for admin and trusted service-role mutations; ordinary user writes are ignored.';
+  'Writes sanitized audit entries for authenticated user changes, admin actions, and trusted service-role mutations.';
