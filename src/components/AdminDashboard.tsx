@@ -117,10 +117,12 @@ export default function AdminDashboard() {
     if(!supabase||source.length===0)return source;
     const ids=Array.from(new Set(source.flatMap(row=>fields.map(field=>row[field])
       .filter((value):value is string=>typeof value==="string"&&value.length>0))));
-    if(ids.length===0)return source;
-    const {data,error:e}=await supabase.from("profiles").select("id,display_name").in("id",ids);
-    if(e)throw e;
-    const names=new Map((data??[]).map(profile=>[profile.id,profile.display_name]));
+    let names=new Map<string,string>();
+    if(ids.length){
+      const {data,error:e}=await supabase.from("profiles").select("id,display_name").in("id",ids);
+      if(e)throw e;
+      names=new Map((data??[]).map(profile=>[profile.id,profile.display_name]));
+    }
     return source.map(row=>{
       const enriched={...row};
       for(const field of fields){
