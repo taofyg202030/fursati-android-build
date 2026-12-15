@@ -63,6 +63,16 @@ Deno.serve(async (req) => {
   if (profileError) return json({ error: "Could not verify account status." }, 500);
   if (!profile) return json({ error: "Account profile was not found." }, 404);
   if (profile.is_active !== true) return json({ error: "حسابك غير نشط حالياً، لا يمكن إنشاء طلب دفع جديد." }, 403);
+  if (purpose === "registration") {
+    const { data: registrationProfile, error: registrationProfileError } = await admin.from("profiles")
+      .select("registration_paid").eq("id", user.id).maybeSingle();
+    if (registrationProfileError || !registrationProfile) {
+      return json({ error: "تعذر التحقق من حالة رسوم التسجيل. تأكد من تطبيق ترحيل رسوم التسجيل أولاً." }, 503);
+    }
+    if (registrationProfile.registration_paid === true) {
+      return json({ error: "تم سداد رسوم التسجيل لمرة واحدة بالفعل.", payment_created: false }, 409);
+    }
+  }
 
   let tokenResponse: Response;
   try {
@@ -185,14 +195,6 @@ Deno.serve(async (req) => {
     ["EXPIRED", "CANCELLED", "WRONG_AMOUNT"].includes(status);
 
   if (purpose === "registration") {
-    const { data: registrationProfile, error: registrationProfileError } = await admin.from("profiles")
-      .select("registration_paid").eq("id", user.id).maybeSingle();
-    if (registrationProfileError || !registrationProfile) {
-      return json({ error: "تعذر التحقق من حالة رسوم التسجيل. تأكد من تطبيق ترحيل رسوم التسجيل أولاً." }, 503);
-    }
-    if (registrationProfile.registration_paid === true) {
-      return json({ error: "تم سداد رسوم التسجيل لمرة واحدة بالفعل.", payment_created: false }, 409);
-    }
     const { data: existing, error: existingError } = await admin.from("payment_transactions")
       .select("id,status,provider,esaalat_intent_id,esaalat_order_id,amount_yer")
       .eq("payer_id", user.id).eq("purpose", "registration")
