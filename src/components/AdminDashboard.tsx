@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
 import {
-  ArrowRight, Bell, BriefcaseBusiness, CheckCircle2, ClipboardList, FileText,
+  ArrowRight, BriefcaseBusiness, CheckCircle2, ClipboardList, FileText,
   Flag, FolderTree, Mail, RefreshCw, ScrollText, ShieldCheck, Users,
   Wallet, XCircle
 } from "lucide-react";
@@ -18,7 +18,7 @@ type RequestRow = {
 const sections: {id:SectionKey;label:string;icon:typeof Users;description:string}[] = [
   {id:"users",label:"المستخدمون",icon:Users,description:"حسابات المستخدمين وحالاتها"},
   {id:"verification",label:"مراجعة التوثيق",icon:ShieldCheck,description:"طلبات المؤسسات المنتظرة للمراجعة"},
-  {id:"jobs",label:"الوظائف والطلبات",icon:BriefcaseBusiness,description:"الوظائف المنشورة وحالاتها وطلبات التقديم"},
+  {id:"jobs",label:"الوظائف",icon:BriefcaseBusiness,description:"الوظائف المنشورة وحالاتها"},\n  {id:"requests",label:"الطلبات",icon:ClipboardList,description:"طلبات التقديم على الوظائف"},
   {id:"payments",label:"المدفوعات والإيرادات",icon:Wallet,description:"عمليات الدفع وحالات التحقق والإيرادات"},
   {id:"reports",label:"البلاغات",icon:Flag,description:"بلاغات المستخدمين والوظائف"},
   {id:"audit",label:"سجل التدقيق",icon:ScrollText,description:"سجل العمليات الإدارية والنظامية"},
