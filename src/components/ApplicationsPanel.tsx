@@ -141,13 +141,13 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
     finally{setBusy(false);}
   };
 
-  const createContactPayment=async(unlockId:string,payForBoth:boolean)=>{
+  const createContactPayment=async(unlockId:string,payForBoth:boolean,payForOther=false)=>{
     if(!supabase)return;
     setBusy(true);setError("");setNotice("");
     try{
       const expectedAmount=payForBoth?400:200;
       const {data,error}=await supabase.functions.invoke("esaalat-create-intent",{
-        body:{purpose:"contact_unlock",contact_unlock_id:unlockId,pay_for_both:payForBoth}
+        body:{purpose:"contact_unlock",contact_unlock_id:unlockId,pay_for_both:payForBoth,pay_for_other:payForOther}
       });
       if(error){
         let detail:Record<string,unknown>|null=null;
@@ -170,7 +170,9 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
       setReference("");
       setNotice(payForBoth
         ?"تم إنشاء طلب دفع واحد بقيمة 400 ريال عن الطرفين. أكمل التحويل ثم أرسل مرجع العملية للتحقق."
-        :"تم إنشاء طلب دفع بقيمة 200 ريال لحصتك. أكمل التحويل ثم أرسل مرجع العملية للتحقق.");
+        :payForOther
+          ?"تم إنشاء طلب دفع بقيمة 200 ريال إضافية عن الطرف الآخر. بعد تأكيد الإيصال تُسجل حصتا الطرفين."
+          :"تم إنشاء طلب دفع بقيمة 200 ريال لحصتك. أكمل التحويل ثم أرسل مرجع العملية للتحقق.");
     }catch(cause){setError(toArabicError(cause,"تعذر إنشاء طلب الدفع."));}
     finally{setBusy(false);}
   };
@@ -228,9 +230,10 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
       {unlocks.map(u=>{
         const minePaid=u.requester_id===session.user.id?u.requester_paid:u.target_paid;
         const bothPaid=u.requester_paid&&u.target_paid;
+        const otherPaid=u.requester_id===session.user.id?u.target_paid:u.requester_paid;
         return <article className="application-card" key={u.id}>
           <div><strong>{u.job_title}</strong><span>{u.related_seeker_request_id ? (u.requester_id===session.user.id?"طلب مقابلة أرسلته":"طلب مقابلة واردة إليك") : (u.requester_id===session.user.id?"طلب عمل أرسلته":"طلب عمل وارد إليك")}</span>
-            <small>الدفع: {bothPaid?"اكتمل 400 ريال":u.requester_paid||u.target_paid?"دفع أحد الطرفين 200 ريال؛ المتبقي 200 ريال من الطرف الآخر":minePaid?"دفعت حصتك 200 ريال":"200 ريال لكل طرف، أو 400 ريال بدفعة واحدة عن الطرفين"}</small>
+            <small>الدفع: {bothPaid?"اكتملت رسوم الطرفين (400 ريال)":minePaid&&!otherPaid?"تم تأكيد دفع حصتك 200 ريال؛ تبقى 200 ريال على الطرف الآخر، ويمكنك دفعها عنه.":otherPaid&&!minePaid?"تم تأكيد دفع 200 ريال من الطرف الآخر؛ تبقى حصتك 200 ريال.":"لم تُسدد الرسوم بعد؛ 200 ريال لكل طرف أو 400 ريال بدفعة واحدة عن الطرفين."}</small>
             <small>الموافقة: {u.requester_approved&&u.target_approved?"موافقة الطرفين": "بانتظار موافقة الطرفين"}</small></div>
           <span className={"application-status "+(u.status==="available"?"status-accepted":"")}>{u.status==="available"?"تم فتح البيانات والتواصل": "البيانات ورقم الهاتف مقفلة حتى اكتمال الشروط"}</span>
           {u.status==="available"&&<div className="profile-form-section"><strong>بيانات التواصل التي فُتحت بعد الدفع والموافقة</strong>
@@ -242,6 +245,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
           {u.status!=="available"&&<div className="application-actions">
             {!minePaid&&<button className="text-button" disabled={busy} onClick={()=>void createContactPayment(u.id,false)}>ادفع 200 ريال</button>}
             {!u.requester_paid&&!u.target_paid&&<button className="primary-button contact-pay-both" disabled={busy} aria-label="دفع 400 ريال عن الطرفين" onClick={()=>void createContactPayment(u.id,true)}>ادفع 400 ريال عن الطرفين</button>}
+            {minePaid&&!otherPaid&&<button className="primary-button contact-pay-both" disabled={busy} onClick={()=>{if(window.confirm("هل تريد دفع 200 ريال إضافية نيابة عن الطرف الآخر؟ بعد تأكيد الإيصال تُسجل حصتا الطرفين."))void createContactPayment(u.id,false,true);}}>ادفع 200 ريال عن الطرف الآخر</button>}
             {!(u.requester_id===session.user.id?u.requester_approved:u.target_approved)&&<button className="text-button" disabled={busy} onClick={()=>void approveContactRequest(u.id)}>أوافق على فتح التواصل</button>}
           </div>}
         </article>;
