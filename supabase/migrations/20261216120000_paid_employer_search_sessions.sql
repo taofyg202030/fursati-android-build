@@ -22,9 +22,14 @@ CREATE TABLE IF NOT EXISTS public.employer_search_sessions (
 
 CREATE INDEX IF NOT EXISTS employer_search_sessions_employer_day_idx
   ON public.employer_search_sessions (employer_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS payment_transactions_employer_search_session_idx
+CREATE UNIQUE INDEX IF NOT EXISTS payment_transactions_one_employer_search_per_session
   ON public.payment_transactions (employer_search_session_id)
   WHERE employer_search_session_id IS NOT NULL;
+
+ALTER TABLE public.payment_transactions
+  ADD CONSTRAINT payment_transactions_employer_search_session_id_fkey
+  FOREIGN KEY (employer_search_session_id)
+  REFERENCES public.employer_search_sessions(id) ON DELETE RESTRICT;
 
 ALTER TABLE public.employer_search_sessions ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "employers view own paid search sessions" ON public.employer_search_sessions;
@@ -42,20 +47,8 @@ CREATE POLICY "employers view paid directory requests"
   USING (
     user_id = auth.uid()
     OR public.is_admin()
-    OR (
-      status = 'published'
-      AND EXISTS (
-        SELECT 1 FROM public.employer_search_sessions s
-        WHERE s.employer_id = auth.uid() AND s.status = 'paid'
-          AND s.created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Sanaa') AT TIME ZONE 'Asia/Sanaa'
-      )
-      AND EXISTS (
-        SELECT 1 FROM public.profiles p
-        JOIN public.employer_profiles ep ON ep.user_id = p.id
-        WHERE p.id = auth.uid() AND p.role = 'employer'
-          AND ep.verification_status = 'verified'
-      )
-    )
+    OR public.is_admin()
+  )
   );
 
 -- Create one paid search reservation. The daily quota counts successful payments and live reservations,
@@ -200,8 +193,122 @@ CREATE TRIGGER guard_employer_search_payment_trigger
 BEFORE INSERT OR UPDATE ON public.payment_transactions
 FOR EACH ROW EXECUTE FUNCTION public.guard_employer_search_payment();
 
--- Existing validator also needs to recognize this purpose. This guard is run in addition to it;
--- the core validator's purpose allow-list is updated in the following migration step before deploy.
+-- Keep the core transaction validator as the single authoritative payment-purpose allow-list.
+CREATE OR REPLACE FUNCTION public.validate_payment_transaction()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = 'public'
+AS $function$
+DECLARE
+  v_unlock public.contact_unlocks%rowtype;
+  v_job public.jobs%rowtype;
+  v_request public.job_seeker_requests%rowtype;
+  v_search public.employer_search_sessions%rowtype;
+  v_verified_total numeric(12,2);
+  v_service_role boolean := COALESCE(auth.role(), '') = 'service_role';
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.status <> 'pending' OR NEW.verified_by IS NOT NULL OR NEW.verified_at IS NOT NULL THEN
+      RAISE EXCEPTION 'New payment transactions must start pending and unverified';
+    END IF;
+    IF NEW.purpose = 'registration' THEN
+      RAISE EXCEPTION 'Registration is free; registration payments are not accepted';
+    ELSIF NEW.purpose = 'contact_unlock' THEN
+      IF NEW.contact_unlock_id IS NULL OR NEW.job_id IS NOT NULL OR NEW.seeker_request_id IS NOT NULL
+         OR NEW.employer_search_session_id IS NOT NULL OR NEW.amount_yer NOT IN (200,400) THEN
+        RAISE EXCEPTION 'Contact unlock payments require 200 or 400 YER and a contact request';
+      END IF;
+      SELECT * INTO v_unlock FROM public.contact_unlocks WHERE id=NEW.contact_unlock_id FOR UPDATE;
+      IF NOT FOUND OR v_unlock.status <> 'locked'
+        OR NEW.payer_id NOT IN (v_unlock.requester_id,v_unlock.target_user_id) THEN
+        RAISE EXCEPTION 'Invalid contact unlock request or payer';
+      END IF;
+      SELECT COALESCE(SUM(amount_yer),0) INTO v_verified_total FROM public.payment_transactions
+        WHERE contact_unlock_id=NEW.contact_unlock_id AND purpose='contact_unlock' AND status='verified';
+      IF v_verified_total + NEW.amount_yer > 400 THEN RAISE EXCEPTION 'Contact unlock payments exceed 400 YER'; END IF;
+    ELSIF NEW.purpose = 'job_publish' THEN
+      IF NEW.amount_yer<>200 OR NEW.job_id IS NULL OR NEW.contact_unlock_id IS NOT NULL
+         OR NEW.seeker_request_id IS NOT NULL OR NEW.employer_search_session_id IS NOT NULL
+         OR NEW.provider<>'esaalat' OR NOT v_service_role THEN RAISE EXCEPTION 'Invalid job publication payment'; END IF;
+      SELECT * INTO v_job FROM public.jobs WHERE id=NEW.job_id FOR UPDATE;
+      IF NOT FOUND OR v_job.employer_id<>NEW.payer_id OR v_job.status<>'draft'
+        OR NOT EXISTS(SELECT 1 FROM public.employer_profiles ep WHERE ep.user_id=NEW.payer_id AND ep.verification_status='verified') THEN
+        RAISE EXCEPTION 'Verified employer must own a saved draft job';
+      END IF;
+    ELSIF NEW.purpose = 'job_promote' THEN
+      IF NEW.amount_yer<>200 OR NEW.job_id IS NULL OR NEW.contact_unlock_id IS NOT NULL
+         OR NEW.seeker_request_id IS NOT NULL OR NEW.employer_search_session_id IS NOT NULL
+         OR NEW.provider<>'esaalat' OR NOT v_service_role THEN RAISE EXCEPTION 'Invalid job promotion payment'; END IF;
+      SELECT * INTO v_job FROM public.jobs WHERE id=NEW.job_id FOR UPDATE;
+      IF NOT FOUND OR v_job.employer_id<>NEW.payer_id OR v_job.status<>'published'
+         OR (v_job.is_promoted AND v_job.promoted_until>now()) THEN RAISE EXCEPTION 'Job cannot be promoted'; END IF;
+    ELSIF NEW.purpose = 'seeker_request_publish' THEN
+      IF NEW.amount_yer<>200 OR NEW.seeker_request_id IS NULL OR NEW.job_id IS NOT NULL
+         OR NEW.contact_unlock_id IS NOT NULL OR NEW.employer_search_session_id IS NOT NULL
+         OR NEW.provider<>'esaalat' OR NOT v_service_role THEN RAISE EXCEPTION 'Invalid seeker publication payment'; END IF;
+      SELECT * INTO v_request FROM public.job_seeker_requests WHERE id=NEW.seeker_request_id FOR UPDATE;
+      IF NOT FOUND OR v_request.user_id<>NEW.payer_id OR v_request.status<>'draft' THEN
+        RAISE EXCEPTION 'Only the owner may pay to publish their saved request';
+      END IF;
+    ELSIF NEW.purpose = 'employer_search' THEN
+      IF NEW.amount_yer<>200 OR NEW.employer_search_session_id IS NULL OR NEW.job_id IS NOT NULL
+         OR NEW.contact_unlock_id IS NOT NULL OR NEW.seeker_request_id IS NOT NULL
+         OR NEW.provider<>'esaalat' OR NOT v_service_role THEN RAISE EXCEPTION 'Invalid employer search payment'; END IF;
+      SELECT * INTO v_search FROM public.employer_search_sessions WHERE id=NEW.employer_search_session_id FOR UPDATE;
+      IF NOT FOUND OR v_search.employer_id<>NEW.payer_id OR v_search.status<>'awaiting_payment'
+         OR NOT EXISTS(SELECT 1 FROM public.employer_profiles ep WHERE ep.user_id=NEW.payer_id AND ep.verification_status='verified') THEN
+        RAISE EXCEPTION 'Invalid or unverified employer search session';
+      END IF;
+    ELSE
+      RAISE EXCEPTION 'Unsupported payment purpose';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF NOT v_service_role AND NOT public.is_admin() THEN RAISE EXCEPTION 'Only trusted payment reviewers may update payment transactions'; END IF;
+  IF NEW.payer_id IS DISTINCT FROM OLD.payer_id OR NEW.purpose IS DISTINCT FROM OLD.purpose
+    OR NEW.amount_yer IS DISTINCT FROM OLD.amount_yer OR NEW.provider IS DISTINCT FROM OLD.provider
+    OR NEW.receipt_path IS DISTINCT FROM OLD.receipt_path OR NEW.contact_unlock_id IS DISTINCT FROM OLD.contact_unlock_id
+    OR NEW.job_id IS DISTINCT FROM OLD.job_id OR NEW.seeker_request_id IS DISTINCT FROM OLD.seeker_request_id
+    OR NEW.employer_search_session_id IS DISTINCT FROM OLD.employer_search_session_id
+    OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN RAISE EXCEPTION 'Payment details cannot be changed after submission'; END IF;
+  IF NEW.provider_reference IS DISTINCT FROM OLD.provider_reference AND NOT (
+    v_service_role AND OLD.provider_reference IS NULL AND NEW.provider_reference IS NOT NULL
+    AND OLD.status IN ('pending','under_review') AND NEW.status='verified'
+  ) THEN RAISE EXCEPTION 'Provider reference may only be attached during trusted verification'; END IF;
+
+  IF NEW.status='verified' THEN
+    IF NEW.verified_at IS NULL THEN RAISE EXCEPTION 'Verified payments require verified_at'; END IF;
+    IF NOT v_service_role AND (NEW.verified_by IS NULL OR NEW.verified_by<>auth.uid()) THEN
+      RAISE EXCEPTION 'Administrator-verified payments require the current administrator';
+    END IF;
+    IF NEW.purpose='contact_unlock' THEN
+      SELECT * INTO v_unlock FROM public.contact_unlocks WHERE id=NEW.contact_unlock_id FOR UPDATE;
+      SELECT COALESCE(SUM(amount_yer),0) INTO v_verified_total FROM public.payment_transactions
+        WHERE contact_unlock_id=NEW.contact_unlock_id AND purpose='contact_unlock' AND status='verified' AND id<>NEW.id;
+      IF NOT FOUND OR v_verified_total+NEW.amount_yer>400 THEN RAISE EXCEPTION 'Invalid contact unlock verification total'; END IF;
+    ELSIF NEW.purpose='job_publish' THEN
+      SELECT * INTO v_job FROM public.jobs WHERE id=NEW.job_id FOR UPDATE;
+      IF NOT FOUND OR v_job.employer_id<>NEW.payer_id THEN RAISE EXCEPTION 'Job payment owner mismatch'; END IF;
+    ELSIF NEW.purpose='job_promote' THEN
+      SELECT * INTO v_job FROM public.jobs WHERE id=NEW.job_id FOR UPDATE;
+      IF NOT FOUND OR v_job.employer_id<>NEW.payer_id OR v_job.status<>'published' THEN RAISE EXCEPTION 'Promotion owner mismatch'; END IF;
+    ELSIF NEW.purpose='seeker_request_publish' THEN
+      SELECT * INTO v_request FROM public.job_seeker_requests WHERE id=NEW.seeker_request_id FOR UPDATE;
+      IF NOT FOUND OR v_request.user_id<>NEW.payer_id THEN RAISE EXCEPTION 'Seeker request owner mismatch'; END IF;
+    ELSIF NEW.purpose='employer_search' THEN
+      SELECT * INTO v_search FROM public.employer_search_sessions WHERE id=NEW.employer_search_session_id FOR UPDATE;
+      IF NOT FOUND OR v_search.employer_id<>NEW.payer_id THEN RAISE EXCEPTION 'Employer search owner mismatch'; END IF;
+    END IF;
+  END IF;
+  NEW.updated_at:=now();
+  RETURN NEW;
+END;
+$function$;
+
+-- The legacy directory RPC bypasses table RLS through SECURITY DEFINER; remove client execution.
+REVOKE ALL ON FUNCTION public.get_public_seeker_requests() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.create_employer_search_session(jsonb) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.get_paid_seeker_search_results(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.create_employer_search_session(jsonb) TO authenticated;
