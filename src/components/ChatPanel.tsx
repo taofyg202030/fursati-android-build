@@ -42,6 +42,9 @@ type RenewalCheckout = {
   pay_url?: string | null;
   expires_at?: string | null;
   receipt_status: string;
+  wallet_name?: string | null;
+  wallet_account_number?: string | null;
+  wallet_provider_name?: string | null;
 };
 type ConversationParticipantProfile = {
   conversation_id: string;
@@ -185,23 +188,31 @@ export default function ChatPanel({ session }: { session: Session | null }) {
 
   const startRenewalPayment = async (payForBoth: boolean) => {
     if (!supabase || !active?.payment_unlock_id) return;
+    const requesterPaid = !!active.renewal_requester_paid;
+    const targetPaid = !!active.renewal_target_paid;
+    const mySharePaid = active.contact_unlock?.requester_id === session?.user.id
+      ? requesterPaid : targetPaid;
+    if (mySharePaid) { setError("حصتك مسددة بالفعل. لا يلزمك دفع رسوم التجديد مرة أخرى."); return; }
+    if (payForBoth && (requesterPaid || targetPaid)) {
+      setError("سدد أحد الطرفين حصته بالفعل؛ المتبقي 200 ريال فقط. لا يمكن دفع 400 ريال بعد سداد أحد الطرفين.");
+      return;
+    }
     setBusy(true); setError(""); setPaymentNotice(""); setRenewalCheckout(null); setRenewalReference("");
     try {
+      const expectedAmount = payForBoth ? 400 : 200;
       const { data, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
         body: { purpose: "contact_unlock", contact_unlock_id: active.payment_unlock_id, pay_for_both: payForBoth }
       });
-      if (paymentError) throw paymentError;
+      if (paymentError) {
+        let detail:Record<string,unknown>|null=null;
+        try{detail=await (paymentError as {context?:Response}).context?.json() as Record<string,unknown>;}catch{}
+        if(Number(detail?.active_amount_yer)===200&&Number(detail?.requested_amount_yer)===400){
+          throw new Error("يوجد طلب تجديد سابق بقيمة 200 ريال ما زال مفتوحاً لدى إيصالات. لا يمكن استبداله بطلب 400 ريال قبل انتهاء الطلب السابق أو إلغائه من لوحة إيصالات؛ حتى لا يحدث دفع مزدوج.");
+        }
+        throw paymentError;
+      }
       const payment = data?.payment;
       if (!payment) throw new Error(data?.error || "تعذر إنشاء طلب الدفع.");
-      const requesterPaid = !!active.renewal_requester_paid;
-      const targetPaid = !!active.renewal_target_paid;
-      const mySharePaid = active.contact_unlock?.requester_id === session?.user.id
-        ? requesterPaid : targetPaid;
-      if (mySharePaid) throw new Error("حصتك مسددة بالفعل. لا يلزمك دفع رسوم التجديد مرة أخرى.");
-      if (payForBoth && (requesterPaid || targetPaid)) {
-        throw new Error("سدد أحد الطرفين حصته بالفعل؛ المتبقي 200 ريال فقط. لا يمكن دفع 400 ريال بعد سداد أحد الطرفين.");
-      }
-      const expectedAmount = payForBoth ? 400 : 200;
       if (Number(payment.amount_yer) !== expectedAmount) {
         throw new Error(`أعاد خادم الدفع طلباً بقيمة ${payment.amount_yer} ريال بدلاً من ${expectedAmount} ريال. لم يتم اعتماد الطلب؛ لا تدفع قبل مراجعة سجل الدفع.`);
       }
@@ -371,13 +382,16 @@ export default function ChatPanel({ session }: { session: Session | null }) {
                  !active.renewal_target_paid && active.contact_unlock?.target_user_id === session.user.id
                   ? <button className="primary-button" disabled={busy} onClick={() => void startRenewalPayment(false)}>أدفع حصتي للتجديد — 200 ريال</button> : null}
                 {!active.renewal_requester_paid && !active.renewal_target_paid
-                  ? <button className="secondary-button" disabled={busy} onClick={() => void startRenewalPayment(true)}>أدفع عن نفسي وعن الطرف الآخر — 400 ريال</button> : null}
+                  ? <button className="primary-button contact-pay-both" disabled={busy} aria-label="دفع 400 ريال عن الطرفين لتجديد المحادثة" onClick={() => void startRenewalPayment(true)}>أدفع عن نفسي وعن الطرف الآخر — 400 ريال</button> : null}
                 <button className="text-button" disabled={busy} onClick={() => { void loadConversations(); void loadMessages(); }}>تحديث حالة الدفع</button>
               </div>
               {paymentNotice && <p role="status">{paymentNotice}</p>}
               {renewalCheckout && <div className="checkout-card chat-renewal-checkout">
                 <strong>طلب دفع عبر إيصالات</strong>
                 <p>المبلغ المطلوب: <b>{renewalCheckout.amount_yer} ريال يمني</b></p>
+                {renewalCheckout.wallet_name && <p>محفظة التحصيل: <b>{renewalCheckout.wallet_name}</b></p>}
+                {renewalCheckout.wallet_provider_name && <p>مقدم المحفظة: <b>{renewalCheckout.wallet_provider_name}</b></p>}
+                {renewalCheckout.wallet_account_number && <p>رقم حساب التحويل: <b dir="ltr">{renewalCheckout.wallet_account_number}</b></p>}
                 {renewalCheckout.payment_code && <div className="payment-code-row">
                   <p>كود الدفع: <strong dir="ltr">{renewalCheckout.payment_code}</strong></p>
                   <button type="button" className="text-button" onClick={() => {
