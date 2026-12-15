@@ -8,6 +8,7 @@ const notificationKindLabels: Record<string, string> = {
   payment_verified: "إيصال دفع",
   job_published: "نشر إعلان",
   contact_payment_verified: "رسوم فتح التواصل",
+  contact_payment_progress: "حالة رسوم فتح التواصل",
   contact_request_received: "طلب مقابلة جديد",
   chat_renewal_required: "تجديد رصيد المحادثة",
   chat_renewal_completed: "تم تجديد المحادثة",
