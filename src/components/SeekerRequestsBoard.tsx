@@ -236,29 +236,16 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         setNotice("وجدنا مسودة حديثة للمهنة والمدينة نفسيهما؛ سنكمل عليها بدلاً من إنشاء نسخة مكررة.");
       }
       if (!draftId) throw new Error("تعذر تحديد مسودة طلب العمل.");
-      const { error: publishError } = await supabase.rpc("publish_my_seeker_request_free", {
-        p_request_id: draftId
+      const { data: paymentData, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
+        body: { purpose: "seeker_request_publish", seeker_request_id: draftId }
       });
-      if (publishError) {
-        if (!String(publishError.message ?? "").includes("ADDITIONAL_REQUEST_REQUIRES_PAYMENT")) throw publishError;
-        const { data: paymentData, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
-          body: { purpose: "seeker_request_publish", seeker_request_id: draftId }
-        });
-        if (paymentError) throw paymentError;
-        if (!paymentData?.payment) throw new Error(paymentData?.error || "تعذر تجهيز رسوم نشر الطلب الإضافي.");
-        setShowForm(false);
-        if (paymentData.payment.pay_url) {
-          window.location.assign(paymentData.payment.pay_url);
-          return;
-        }
-        setCheckout({ ...paymentData.payment, receipt_status: paymentData.payment.receipt_status ?? "pending" } as Checkout);
-        setReference("");
-        setNotice("هذا طلبك الإضافي. رسوم نشره 200 ريال، وسيظهر بعد تأكيد الدفع من إيصالات.");
-        await load();
-        return;
-      }
+      if (paymentError) throw paymentError;
+      if (!paymentData?.payment) throw new Error(paymentData?.error || "تعذر تجهيز رسوم نشر طلب العمل.");
       setShowForm(false);
-      setNotice("تم نشر أول طلب عمل لك مجاناً. الطلبات الإضافية تكلف 200 ريال لكل طلب.");
+      if (paymentData.payment.pay_url) { window.location.assign(paymentData.payment.pay_url); return; }
+      setCheckout({ ...paymentData.payment, receipt_status: paymentData.payment.receipt_status ?? "pending" } as Checkout);
+      setReference("");
+      setNotice("رسوم نشر طلب العمل 200 ريال. سيظهر طلبك بعد تأكيد الدفع من إيصالات.");
       await load();
     } catch (cause) {
       setError(toArabicError(cause, "تعذر إنشاء طلب العمل."));
@@ -387,9 +374,9 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       if (role !== "job_seeker") { setError("نشر طلب العمل متاح لحسابات الباحثين عن عمل فقط. نوع حسابك الحالي لا يملك صلاحية النشر."); return; }
       setShowForm(value => !value);
     }}>
-      <BriefcaseBusiness size={17}/>{showForm ? "إغلاق نموذج طلب العمل" : "نشر طلب عمل مجاناً"}
+      <BriefcaseBusiness size={17}/>{showForm ? "إغلاق نموذج طلب العمل" : "نشر طلب عمل — 200 ريال"}
     </button>
-    {!session && <p className="profile-hint">تصفح طلبات الباحثين مجاني. سجّل الدخول لنشر طلبك المهني.</p>}
+    {!session && <p className="profile-hint">تصفح طلبات الباحثين متاح. سجّل الدخول لنشر طلب عمل برسوم 200 ريال.</p>}
     {error && <p className="auth-error" role="alert">{error}</p>}
     {notice && <p className="auth-success" role="status">{notice}</p>}
     {showForm && <div className="job-publish-form">
@@ -437,7 +424,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         {["دوام كامل","دوام جزئي","عمل يومي","عمل مؤقت","عن بُعد"].map(value => <label className="profile-check" key={value}><input type="checkbox" checked={employment.includes(value)} onChange={() => toggle(value, employment, setEmployment)}/><span>{value}</span></label>)}
       </div></fieldset>
       <label className="auth-field"><span>المهارات</span><input value={skills} onChange={event => setSkills(event.target.value)} placeholder="افصل المهارات بفاصلة"/></label>
-      <p className="profile-hint">أول طلب عمل لك مجاني. كل طلب إضافي جديد يكلف 200 ريال ويُنشر بعد تأكيد الدفع.</p>
+      <p className="profile-hint">كل عملية نشر جديدة لطلب عمل تكلف 200 ريال، دون حد لعدد مرات النشر.</p>
       <button className="primary-button" disabled={busy} onClick={() => void publishRequest()}>{busy ? "جارٍ حفظ الطلب وتجهيز النشر..." : "حفظ ونشر طلب العمل"}</button>
     </div>}
     {checkout && <div className="job-detail-overlay payment-checkout-overlay"><section className="job-detail-panel checkout-page">
