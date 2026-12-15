@@ -152,6 +152,9 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
       if(error){
         let detail:Record<string,unknown>|null=null;
         try{detail=await (error as {context?:Response}).context?.json() as Record<string,unknown>;}catch{}
+        if(detail?.active_provider_status==="RESERVATION_PENDING"){
+          throw new Error("يوجد حجز دفع سابق بقيمة 200 ريال لم يكتمل ربطه بإيصالات. لا تحوّل أي مبلغ الآن؛ أعد محاولة إكمال طلب 200 الحالي أو اطلب مراجعة الإدارة قبل إنشاء طلب جديد.");
+        }
         if(Number(detail?.active_amount_yer)===200&&Number(detail?.requested_amount_yer)===400){
           const owner=detail?.active_payment_payer==="other_participant"?"الطرف الآخر لديه":"لديك";
           const expiry=typeof detail?.active_expires_at==="string"?` وينتهي الطلب في ${new Date(detail.active_expires_at).toLocaleString("ar-YE")}.`:" وينتهي طلب إيصالات تلقائياً بعد ساعة من إنشائه إذا لم يُستكمل.";
