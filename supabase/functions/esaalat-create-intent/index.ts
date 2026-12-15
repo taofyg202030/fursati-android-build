@@ -63,6 +63,21 @@ Deno.serve(async (req) => {
   if (profileError) return json({ error: "Could not verify account status." }, 500);
   if (!profile) return json({ error: "Account profile was not found." }, 404);
   if (profile.is_active !== true) return json({ error: "حسابك غير نشط حالياً، لا يمكن إنشاء طلب دفع جديد." }, 403);
+  if (purpose === "seeker_request_publish") {
+    if (!body.seeker_request_id) return json({ error: "نشر طلب الباحث عن عمل مجاني ولا يحتاج إلى عملية دفع." }, 400);
+    const { data: legacyPayment, error: legacyPaymentError } = await admin.from("payment_transactions")
+      .select("id")
+      .eq("payer_id", user.id)
+      .eq("purpose", "seeker_request_publish")
+      .eq("seeker_request_id", body.seeker_request_id)
+      .in("status", ["pending", "under_review"])
+      .limit(1)
+      .maybeSingle();
+    if (legacyPaymentError) return json({ error: "تعذر التحقق من طلب الدفع السابق." }, 500);
+    if (!legacyPayment) {
+      return json({ error: "نشر طلب الباحث عن عمل أصبح مجانياً. لا حاجة لإنشاء رسوم نشر جديدة." }, 400);
+    }
+  }
 
   let tokenResponse: Response;
   try {
