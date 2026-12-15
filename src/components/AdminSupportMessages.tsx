@@ -13,6 +13,7 @@ export default function AdminSupportMessages({ isAdmin, userId }: { isAdmin:bool
   const [messages,setMessages]=useState<{id:string;sender_id:string;body:string;created_at:string}[]>([]);
   const [search,setSearch]=useState("");
   const [target,setTarget]=useState("");
+  const [targetPerson,setTargetPerson]=useState<Person|null>(null);
   const [draft,setDraft]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -70,7 +71,7 @@ export default function AdminSupportMessages({ isAdmin, userId }: { isAdmin:bool
         p_target_user_id:person.id,p_message:text
       });
       if(e)throw e;
-      setDraft("");setSearch("");setTarget("");
+      setDraft("");setSearch("");setTarget("");setTargetPerson(null);
       setNotice("تم إرسال الرسالة وفتح محادثة إدارية مجانية.");
       await loadThreads();
       if(data)setSelected(String(data));
@@ -101,14 +102,14 @@ export default function AdminSupportMessages({ isAdmin, userId }: { isAdmin:bool
         <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="اكتب اسم المستخدم للبحث"/>
       </label>
       {people.map(person=><button type="button" className="verification-row" key={person.id}
-        onClick={()=>{setTarget(person.id);setNotice("");}}>
+        onClick={()=>{setTarget(person.id);setTargetPerson(person);setNotice("");}}>
         <strong>{person.display_name||"مستخدم"}</strong>
         <span>{person.role==="employer"?"مؤسسة":"باحث عن عمل"} · {person.city||"المدينة غير محددة"}</span>
       </button>)}
       {target&&<div className="verification-detail">
-        <p>رسالة جديدة إلى: {people.find(p=>p.id===target)?.display_name||"المستخدم المحدد"}</p>
+        <p>رسالة جديدة إلى: {targetPerson?.display_name||"المستخدم المحدد"}</p>
         <label className="auth-field"><span>نص الرسالة</span><textarea rows={3} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="مثال: يرجى إكمال بيانات ملفك الشخصي أو تصحيح المعلومات الناقصة."/></label>
-        <button className="primary-button" disabled={busy||!draft.trim()} onClick={()=>{const person=people.find(p=>p.id===target);if(person)void startThread(person);}}><Send size={16}/> إرسال وفتح المحادثة</button>
+        <button className="primary-button" disabled={busy||!draft.trim()} onClick={()=>{if(targetPerson)void startThread(targetPerson);}}><Send size={16}/> إرسال وفتح المحادثة</button>
       </div>}
     </div>}
     <div className="admin-support-layout">
