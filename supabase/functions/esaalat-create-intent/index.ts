@@ -59,7 +59,7 @@ Deno.serve(async (req) => {
   let reservedPayment: { id: string; orderId: string; amount: number } | null = null;
 
   const { data: profile, error: profileError } = await admin.from("profiles")
-    .select("role,is_active,registration_paid").eq("id", user.id).maybeSingle();
+    .select("role,is_active").eq("id", user.id).maybeSingle();
   if (profileError) return json({ error: "Could not verify account status." }, 500);
   if (!profile) return json({ error: "Account profile was not found." }, 404);
   if (profile.is_active !== true) return json({ error: "حسابك غير نشط حالياً، لا يمكن إنشاء طلب دفع جديد." }, 403);
@@ -185,7 +185,12 @@ Deno.serve(async (req) => {
     ["EXPIRED", "CANCELLED", "WRONG_AMOUNT"].includes(status);
 
   if (purpose === "registration") {
-    if (profile.registration_paid === true) {
+    const { data: registrationProfile, error: registrationProfileError } = await admin.from("profiles")
+      .select("registration_paid").eq("id", user.id).maybeSingle();
+    if (registrationProfileError || !registrationProfile) {
+      return json({ error: "تعذر التحقق من حالة رسوم التسجيل. تأكد من تطبيق ترحيل رسوم التسجيل أولاً." }, 503);
+    }
+    if (registrationProfile.registration_paid === true) {
       return json({ error: "تم سداد رسوم التسجيل لمرة واحدة بالفعل.", payment_created: false }, 409);
     }
     const { data: existing, error: existingError } = await admin.from("payment_transactions")
