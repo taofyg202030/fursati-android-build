@@ -270,6 +270,21 @@ export default function AdminDashboard() {
     else{setNotice("تم إغلاق طلب العمل وإشعار صاحبه مع الاحتفاظ بسجل الطلب.");await loadSection("requests");}
     setBusy(false);
   };
+  const viewJobPayments=async(jobId:string)=>{
+    if(!supabase)return;
+    setBusy(true);setError("");setNotice("");
+    try{
+      const ok=await checkAdmin();if(!ok)throw new Error("هذه الصفحة مخصصة للمسؤول فقط.");
+      const {data,error:e}=await supabase.from("payment_transactions")
+        .select("id,payer_id,purpose,amount_yer,provider,provider_reference,wallet_name,wallet_account_number,receipt_number,review_note,reviewed_by,reviewed_at,status,verified_at,created_at,job_id")
+        .eq("job_id",jobId).order("created_at",{ascending:false});
+      if(e)throw e;
+      setRows(await addProfileNames((data??[]) as DataRow[],["payer_id","reviewed_by"]));
+      setActive("payments");
+      if(!(data??[]).length)setNotice("لا توجد عمليات دفع مرتبطة بهذه الوظيفة حتى الآن.");
+    }catch(cause){setError(toArabicError(cause,"تعذر تحميل عمليات الدفع المرتبطة بالوظيفة."));}
+    finally{setBusy(false);}
+  };
   const reviewManualPayment=async(id:string,approve:boolean)=>{
     if(!supabase)return;
     if(!approve&&note.trim().length<3){setError("اكتب سبب رفض التحويل قبل تسجيل القرار.");return;}
@@ -361,6 +376,7 @@ export default function AdminDashboard() {
             <label className="auth-field"><span>سبب الرفض (عند الرفض)</span><textarea rows={2} value={note} onChange={event=>setNote(event.target.value)} placeholder="اختياري عند القبول، مطلوب عند الرفض"/></label>
             <div className="admin-actions"><button className="primary-button" disabled={busy} onClick={()=>void reviewManualPayment(String(row.id),true)}><CheckCircle2 size={16}/> قبول الدفع وتفعيل الخدمة</button><button className="secondary-button" disabled={busy} onClick={()=>void reviewManualPayment(String(row.id),false)}><XCircle size={16}/> رفض الطلب</button></div>
           </div>}
+          {active==="jobs"&&<div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void viewJobPayments(String(row.id))}>عرض عمليات الدفع المرتبطة</button></div>}
           {active==="jobs"&&row.status==="published"&&<div className="admin-actions"><button className="secondary-button" disabled={busy} onClick={()=>void updateJobStatus(String(row.id),"paused")}>إيقاف مؤقت</button><button className="secondary-button" disabled={busy} onClick={()=>void updateJobStatus(String(row.id),"closed")}>إغلاق الوظيفة</button></div>}
           {active==="requests"&&row.record_type==="طلب باحث عن عمل"&&row.status==="published"&&<div className="admin-actions"><button className="secondary-button" disabled={busy} onClick={()=>void closeSeekerRequest(String(row.id))}>إغلاق طلب العمل</button></div>}
           {active==="requests"&&row.record_type==="طلب تقديم على وظيفة"&&row.status!=="rejected"&&row.status!=="withdrawn"&&row.status!=="accepted"&&<div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"reviewing")}>قيد المراجعة</button><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"shortlisted")}>ترشيح</button><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"accepted")}>قبول</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"rejected")}>رفض</button></div>}
