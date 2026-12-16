@@ -4,6 +4,7 @@ import { BriefcaseBusiness, RefreshCw, Search, ShieldCheck, X } from "lucide-rea
 import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
 import { professionCategories } from "../data/professions";
+import ManualWalletPaymentDialog, { type ManualWalletPaymentRequest } from "./ManualWalletPaymentDialog";
 
 function readableError(cause: unknown, fallback: string) { return toArabicError(cause, fallback); }
 
@@ -76,6 +77,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
   const [notice, setNotice] = useState("");
   const [checkout, setCheckout] = useState<Checkout | null>(null);
   const [reference, setReference] = useState("");
+  const [manualRequest, setManualRequest] = useState<ManualWalletPaymentRequest | null>(null);
 
   const selectedProfession = professionCategories.find(item => item.slug === profession);
   const custom = profession === "__other__";
@@ -236,16 +238,8 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
         setNotice("وجدنا مسودة حديثة للمهنة والمدينة نفسيهما؛ سنكمل عليها بدلاً من إنشاء نسخة مكررة.");
       }
       if (!draftId) throw new Error("تعذر تحديد مسودة طلب العمل.");
-      const { data: paymentData, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
-        body: { purpose: "seeker_request_publish", seeker_request_id: draftId }
-      });
-      if (paymentError) throw paymentError;
-      if (!paymentData?.payment) throw new Error(paymentData?.error || "تعذر تجهيز رسوم نشر طلب العمل.");
       setShowForm(false);
-      if (paymentData.payment.pay_url) { window.location.assign(paymentData.payment.pay_url); return; }
-      setCheckout({ ...paymentData.payment, receipt_status: paymentData.payment.receipt_status ?? "pending" } as Checkout);
-      setReference("");
-      setNotice("رسوم نشر طلب العمل 200 ريال. سيظهر طلبك بعد تأكيد الدفع من إيصالات.");
+      setManualRequest({ purpose: "seeker_request_publish", seekerRequestId: draftId });
       await load();
     } catch (cause) {
       setError(toArabicError(cause, "تعذر إنشاء طلب العمل."));
@@ -528,5 +522,28 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
       {session && role === "employer" && <button className="secondary-button" disabled={busy} onClick={() => void requestInterview(selectedRequest, true)}>{busy ? "جارٍ تجهيز الطلب..." : "دفع 400 ريال عن الطرفين"}</button>}
       {!session && <p className="profile-hint">سجّل الدخول بحساب مؤسسة موثقة لطلب التواصل مع هذا الباحث.</p>}
     </section></div>}
+      {manualRequest && <ManualWalletPaymentDialog
+        request={manualRequest}
+        amount={200}
+        onClose={() => setManualRequest(null)}
+        onEsaalat={async () => {
+          if (!supabase || !manualRequest.seekerRequestId) return;
+          setBusy(true); setError("");
+          try {
+            const { data, error: invokeError } = await supabase.functions.invoke("esaalat-create-intent", {
+              body: { purpose: "seeker_request_publish", seeker_request_id: manualRequest.seekerRequestId }
+            });
+            if (invokeError) throw invokeError;
+            if (!data?.payment) throw new Error(data?.error || "تعذر تجهيز رسوم نشر طلب العمل.");
+            setManualRequest(null);
+            if (data.payment.pay_url) { window.location.assign(data.payment.pay_url); return; }
+            setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
+            setReference("");
+            setNotice("رسوم نشر طلب العمل 200 ريال. سيظهر طلبك بعد تأكيد الدفع من إيصالات.");
+          } catch (cause) { setError(toArabicError(cause, "تعذر إنشاء طلب إيصالات.")); }
+          finally { setBusy(false); }
+        }}
+        onSubmitted={() => { setManualRequest(null); setNotice("تم تسجيل مرجع التحويل. طلبك محفوظ كمسودة حتى اعتماد المسؤول للدفع."); void load(); }}
+      />}
   </section>;
 }
