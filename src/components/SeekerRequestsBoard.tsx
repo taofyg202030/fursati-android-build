@@ -325,17 +325,7 @@ export default function SeekerRequestsBoard({ session, initialQuery = "", initia
     paymentActionLock.current = true;
     setBusy(true); setError(""); setNotice("");
     try {
-      const { data, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
-        body: { purpose: "seeker_request_publish", seeker_request_id: requestId }
-      });
-      if (paymentError) throw paymentError;
-      if (!data?.payment) throw new Error(data?.error || "تعذر استكمال طلب الدفع.");
-      if (data.payment.pay_url) { window.location.assign(data.payment.pay_url); return; }
-      setCheckout({ ...data.payment, receipt_status: data.payment.receipt_status ?? "pending" } as Checkout);
-      setReference("");
-      setNotice("هذه عملية الدفع المرتبطة بالمسودة. لم ننشئ عملية دفع جديدة.");
-    } catch (cause) {
-      setError(toArabicError(cause, "تعذر استكمال دفع طلب العمل."));
+      setManualRequest({ purpose: "seeker_request_publish", seekerRequestId: requestId });
     } finally { paymentActionLock.current = false; setBusy(false); }
   };
 
