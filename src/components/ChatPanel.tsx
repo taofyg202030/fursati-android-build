@@ -22,7 +22,7 @@ type Conversation = {
     requester_approved: boolean;
     target_approved: boolean;
     status: string;
-    contact_mode: "paid" | "free_direct";
+    contact_mode: string;
   } | null;
   job_title: string;
   other_name: string;
