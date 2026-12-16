@@ -155,6 +155,7 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
           renewal_requester_paid: renewalPayment?.requester_paid ?? false,
           renewal_target_paid: renewalPayment?.target_paid ?? false };
       });
+      mapped.sort((left, right) => new Date(right.last_message_at || right.created_at).getTime() - new Date(left.last_message_at || left.created_at).getTime());
       setConversations(mapped);
       setSelected(current => mapped.some(row => row.id === current) ? current : mapped.find(row => row.id === initialConversationId)?.id ?? mapped[0]?.id ?? "");
     } catch (cause) { setError(toArabicError(cause, "تعذر تحميل المحادثات.")); }
