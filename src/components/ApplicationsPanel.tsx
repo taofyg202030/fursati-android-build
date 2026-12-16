@@ -123,21 +123,17 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
     if(!supabase||!session)return;
     setBusy(true);setError("");setNotice("");
     try{
-      const targetUserId=role==="employer"?row.applicant_id:row.employer_id;
-      const {data:existing,error:lookupError}=await supabase.from("contact_unlocks").select("id")
-        .eq("related_job_id",row.job_id)
-        .or(`and(requester_id.eq.${session.user.id},target_user_id.eq.${targetUserId}),and(requester_id.eq.${targetUserId},target_user_id.eq.${session.user.id})`)
-        .maybeSingle();
-      if(lookupError)throw lookupError;
-      if(!existing){
-        const {error:createError}=await supabase.from("contact_unlocks").insert({
-          requester_id:session.user.id,target_user_id:role==="employer"?row.applicant_id:row.employer_id,related_job_id:row.job_id,status:"locked"
-        });
-        if(createError)throw createError;
-      }
-      setNotice("تم إنشاء طلب فتح البيانات. يمكنك دفع 200 ريال لحصتك أو 400 ريال عن الطرفين. لن يظهر رقم الهاتف أو تُفتح المحادثة قبل تأكيد الدفع وموافقة الطرفين.");
+      // Use the trusted RPC: direct table inserts skipped the notification sent to the recipient.
+      const {data:unlockId,error:requestError}=await supabase.rpc("request_job_application_contact",{
+        p_application_id:row.id
+      });
+      if(requestError)throw requestError;
+      if(!unlockId)throw new Error("لم يتم إنشاء طلب التواصل.");
+      const {error:approvalError}=await supabase.rpc("approve_contact_unlock",{p_unlock_id:unlockId});
+      if(approvalError)throw approvalError;
+      setNotice("تم إرسال طلب التواصل للطرف الآخر وإشعاره. وافق الطرف الآخر، ثم أكمل رسوم التواصل: 200 ريال لكل طرف أو 400 ريال عن الطرفين. لن تُكشف بيانات الاتصال قبل اكتمال الموافقة والدفع.");
       await load();
-    }catch(cause){setError(cause instanceof Error?cause.message:"تعذر إرسال طلب العمل.");}
+    }catch(cause){setError(toArabicError(cause,"تعذر إرسال طلب التواصل. راجع حالة الطلب قبل إعادة المحاولة."));}
     finally{setBusy(false);}
   };
 
