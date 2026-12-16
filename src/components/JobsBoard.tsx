@@ -4,6 +4,7 @@ import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
 import { BriefcaseBusiness, MapPin, Send, PlusCircle, RefreshCw, X, Pencil, Users, Megaphone, Lock, Share2 } from "lucide-react";
 import { professionCategories } from "../data/professions";
+import ManualWalletPaymentDialog, { type ManualWalletPaymentRequest } from "./ManualWalletPaymentDialog";
 
 function readableError(cause: unknown, fallback: string) { return toArabicError(cause, fallback); }
 
@@ -91,6 +92,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
   const [pendingJobId, setPendingJobId] = useState<string | null>(null);
   const [checkout, setCheckout] = useState<PublishCheckout | null>(null);
   const [reference, setReference] = useState("");
+  const [manualRequest, setManualRequest] = useState<ManualWalletPaymentRequest | null>(null);
   const [showAuthPrompt, setShowAuthPrompt] = useState(false);
 
   const load = useCallback(async () => {
@@ -196,16 +198,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
   }), [jobs, query, cityFilter, categoryFilter, employmentFilter, educationFilter, experienceFilter]);
 
   const startPublicationCheckout = async (jobId: string) => {
-    if (!supabase) return;
-    const { data, error: invokeError } = await supabase.functions.invoke("esaalat-create-intent", {
-      body: { purpose: "job_publish", job_id: jobId }
-    });
-    if (invokeError) throw invokeError;
-    if (!data?.payment) throw new Error(data?.error || "تم حفظ الإعلان كمسودة، لكن تعذر إنشاء طلب الدفع. يمكنك استكمال الدفع لاحقاً.");
-    if (data.payment.pay_url) { window.location.assign(data.payment.pay_url); return; }
-    setCheckout(data.payment as PublishCheckout);
-    setReference("");
-    setNotice("لن يُنشر الإعلان قبل تأكيد رسوم النشر البالغة 200 ريال يمني من إيصالات.");
+    setManualRequest({ purpose: "job_publish", jobId });
   };
 
   const retryPublicationCheckout = async (draftId?: string) => {
@@ -237,13 +230,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
   };
 
   const startPromotionCheckout = async (jobId: string) => {
-    if (!supabase) return;
-    const { data, error: invokeError } = await supabase.functions.invoke("esaalat-create-intent", { body: { purpose: "job_promote", job_id: jobId } });
-    if (invokeError) throw invokeError;
-    if (!data?.payment) throw new Error(data?.error || "تعذر إنشاء طلب دفع الترويج.");
-    setCheckout(data.payment as PublishCheckout);
-    setReference("");
-    setNotice("لن يظهر الإعلان للمشتركين في شريط الترويج إلا بعد تأكيد دفع 200 ريال من إيصالات، ويستمر الترويج 7 أيام كاملة.");
+    setManualRequest({ purpose: "job_promote", jobId });
   };
 
   const promoteJob = async (job: Job) => {
@@ -583,5 +570,35 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
         <Send size={17}/>{applied.includes(selected.id) ? "تم التقديم" : !session ? "سجّل الدخول للتقديم" : role === "employer" ? "التقديم للباحثين فقط" : busy ? "جارٍ الإرسال..." : "تقديم طلب"}
       </button><button className="job-owner-action" onClick={() => void shareJob(selected)}><Share2 size={17}/> مشاركة الوظيفة</button></div>}
     </section></div>}
+      {manualRequest && <ManualWalletPaymentDialog
+        request={manualRequest}
+        amount={200}
+        onClose={() => setManualRequest(null)}
+        onEsaalat={async () => {
+          if (!supabase) return;
+          setBusy(true); setError("");
+          try {
+            const body = manualRequest.purpose === "job_promote"
+              ? { purpose: "job_promote", job_id: manualRequest.jobId }
+              : { purpose: "job_publish", job_id: manualRequest.jobId };
+            const { data, error: invokeError } = await supabase.functions.invoke("esaalat-create-intent", { body });
+            if (invokeError) throw invokeError;
+            if (!data?.payment) throw new Error(data?.error || "تعذر إنشاء طلب إيصالات.");
+            setManualRequest(null);
+            if (data.payment.pay_url) { window.location.assign(data.payment.pay_url); return; }
+            setCheckout(data.payment as PublishCheckout);
+            setReference("");
+            setNotice(manualRequest.purpose === "job_promote"
+              ? "لن يظهر الإعلان في شريط الترويج إلا بعد تأكيد إيصالات."
+              : "لن يُنشر الإعلان قبل تأكيد رسوم النشر البالغة 200 ريال يمني.");
+          } catch (cause) { setError(toArabicError(cause, "تعذر إنشاء طلب إيصالات.")); }
+          finally { setBusy(false); }
+        }}
+        onSubmitted={() => {
+          setManualRequest(null);
+          setNotice("تم تسجيل مرجع التحويل. الخدمة محفوظة حتى اعتماد المسؤول للدفع.");
+          void load();
+        }}
+      />}
   </section>;
 }
