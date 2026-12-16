@@ -33,6 +33,7 @@ type Conversation = {
   renewal_target_paid?: boolean;
   last_message?: string;
   last_message_at?: string;
+  unread_count?: number;
 };
 type Message = {
   id: string; conversation_id: string; sender_id: string; body: string; created_at: string;
@@ -131,10 +132,14 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
             .select("id,requester_paid,target_paid").in("id", paymentUnlockIds)
         : { data: [], error: null };
       if (paymentUnlockError) throw paymentUnlockError;
-      const { data: recentMessages, error: recentMessagesError } = await supabase.from("messages")
-        .select("conversation_id,body,created_at,message_type").in("conversation_id", ids)
-        .order("created_at", { ascending: false }).limit(300);
+      const [{ data: recentMessages, error: recentMessagesError }, { data: unreadRows, error: unreadError }] = await Promise.all([
+        supabase.from("messages").select("conversation_id,body,created_at,message_type")
+          .in("conversation_id", ids).order("created_at", { ascending: false }).limit(300),
+        supabase.rpc("get_conversation_unread_counts", { p_conversation_ids: ids })
+      ]);
       if (recentMessagesError) throw recentMessagesError;
+      if (unreadError) throw unreadError;
+      const unreadMap = new Map((unreadRows ?? []).map(item => [item.conversation_id, item.unread_count]));
       const latestMessageMap = new Map<string, { body: string; created_at: string; message_type: string }>();
       for (const message of recentMessages ?? []) {
         if (!latestMessageMap.has(message.conversation_id)) latestMessageMap.set(message.conversation_id, message);
@@ -150,7 +155,7 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
         return { ...row, contact_unlock: unlock, other_name: profile?.display_name || "مستخدم",
           other_avatar: profile?.avatar_url || "", job_title: unlock?.contact_mode === "free_direct" ? "تواصل مباشر مع المؤسسة" : unlock ? jobMap.get(unlock.related_job_id) || "طلب عمل" : "محادثة",
           last_message: latestMessage ? (latestMessage.message_type === "image" ? "صورة" : latestMessage.message_type === "audio" ? "رسالة صوتية" : latestMessage.body) : "",
-          last_message_at: latestMessage?.created_at ?? "",
+          last_message_at: latestMessage?.created_at ?? "", unread_count: unreadMap.get(row.id) ?? 0,
           payment_unlock_id: renewal?.payment_unlock_id ?? null, renewal_status: renewal?.status ?? null,
           renewal_requester_paid: renewalPayment?.requester_paid ?? false,
           renewal_target_paid: renewalPayment?.target_paid ?? false };
@@ -164,6 +169,11 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
 
   const loadMessages = useCallback(async () => {
     if (!supabase || !selected) { setMessages([]); setMediaUrls({}); return; }
+    const { error: readError } = await supabase.rpc("mark_conversation_messages_read", {
+      p_conversation_id: selected
+    });
+    if (readError) { setError(toArabicError(readError, "تعذر تحديث حالة قراءة الرسائل.")); return; }
+    setConversations(current => current.map(item => item.id === selected ? { ...item, unread_count: 0 } : item));
     const { data, error } = await supabase.from("messages")
       .select("id,conversation_id,sender_id,body,created_at,message_type,media_path,media_mime_type")
       .eq("conversation_id", selected).order("created_at", { ascending: true }).limit(300);
@@ -427,7 +437,7 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
           className={selected === item.id ? "chat-list-item selected" : "chat-list-item"} onClick={() => setSelected(item.id)}>
           <span className="chat-contact"><span className="chat-avatar">{item.other_avatar ? <img src={item.other_avatar} alt=""/> : item.other_name.slice(0,1)}</span>
             <span><strong>{item.other_name}</strong><small>{item.last_message || item.job_title}</small></span></span>
-          <small>{item.last_message_at ? new Date(item.last_message_at).toLocaleTimeString("ar-YE", { hour: "2-digit", minute: "2-digit" }) : item.is_open ? "ابدأ المحادثة" : "محادثة مقفلة"}</small>
+          <span className="chat-list-meta"><small>{item.last_message_at ? new Date(item.last_message_at).toLocaleTimeString("ar-YE", { hour: "2-digit", minute: "2-digit" }) : item.is_open ? "ابدأ المحادثة" : "محادثة مقفلة"}</small>{(item.unread_count ?? 0) > 0 && <b className="chat-unread-badge">{item.unread_count}</b>}</span>
         </button>)}</div>
         {active && <div className="chat-window">
           <div className="chat-window-heading"><div className="chat-contact">
