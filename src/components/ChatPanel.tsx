@@ -3,6 +3,7 @@ import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
 import AdminSupportMessages from "./AdminSupportMessages";
+import ManualWalletPaymentDialog, { type ManualWalletPaymentRequest } from "./ManualWalletPaymentDialog";
 import { MessageCircle, RefreshCw, Send, LockKeyhole, ImagePlus, Mic, Square } from "lucide-react";
 
 type Conversation = {
@@ -81,6 +82,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
   const [seekerDetailsBusy, setSeekerDetailsBusy] = useState(false);
   const [renewalCheckout, setRenewalCheckout] = useState<RenewalCheckout | null>(null);
   const [renewalReference, setRenewalReference] = useState("");
+  const [manualRequest, setManualRequest] = useState<ManualWalletPaymentRequest | null>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const audioChunks = useRef<Blob[]>([]);
@@ -188,6 +190,19 @@ export default function ChatPanel({ session }: { session: Session | null }) {
   };
 
   const startRenewalPayment = async (payForBoth: boolean) => {
+    if (!supabase || !active?.payment_unlock_id) return;
+    const requesterPaid = !!active.renewal_requester_paid;
+    const targetPaid = !!active.renewal_target_paid;
+    const mySharePaid = active.contact_unlock?.requester_id === session?.user.id ? requesterPaid : targetPaid;
+    if (mySharePaid) { setError("حصتك مسددة بالفعل. لا يلزمك دفع رسوم التجديد مرة أخرى."); return; }
+    if (payForBoth && (requesterPaid || targetPaid)) {
+      setError("سدد أحد الطرفين حصته بالفعل؛ المتبقي 200 ريال فقط. لا يمكن دفع 400 ريال بعد سداد أحد الطرفين.");
+      return;
+    }
+    setManualRequest({ purpose: "contact_unlock", contactUnlockId: active.payment_unlock_id, payForBoth });
+  };
+
+  const startEsaalatRenewal = async (payForBoth: boolean) => {
     if (!supabase || !active?.payment_unlock_id) return;
     const requesterPaid = !!active.renewal_requester_paid;
     const targetPaid = !!active.renewal_target_paid;
@@ -464,5 +479,20 @@ export default function ChatPanel({ session }: { session: Session | null }) {
           </div>
         </div>}
       </div>}
+      {manualRequest && <ManualWalletPaymentDialog
+        request={manualRequest}
+        amount={manualRequest.payForBoth ? 400 : 200}
+        onClose={() => setManualRequest(null)}
+        onEsaalat={() => {
+          const payForBoth = !!manualRequest.payForBoth;
+          setManualRequest(null);
+          void startEsaalatRenewal(payForBoth);
+        }}
+        onSubmitted={() => {
+          setManualRequest(null);
+          setPaymentNotice("تم تسجيل مرجع التحويل. سيُجدد رصيد المحادثة بعد مطابقة المسؤول وقبول الدفع.");
+          void loadConversations();
+        }}
+      />}
   </section></>;
 }
