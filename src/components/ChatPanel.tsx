@@ -69,7 +69,7 @@ type UnlockedSeekerDetails = {
   profession_fields?: Record<string, unknown>;
 };
 
-export default function ChatPanel({ session }: { session: Session | null }) {
+export default function ChatPanel({ session, initialConversationId = "" }: { session: Session | null; initialConversationId?: string }) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selected, setSelected] = useState<string>("");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -143,10 +143,10 @@ export default function ChatPanel({ session }: { session: Session | null }) {
           renewal_target_paid: renewalPayment?.target_paid ?? false };
       });
       setConversations(mapped);
-      setSelected(current => mapped.some(row => row.id === current) ? current : mapped[0]?.id ?? "");
+      setSelected(current => mapped.some(row => row.id === current) ? current : mapped.find(row => row.id === initialConversationId)?.id ?? mapped[0]?.id ?? "");
     } catch (cause) { setError(toArabicError(cause, "تعذر تحميل المحادثات.")); }
     finally { setBusy(false); }
-  }, [session]);
+  }, [session, initialConversationId]);
 
   const loadMessages = useCallback(async () => {
     if (!supabase || !selected) { setMessages([]); setMediaUrls({}); return; }
@@ -434,7 +434,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
               </div>}
             </div>
           </div> : <div className="chat-locked"><LockKeyhole size={18}/> المحادثة مقفلة حتى تأكيد دفع الطرفين وموافقتهما.</div>)}
-          {canSend && <section className="chat-seeker-details">
+          {canSend && !isFreeDirect && <section className="chat-seeker-details">
             <div className="chat-seeker-details-heading"><strong>التفاصيل الإضافية للباحث</strong><small>تظهر داخل المحادثة بعد اكتمال الدفع وموافقة الطرفين فقط</small></div>
             {seekerDetailsBusy ? <p className="profile-hint">جارٍ تحميل التفاصيل...</p> :
               seekerDetails?.available ? <>
