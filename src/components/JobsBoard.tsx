@@ -41,7 +41,7 @@ type Category = {
   sort_order: number;
 };
 
-type Props = { session: Session | null; view: "home" | "search"; initialQuery?: string; initialJobId?: string; selectedProfessionName?: string; onRequireAuth?: () => void };
+type Props = { session: Session | null; view: "home" | "search"; initialQuery?: string; initialJobId?: string; selectedProfessionName?: string; onRequireAuth?: () => void; onOpenEmployerDirectory?: (employerId: string) => void };
 
 type PublishCheckout = {
   id: string; amount_yer: number; purpose: string; receipt_status: string;
@@ -66,7 +66,7 @@ function salaryText(job: Job) {
   return min && max ? min + " - " + max + " ريال" : (min || max) + " ريال";
 }
 
-export default function JobsBoard({ session, view, initialQuery = "", initialJobId = "", selectedProfessionName = "", onRequireAuth }: Props) {
+export default function JobsBoard({ session, view, initialQuery = "", initialJobId = "", selectedProfessionName = "", onRequireAuth, onOpenEmployerDirectory }: Props) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [draftJobs, setDraftJobs] = useState<{ id: string; title: string }[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -257,46 +257,6 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       setCandidateRows(data ?? []); setCandidateJob(job); setShowCandidates(true);
     } catch (cause) { setError(toArabicError(cause, "تعذر تحميل المرشحين.")); }
     finally { setBusy(false); }
-  };
-
-  const requestEmployerContactForAppliedJob = async (job: Job, payForBoth: boolean) => {
-    if (!supabase || !session || role !== "job_seeker") return;
-    setBusy(true); setError(""); setNotice(""); setCheckout(null);
-    try {
-      const { data: application, error: applicationError } = await supabase.from("applications")
-        .select("id,status").eq("job_id", job.id).eq("applicant_id", session.user.id).maybeSingle();
-      if (applicationError) throw applicationError;
-      if (!application || application.status !== "accepted") throw new Error("يجب أن تقبل المؤسسة طلب تقديمك أولاً قبل طلب فتح المحادثة.");
-      const { data: unlockId, error: requestError } = await supabase.rpc("request_job_application_contact", { p_application_id: application.id });
-      if (requestError) throw requestError;
-      if (!unlockId) throw new Error("لم يتم إنشاء طلب فتح المحادثة.");
-      const { error: approveError } = await supabase.rpc("approve_contact_unlock", { p_unlock_id: unlockId });
-      if (approveError) throw approveError;
-      const { data: unlock, error: unlockError } = await supabase.from("contact_unlocks")
-        .select("requester_paid,target_paid").eq("id", unlockId).single();
-      if (unlockError) throw unlockError;
-      if (unlock.requester_paid) {
-        setNotice("حصتك مسددة سابقاً. ننتظر موافقة المؤسسة وسداد حصتها إن لم تكن مدفوعة.");
-      } else {
-        if (payForBoth && unlock.target_paid) {
-          throw new Error("المؤسسة سددت حصتها بالفعل؛ المتبقي عليك 200 ريال فقط. لا يمكن دفع 400 ريال بعد سداد أحد الطرفين.");
-        }
-        const expectedAmount = payForBoth ? 400 : 200;
-        const { data, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
-          body: { purpose: "contact_unlock", contact_unlock_id: unlockId, pay_for_both: payForBoth }
-        });
-        if (paymentError) throw paymentError;
-        if (!data?.payment) throw new Error(data?.error || "تعذر تجهيز رسوم فتح المحادثة.");
-        if (Number(data.payment.amount_yer) !== expectedAmount) {
-          throw new Error(`أعاد خادم الدفع طلباً بقيمة ${data.payment.amount_yer} ريال بدلاً من ${expectedAmount} ريال. لم يتم اعتماد المبلغ المطلوب؛ راجع سجل الدفع ولا تدفع مرة أخرى.`);
-        }
-        setCheckout(data.payment as PublishCheckout);
-        setReference("");
-        setNotice(expectedAmount === 400 ? "تم تجهيز طلب دفع 400 ريال عن الطرفين. لن تُفتح المحادثة حتى تأكيد الدفع الموثق." : "تم تجهيز دفع حصتك 200 ريال. سيصل إشعار للطرف الآخر للموافقة وسداد حصته.");
-      }
-    } catch (cause) {
-      setError(toArabicError(cause, "تعذر إنشاء طلب فتح المحادثة."));
-    } finally { setBusy(false); }
   };
 
   const requestCandidateContact = async (applicationId: string, payForBoth: boolean) => {
