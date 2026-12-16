@@ -14,14 +14,16 @@ import PreferencesSettings from "./components/PreferencesSettings";
 import OccupationCategories from "./components/OccupationCategories";
 import PlatformOverview from "./components/PlatformOverview";
 import SeekerRequestsBoard from "./components/SeekerRequestsBoard";
+import EmployerDirectory from "./components/EmployerDirectory";
 import FeaturedJobsTicker from "./components/FeaturedJobsTicker";
-import { Bell, BriefcaseBusiness, ChevronLeft, CircleUserRound, ClipboardList, Home, Search, Sparkles, MessageCircle } from "lucide-react";
+import { Bell, BriefcaseBusiness, Building2, ChevronLeft, CircleUserRound, ClipboardList, Home, Search, Sparkles, MessageCircle } from "lucide-react";
 import "./style.css";
 
-type Tab = "home" | "search" | "requests" | "messages" | "alerts" | "account";
+type Tab = "home" | "search" | "companies" | "requests" | "messages" | "alerts" | "account";
 const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
   { id: "home", label: "الرئيسية", icon: Home },
   { id: "search", label: "البحث", icon: Search },
+  { id: "companies", label: "المؤسسات", icon: Building2 },
   { id: "requests", label: "الطلبات", icon: ClipboardList },
   { id: "messages", label: "المحادثات", icon: MessageCircle },
   { id: "alerts", label: "الإشعارات", icon: Bell },
@@ -48,6 +50,8 @@ export default function App() {
   const [authMessage, setAuthMessage] = useState("");
   const [authError, setAuthError] = useState("");
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [pendingConversationId, setPendingConversationId] = useState("");
+  const [pendingEmployerId, setPendingEmployerId] = useState("");
 
   useEffect(() => { if (sharedJobId) setTab("search"); }, [sharedJobId]);
 
@@ -234,13 +238,14 @@ export default function App() {
         <section className="hero"><div className="hero-copy"><span className="eyebrow"><Sparkles size={14}/> مستقبلك يبدأ بخطوة</span><h2>خطوتك نحو<br/>فرصة أفضل</h2><p>اكتشف فرص العمل المناسبة لمهاراتك وطموحك.</p><button className="primary-button" onClick={() => setTab("search")}>استكشف الوظائف <ChevronLeft size={17}/></button></div><div className="hero-art"><div className="art-circle"><BriefcaseBusiness size={58}/></div><span className="art-dot dot-one"/><span className="art-dot dot-two"/></div></section>
         <section className="stats"><div><strong>فرص جديدة</strong><span>تُضاف باستمرار</span></div><div><strong>بحث أسهل</strong><span>حسب مهنتك وموقعك</span></div><div><strong>تواصل موثوق</strong><span>بخطوات واضحة</span></div></section>
         <OccupationCategories onExplore={(term, title) => { if (term === "مهنة أخرى") { setTab("account"); } else { setSelectedProfession(title); setSearchTerm(term); setTab("search"); } }}/>
-        <JobsBoard session={session} view="home" onRequireAuth={() => setTab("account")}/>
+        <JobsBoard session={session} view="home" onRequireAuth={() => setTab("account")} onOpenEmployerDirectory={id => { setPendingEmployerId(id); setTab("companies"); }}/>
         <SeekerRequestsBoard session={session} onRequireAuth={() => setTab("account")}/>
         <PlatformOverview/>
       </>)}
-      {tab === "search" && <><div className="profession-workspace"><div className="profession-workspace-heading"><span className="section-kicker">المهنة المختارة</span><h2>{selectedProfession || "كل الوظائف"}</h2><p>تصفح منشورات الشركات الباحثة عن موظفين والوظائف المنشورة، وطلبات الباحثين عن عمل المرتبطة بهذه المهنة. النشر متاح حسب نوع الحساب وصلاحياته.</p><button className="text-button" onClick={() => { setSelectedProfession(""); setSearchTerm(""); setTab("home"); }}>العودة إلى المجالات</button></div><JobsBoard session={session} view="search" initialQuery={searchTerm} initialJobId={sharedJobId} selectedProfessionName={selectedProfession} onRequireAuth={() => setTab("account")}/><SeekerRequestsBoard session={session} initialQuery={searchTerm} initialProfessionName={selectedProfession} onRequireAuth={() => setTab("account")}/></div></>}
-      {tab === "requests" && <ApplicationsPanel session={session}/>}
-      {tab === "messages" && <ChatPanel session={session}/>}
+      {tab === "search" && <><div className="profession-workspace"><div className="profession-workspace-heading"><span className="section-kicker">المهنة المختارة</span><h2>{selectedProfession || "كل الوظائف"}</h2><p>تصفح منشورات الشركات الباحثة عن موظفين والوظائف المنشورة، وطلبات الباحثين عن عمل المرتبطة بهذه المهنة. النشر متاح حسب نوع الحساب وصلاحياته.</p><button className="text-button" onClick={() => { setSelectedProfession(""); setSearchTerm(""); setTab("home"); }}>العودة إلى المجالات</button></div><JobsBoard session={session} view="search" initialQuery={searchTerm} initialJobId={sharedJobId} selectedProfessionName={selectedProfession} onRequireAuth={() => setTab("account")} onOpenEmployerDirectory={id => { setPendingEmployerId(id); setTab("companies"); }}/><SeekerRequestsBoard session={session} initialQuery={searchTerm} initialProfessionName={selectedProfession} onRequireAuth={() => setTab("account")}/></div></>}
+      {tab === "companies" && <EmployerDirectory session={session} onRequireAuth={() => setTab("account")} onOpenChat={id => { setPendingConversationId(id); setTab("messages"); }} initialEmployerId={pendingEmployerId}/>}
+      {tab === "requests" && <ApplicationsPanel session={session}/>
+      {tab === "messages" && <ChatPanel session={session} initialConversationId={pendingConversationId}/> }
       {tab === "alerts" && <NotificationsPanel session={session}/>}
       {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>تسجيل آمن: رمز عند إنشاء الحساب، وكلمة مرور عند تسجيل الدخول.</p></div>
       {session ? <><div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> المحادثات والرسائل <span>فتح</span></button></div><PaymentCenter session={session}/><ProfileEditor session={session} onSignOut={signOut}/><AccountSecuritySettings onSignOut={signOut}/><PreferencesSettings session={session}/></> : <>
