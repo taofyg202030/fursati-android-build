@@ -22,6 +22,7 @@ type Conversation = {
     requester_approved: boolean;
     target_approved: boolean;
     status: string;
+    contact_mode: "paid" | "free_direct";
   } | null;
   job_title: string;
   other_name: string;
@@ -102,7 +103,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
       if (conversationError) throw conversationError;
       const unlockIds = (rows ?? []).map(row => row.contact_unlock_id);
       const { data: unlocks, error: unlockError } = await supabase.from("contact_unlocks")
-        .select("id,requester_id,target_user_id,related_job_id,requester_paid,target_paid,requester_approved,target_approved,status")
+        .select("id,requester_id,target_user_id,related_job_id,requester_paid,target_paid,requester_approved,target_approved,status,contact_mode")
         .in("id", unlockIds);
       if (unlockError) throw unlockError;
       const jobIds = [...new Set((unlocks ?? []).map(u => u.related_job_id).filter(Boolean))];
@@ -136,7 +137,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
         const renewal = renewalMap.get(row.id);
         const renewalPayment = renewal ? paymentUnlockMap.get(renewal.payment_unlock_id) : null;
         return { ...row, contact_unlock: unlock, other_name: profile?.display_name || "مستخدم",
-          other_avatar: profile?.avatar_url || "", job_title: unlock ? jobMap.get(unlock.related_job_id) || "طلب عمل" : "محادثة",
+          other_avatar: profile?.avatar_url || "", job_title: unlock?.contact_mode === "free_direct" ? "تواصل مباشر مع المؤسسة" : unlock ? jobMap.get(unlock.related_job_id) || "طلب عمل" : "محادثة",
           payment_unlock_id: renewal?.payment_unlock_id ?? null, renewal_status: renewal?.status ?? null,
           renewal_requester_paid: renewalPayment?.requester_paid ?? false,
           renewal_target_paid: renewalPayment?.target_paid ?? false };
@@ -341,14 +342,15 @@ export default function ChatPanel({ session }: { session: Session | null }) {
   if (!session) return <div className="empty-panel"><MessageCircle size={34}/><h2>المحادثات</h2><p>سجّل الدخول لعرض محادثاتك.</p></div>;
 
   const active = conversations.find(item => item.id === selected);
-  const canSend = !!active?.is_open && !!active.contact_unlock?.requester_paid &&
+  const isFreeDirect = active?.contact_unlock?.contact_mode === "free_direct";
+  const canSend = !!active?.is_open && (isFreeDirect || (!!active.contact_unlock?.requester_paid &&
     !!active.contact_unlock?.target_paid && !!active.contact_unlock?.requester_approved &&
-    !!active.contact_unlock?.target_approved;
+    !!active.contact_unlock?.target_approved));
 
   useEffect(() => {
     let cancelled = false;
     setSeekerDetails(null);
-    if (!supabase || !session || !active || !canSend) {
+    if (!supabase || !session || !active || !canSend || isFreeDirect) {
       setSeekerDetailsBusy(false);
       return () => { cancelled = true; };
     }
@@ -375,7 +377,7 @@ export default function ChatPanel({ session }: { session: Session | null }) {
       }
     })();
     return () => { cancelled = true; };
-  }, [active?.contact_unlock_id, canSend, session]);
+  }, [active?.contact_unlock_id, canSend, isFreeDirect, session]);
 
   return <><AdminSupportMessages isAdmin={false} userId={session.user.id}/><section className="chat-panel">
     <div className="jobs-board-heading"><div><span className="section-kicker">التواصل الآمن</span><h2>محادثاتي</h2></div>
