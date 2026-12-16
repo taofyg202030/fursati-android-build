@@ -512,3 +512,61 @@ main{padding:20px 18px}.hero{background:linear-gradient(130deg,#123d32,#1d6951);
 .admin-support-reply textarea{flex:1;min-width:0;border:1px solid #dbe5de;border-radius:12px;padding:10px;font:inherit;resize:vertical}
 .admin-support-reply .primary-button{white-space:nowrap}
 @media(max-width:680px){.admin-support-layout{grid-template-columns:1fr}.admin-support-thread-list{max-height:220px;overflow:auto}.admin-support-reply{align-items:stretch;flex-direction:column}}
+
+
+/* Verified employer directory and free direct messaging */
+.employer-directory{display:grid;gap:13px;margin:12px 0 24px}
+.employer-directory-search{display:flex;align-items:center;gap:9px;min-height:46px;padding:0 13px;border:1px solid #dce6e0;border-radius:13px;background:#fff;color:#6b8175}
+.employer-directory-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#243d31;font:inherit}
+.employer-directory-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:11px}
+.employer-directory-card{display:grid;gap:11px;padding:13px;border:1px solid #e1e9e3;border-radius:16px;background:#fff;box-shadow:0 3px 12px #153b2908}
+.employer-directory-main{display:flex;align-items:flex-start;gap:11px;padding:0;border:0;background:transparent;color:inherit;text-align:right;cursor:pointer}
+.employer-directory-avatar{width:48px;height:48px;flex:0 0 48px;display:grid;place-items:center;border-radius:15px;background:#e9f4ed;color:#17685c}
+.employer-directory-copy{display:grid;gap:5px;min-width:0}
+.employer-directory-copy strong{font-size:15px;color:#244c3b;line-height:1.5;overflow-wrap:anywhere}
+.employer-directory-copy small,.employer-verified-line{display:flex;align-items:center;gap:5px;color:#16805d;font-size:11px}
+.employer-directory-copy>span{display:flex;align-items:center;gap:4px;color:#748278;font-size:12px;line-height:1.5}
+.employer-directory-contact{width:100%;justify-content:center}
+.employer-profile-panel{display:grid;gap:10px}
+.employer-verified-line{margin:0}
+.employer-name-prompt{display:grid;gap:12px}
+.employer-name-prompt .auth-field input{min-height:46px}
+.employer-directory .empty-state{padding:22px}
+@media(max-width:560px){.employer-directory-grid{grid-template-columns:1fr}}
+
+/* WhatsApp-inspired conversation layout, retaining Fursati colors */
+.chat-panel{border:1px solid #e2e9e4;border-radius:18px;background:#fff;overflow:hidden}
+.chat-layout{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.55fr);gap:0;border:1px solid #e5ebe6;border-radius:16px;overflow:hidden;background:#fff}
+.chat-list{background:#fff;border-left:1px solid #e5ebe6;max-height:680px;overflow:auto}
+.chat-list-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px;border:0;border-bottom:1px solid #edf1ee;border-radius:0;background:#fff;color:#263c31;text-align:right}
+.chat-list-item.selected{background:#edf6f0}
+.chat-list-item>small{font-size:10px;color:#7d8b82;white-space:nowrap}
+.chat-contact{display:flex;align-items:center;gap:10px;min-width:0}
+.chat-contact>span:last-child{display:grid;gap:4px;min-width:0}
+.chat-contact strong{font-size:14px;color:#244c3b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-contact small{font-size:11px;color:#87938b}
+.chat-avatar{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:#dceee3;color:#17685c;font-weight:800}
+.chat-avatar img{width:100%;height:100%;object-fit:cover}
+.chat-window{display:flex;flex-direction:column;min-width:0;min-height:620px;background:#efeae2}
+.chat-window-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;background:#f7faf8;border-bottom:1px solid #e2e9e4}
+.chat-window-heading>small{font-size:10px;color:#748278;white-space:nowrap}
+.chat-messages{flex:1;display:flex;flex-direction:column;gap:8px;max-height:520px;min-height:250px;overflow:auto;padding:15px 12px;background-color:#efeae2}
+.chat-bubble{align-self:flex-start;max-width:min(82%,460px);padding:9px 12px;border:1px solid #e7e9e5;border-radius:14px 14px 14px 4px;background:#fff;box-shadow:0 1px 1px #0000000a}
+.chat-bubble.mine{align-self:flex-end;border-color:#d1e8cb;border-radius:14px 14px 4px 14px;background:#dff5d8}
+.chat-bubble p{margin:0;color:#263b30;font-size:14px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.chat-bubble small{display:block;margin-top:5px;color:#849087;font-size:9px;text-align:left}
+.chat-compose{display:grid;gap:8px;padding:10px;background:#f5f7f5;border-top:1px solid #e2e9e4}
+.chat-compose textarea{width:100%;min-height:44px;max-height:130px;padding:10px 12px;border:1px solid #d9e4dc;border-radius:14px;background:#fff;color:#243d31;font:inherit;resize:vertical}
+.chat-compose .chat-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chat-compose .primary-button{margin-inline-start:auto}
+.chat-locked{margin:12px;padding:13px;border:1px solid #eadfc8;border-radius:13px;background:#fff8e9;color:#725b2e;line-height:1.7}
+.chat-seeker-details{margin:10px 12px;background:#f7faf8}
+.chat-image{max-width:230px;max-height:260px;border-radius:10px;object-fit:cover}
+.chat-audio{max-width:240px}
+@media(max-width:700px){
+  .chat-layout{grid-template-columns:1fr}
+  .chat-list{display:flex;max-height:none;overflow-x:auto;border-left:0;border-bottom:1px solid #e5ebe6}
+  .chat-list-item{flex:0 0 min(78vw,280px);min-width:0;border-left:1px solid #edf1ee}
+  .chat-window{min-height:560px}
+  .chat-messages{max-height:430px}
+}
