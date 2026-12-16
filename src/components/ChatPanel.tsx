@@ -433,7 +433,7 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
                 {renewalCheckout.receipt_status === "verified" && <p>تم تأكيد الدفع. حدّث المحادثة لتفعيل الرصيد الجديد.</p>}
               </div>}
             </div>
-          </div> : <div className="chat-locked"><LockKeyhole size={18}/> المحادثة مقفلة حتى تأكيد دفع الطرفين وموافقتهما.</div>)}
+          </div> : <div className="chat-locked"><LockKeyhole size={18}/> {isFreeDirect ? "انتهى رصيد المحادثة. يلزم تجديدها لمتابعة الرسائل." : "المحادثة مقفلة حتى تأكيد دفع الطرفين وموافقتهما."}</div>)}
           {canSend && !isFreeDirect && <section className="chat-seeker-details">
             <div className="chat-seeker-details-heading"><strong>التفاصيل الإضافية للباحث</strong><small>تظهر داخل المحادثة بعد اكتمال الدفع وموافقة الطرفين فقط</small></div>
             {seekerDetailsBusy ? <p className="profile-hint">جارٍ تحميل التفاصيل...</p> :
