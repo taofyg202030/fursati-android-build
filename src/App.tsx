@@ -61,8 +61,8 @@ export default function App() {
   useEffect(() => {
     if (!supabase || !session) { setIsAdmin(false); return; }
     let active = true;
-    void supabase.from("profiles").select("role").eq("id", session.user.id).maybeSingle().then(({ data }) => {
-      if (active) setIsAdmin(data?.role === "admin");
+    void supabase.from("profiles").select("role,is_active").eq("id", session.user.id).maybeSingle().then(({ data }) => {
+      if (active) setIsAdmin(data?.role === "admin" && data?.is_active === true);
     });
     return () => { active = false; };
   }, [session]);
