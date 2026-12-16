@@ -5,9 +5,9 @@ ALTER TABLE public.payment_transactions
   ADD COLUMN IF NOT EXISTS reviewed_by uuid REFERENCES public.profiles(id),
   ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
 
-CREATE UNIQUE INDEX IF NOT EXISTS payment_transactions_manual_reference_uidx
-  ON public.payment_transactions (provider, provider_reference)
-  WHERE provider = 'manual' AND provider_reference IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS payment_transactions_provider_reference_uidx
+  ON public.payment_transactions (provider_reference)
+  WHERE provider_reference IS NOT NULL;
 
 -- Permit the authenticated owner to create a manual publication/search payment.
 -- Esaalat payments remain service-role-only.
