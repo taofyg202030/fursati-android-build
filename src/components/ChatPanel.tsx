@@ -40,6 +40,7 @@ type Message = {
   message_type?: "text" | "image" | "audio";
   media_path?: string | null;
   media_mime_type?: string | null;
+  read_at?: string | null;
 };
 type RenewalCheckout = {
   id: string;
@@ -175,7 +176,7 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
     if (readError) { setError(toArabicError(readError, "تعذر تحديث حالة قراءة الرسائل.")); return; }
     setConversations(current => current.map(item => item.id === selected ? { ...item, unread_count: 0 } : item));
     const { data, error } = await supabase.from("messages")
-      .select("id,conversation_id,sender_id,body,created_at,message_type,media_path,media_mime_type")
+      .select("id,conversation_id,sender_id,body,created_at,message_type,media_path,media_mime_type,read_at")
       .eq("conversation_id", selected).order("created_at", { ascending: true }).limit(300);
     if (error) { setError(toArabicError(error, "تعذر تنفيذ العملية.")); return; }
     const rows = (data ?? []) as Message[];
@@ -512,7 +513,7 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
             {message.message_type === "image" && mediaUrls[message.id] ? <a href={mediaUrls[message.id]} target="_blank" rel="noreferrer"><img className="chat-image" src={mediaUrls[message.id]} alt="صورة مرسلة"/></a> :
               message.message_type === "audio" && mediaUrls[message.id] ? <audio className="chat-audio" controls preload="metadata" src={mediaUrls[message.id]}/> :
               <p>{message.body}</p>}
-            <small>{new Date(message.created_at).toLocaleString("ar-YE")}</small>
+            <small>{new Date(message.created_at).toLocaleTimeString("ar-YE", { hour: "2-digit", minute: "2-digit" })}{message.sender_id === session.user.id ? (message.read_at ? " · تمت القراءة" : " · تم الإرسال") : ""}</small>
           </div>) : <p className="empty-state">ابدأ المحادثة برسالة واضحة ومحترمة.</p>}</div>
           <div className="chat-compose">
             <textarea value={draft} onChange={event => setDraft(event.target.value)} disabled={!canSend || busy || recording}
