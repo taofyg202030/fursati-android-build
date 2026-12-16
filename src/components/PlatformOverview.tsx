@@ -24,28 +24,28 @@ export default function PlatformOverview() {
     if (!supabase) { setChecked(true); setIsAdmin(false); return; }
     setBusy(true); setError("");
     try {
-      // Check the authenticated profile role before requesting ANY platform statistics.
+      // No aggregate query is issued until the active administrator check succeeds.
       const { data: user, error: userError } = await supabase.auth.getUser();
       if (userError) throw userError;
       if (!user.user) {
         setIsAdmin(false); setAdminStats(null); setStats(emptyPublic); setChecked(true);
         return;
       }
-      const { data: profile, error: profileError } = await supabase.from("profiles").select("role").eq("id", user.user.id).maybeSingle();
+      const { data: profile, error: profileError } = await supabase.from("profiles")
+        .select("role,is_active").eq("id", user.user.id).maybeSingle();
       if (profileError) throw profileError;
-      const admin = profile?.role === "admin";
+      const admin = profile?.role === "admin" && profile?.is_active === true;
       setIsAdmin(admin);
       setChecked(true);
       if (!admin) {
-        // Do not fetch public counters or financial/receipt aggregates for ordinary accounts.
         setStats(emptyPublic); setAdminStats(null);
         return;
       }
-      const [{ data, error: publicError }, { data: financial, error: financialError }] = await Promise.all([
+      const [{ data, error: statsError }, { data: financial, error: financialError }] = await Promise.all([
         supabase.rpc("get_public_platform_stats"),
         supabase.rpc("get_platform_admin_stats")
       ]);
-      if (publicError) throw publicError;
+      if (statsError) throw statsError;
       if (financialError) throw financialError;
       setStats({ ...emptyPublic, ...(data ?? {}) });
       setAdminStats(financial as AdminStats);
@@ -79,7 +79,7 @@ export default function PlatformOverview() {
         <article className="overview-card finance-card"><span className="overview-icon"><FileCheck2 size={19}/></span><span className="overview-label">إيصالات بانتظار التحقق</span><strong>{number(adminStats.pending_receipts)}</strong></article>
         <article className="overview-card finance-card"><span className="overview-icon"><Building2 size={19}/></span><span className="overview-label">مؤسسات بانتظار المراجعة</span><strong>{number(adminStats.pending_employer_reviews)}</strong></article>
       </div>
-      <p className="profile-hint">هذه البيانات لا تُحمّل إلا لحساب المسؤول المخوّل.</p>
+      <p className="profile-hint">هذه البيانات لا تُحمّل إلا لحساب المسؤول النشط المخوّل.</p>
     </section>}
   </section>;
 }
