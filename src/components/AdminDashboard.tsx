@@ -32,7 +32,7 @@ const labels: Record<string,string> = {
   display_name:"الاسم",role:"نوع الحساب",city:"المدينة",email:"البريد الإلكتروني",phone_number:"الهاتف",
   organization_name:"المؤسسة",verification_status:"حالة التوثيق",title:"العنوان",status:"الحالة",
   description:"الوصف",employment_type:"نوع العمل",created_at:"تاريخ الإنشاء",submitted_at:"تاريخ الإرسال",
-  amount_yer:"المبلغ (ريال)",purpose:"الغرض",provider:"وسيلة الدفع",provider_reference:"مرجع العملية",payer_id:"معرّف صاحب الدفع",employer_id:"معرّف المؤسسة",
+  amount_yer:"المبلغ (ريال)",purpose:"الغرض",provider:"وسيلة الدفع",provider_reference:"مرجع العملية",wallet_name:"المحفظة",wallet_account_number:"رقم حساب التحويل",reviewed_by:"المراجع",reviewed_at:"تاريخ المراجعة",payer_id:"معرّف صاحب الدفع",employer_id:"معرّف المؤسسة",
   verified_at:"تاريخ التحقق",receipt_number:"رقم الإيصال",review_note:"ملاحظة المراجعة",cover_message:"رسالة التقديم",action:"العملية",entity_type:"نوع السجل",entity_id:"معرّف السجل",
   actor_id:"منفذ العملية",actor_id_name:"اسم المنفذ",payer_id_name:"اسم صاحب الدفع",employer_id_name:"اسم المؤسسة",applicant_id_name:"اسم المتقدم",reporter_id_name:"اسم المبلّغ",target_user_id_name:"اسم الطرف الآخر",reviewed_by_name:"اسم المراجع",user_id_name:"اسم صاحب الطلب",reason:"سبب البلاغ",details:"التفاصيل",name_ar:"اسم التصنيف",
   requester_id:"مقدم الطلب",target_user_id:"المؤسسة/الطرف الآخر",profession_slug:"رمز المهنة",work_shift:"فترة العمل",skills:"المهارات",bio:"نبذة مهنية",published_at:"تاريخ النشر",experience_years:"سنوات الخبرة",requester_paid:"دفع مقدم الطلب",
@@ -68,7 +68,7 @@ const formatValue = (key:string,value:unknown) => {
   }
   if (key === "actor_role") return value==="service_role"?"النظام الآلي":value==="admin"?"المسؤول":value==="authenticated"?"مستخدم مسجل":String(value);
   if (key === "purpose") {
-    const purposes:Record<string,string> = {contact_unlock:"فتح التواصل",job_publish:"نشر وظيفة",job_promote:"ترويج وظيفة",seeker_request_publish:"نشر طلب عمل",registration:"رسوم التسجيل"};
+    const purposes:Record<string,string> = {contact_unlock:"فتح التواصل",job_publish:"نشر وظيفة",job_promote:"ترويج وظيفة",seeker_request_publish:"نشر طلب عمل",registration:"رسوم التسجيل",employer_search:"نشر بحث عن موظفين"};
     return purposes[String(value)] ?? String(value);
   }
   if (Array.isArray(value)) return value.map(String).join("، ");
@@ -191,7 +191,7 @@ export default function AdminDashboard() {
         const specs:Record<Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact">,{table:string;select:string;sort:string}> = {
           users:{table:"profiles",select:"id, display_name, role, city, email, phone_number, is_active, registration_paid, created_at",sort:"created_at"},
           jobs:{table:"jobs",select:"id, title, city, status, employment_type, employer_id, created_at",sort:"created_at"},
-          payments:{table:"payment_transactions",select:"id, payer_id, purpose, amount_yer, provider, provider_reference, receipt_number, review_note, status, verified_at, created_at",sort:"created_at"},
+          payments:{table:"payment_transactions",select:"id, payer_id, purpose, amount_yer, provider, provider_reference, wallet_name, wallet_account_number, receipt_number, review_note, reviewed_by, reviewed_at, status, verified_at, created_at",sort:"created_at"},
           reports:{table:"reports",select:"id, reporter_id, target_user_id, job_id, reason, details, status, reviewed_by, created_at, resolved_at",sort:"created_at"},
           audit:{table:"audit_logs",select:"id, actor_id, action, entity_type, entity_id, metadata, created_at",sort:"created_at"},
           categories:{table:"job_categories",select:"id, name_ar, slug, parent_id, is_active, sort_order, profession_fields",sort:"sort_order"},
@@ -244,6 +244,22 @@ export default function AdminDashboard() {
     if(e)setError(toArabicError(e,"تعذر إغلاق طلب الباحث عن عمل."));
     else{setNotice("تم إغلاق طلب العمل وإشعار صاحبه مع الاحتفاظ بسجل الطلب.");await loadSection("requests");}
     setBusy(false);
+  };
+  const reviewManualPayment=async(id:string,approve:boolean)=>{
+    if(!supabase)return;
+    if(!approve&&note.trim().length<3){setError("اكتب سبب رفض التحويل قبل تسجيل القرار.");return;}
+    setBusy(true);setError("");setNotice("");
+    try{
+      const {error:e}=await supabase.rpc("review_manual_wallet_payment",{
+        p_payment_id:id,p_approve:approve,p_note:approve?null:note.trim()
+      });
+      if(e)throw e;
+      setNote("");
+      setNotice(approve?"تم اعتماد الدفع وتفعيل الخدمة المرتبطة به.":"تم رفض طلب الدفع وإشعار صاحبه.");
+      await loadSection("payments");
+      await loadSummary();
+    }catch(cause){setError(toArabicError(cause,"تعذر مراجعة طلب الدفع اليدوي."));}
+    finally{setBusy(false);}
   };
   const updateReportStatus=async(id:string,status:"reviewing"|"resolved"|"dismissed")=>{
     if(!supabase)return;setBusy(true);setError("");setNotice("");
@@ -316,6 +332,10 @@ export default function AdminDashboard() {
         {active==="revenue"&&<div className="admin-v2-revenue-total"><strong>{revenueTotal.toLocaleString("ar-YE")} ريال</strong><span>إجمالي الإيرادات المؤكدة</span></div>}
         <div className="admin-count">عدد السجلات المعروضة: <strong>{rows.length}</strong>{rows.length===100?" — تم عرض أحدث 100 سجل":""}</div>
         {rows.length===0?<div className="empty-state">لا توجد بيانات في هذا القسم حالياً.</div>:<div className="admin-v2-records">{rows.map((row,index)=><article className="admin-v2-record" key={String(row.id??index)}><div className="admin-v2-record-title"><strong>{String(row.title??row.organization_name??row.display_name??row.profession_name??row.name_ar??(row.action?formatValue("action",row.action):undefined)??row.reason??row.id??"سجل")}</strong><span>{formatValue(row.status!==undefined?"status":row.verification_status!==undefined?"verification_status":row.role!==undefined?"role":"",row.status??row.verification_status??row.role??"")}</span></div><dl>{Object.entries(row).filter(([key])=>!["id","title","organization_name","display_name","name_ar","action","reason"].includes(key)&&!(key.endsWith("_id")&&Boolean(row[`${key}_name`]))).slice(0,7).map(([key,value])=><div key={key}><dt>{labels[key]??key}</dt><dd>{formatValue(key,value)}</dd></div>)}</dl>
+          {active==="payments"&&row.provider==="manual"&&(row.status==="pending"||row.status==="under_review")&&<div className="admin-payment-review">
+            <label className="auth-field"><span>سبب الرفض (عند الرفض)</span><textarea rows={2} value={note} onChange={event=>setNote(event.target.value)} placeholder="اختياري عند القبول، مطلوب عند الرفض"/></label>
+            <div className="admin-actions"><button className="primary-button" disabled={busy} onClick={()=>void reviewManualPayment(String(row.id),true)}><CheckCircle2 size={16}/> قبول الدفع وتفعيل الخدمة</button><button className="secondary-button" disabled={busy} onClick={()=>void reviewManualPayment(String(row.id),false)}><XCircle size={16}/> رفض الطلب</button></div>
+          </div>}
           {active==="jobs"&&row.status==="published"&&<div className="admin-actions"><button className="secondary-button" disabled={busy} onClick={()=>void updateJobStatus(String(row.id),"paused")}>إيقاف مؤقت</button><button className="secondary-button" disabled={busy} onClick={()=>void updateJobStatus(String(row.id),"closed")}>إغلاق الوظيفة</button></div>}
           {active==="requests"&&row.record_type==="طلب باحث عن عمل"&&row.status==="published"&&<div className="admin-actions"><button className="secondary-button" disabled={busy} onClick={()=>void closeSeekerRequest(String(row.id))}>إغلاق طلب العمل</button></div>}
           {active==="requests"&&row.record_type==="طلب تقديم على وظيفة"&&row.status!=="rejected"&&row.status!=="withdrawn"&&row.status!=="accepted"&&<div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"reviewing")}>قيد المراجعة</button><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"shortlisted")}>ترشيح</button><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"accepted")}>قبول</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"rejected")}>رفض</button></div>}
