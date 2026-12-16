@@ -140,7 +140,8 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
       ]);
       if (recentMessagesError) throw recentMessagesError;
       if (unreadError) throw unreadError;
-      const unreadMap = new Map((unreadRows ?? []).map(item => [item.conversation_id, item.unread_count]));
+        const unreadCountRows = (unreadRows ?? []) as unknown as { conversation_id: string; unread_count: number }[];
+        const unreadMap = new Map<string, number>(unreadCountRows.map(item => [item.conversation_id, Number(item.unread_count) || 0]));
       const latestMessageMap = new Map<string, { body: string; created_at: string; message_type: string }>();
       for (const message of recentMessages ?? []) {
         if (!latestMessageMap.has(message.conversation_id)) latestMessageMap.set(message.conversation_id, message);

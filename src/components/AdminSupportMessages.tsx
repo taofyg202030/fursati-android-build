@@ -58,10 +58,11 @@ export default function AdminSupportMessages({ isAdmin, userId }: { isAdmin:bool
 
   useEffect(()=>{
     if(!supabase||!isAdmin||search.trim().length<2){setPeople([]);return;}
+      const client = supabase;
     let alive=true;
     const timer=window.setTimeout(async()=>{
       const term=search.trim();
-      const {data,error:e}=await supabase.from("profiles")
+      const {data,error:e}=await client.from("profiles")
         .select("id,display_name,role,city").neq("id",userId)
         .in("role",["job_seeker","employer"]).eq("is_active",true)
         .ilike("display_name",`%${term}%`).limit(15);

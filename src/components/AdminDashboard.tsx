@@ -166,17 +166,18 @@ export default function AdminDashboard() {
           supabase.rpc("admin_list_job_seeker_requests")
         ]);
         if(apps.error)throw apps.error;if(workRequests.error)throw workRequests.error;
+          const seekerRequestRows = (workRequests.data ?? []) as unknown as Record<string, unknown>[];
         const requestRows=[
           ...(apps.data??[]).map(row=>({...row,record_type:"طلب تقديم على وظيفة"})),
-          ...(workRequests.data??[]).map(row=>({...row,title:row.profession_name,record_type:"طلب باحث عن عمل"}))
-        ].sort((a,b)=>Date.parse(String(b.created_at))-Date.parse(String(a.created_at))).slice(0,150) as DataRow[];
+          ...seekerRequestRows.map(row=>({...row,title:String(row.profession_name ?? ""),record_type:"طلب باحث عن عمل"}))
+        ].sort((a,b)=>Date.parse(String((b as DataRow).created_at ?? ""))-Date.parse(String((a as DataRow).created_at ?? ""))).slice(0,150) as DataRow[];
         setRows(await addProfileNames(requestRows,["applicant_id","user_id"]));
       }else if(key==="revenue"){
         const {data,error:e}=await supabase.from("payment_transactions")
           .select("id,payer_id,purpose,amount_yer,provider,provider_reference,receipt_number,status,verified_at,created_at")
           .eq("status","verified").order("verified_at",{ascending:false}).limit(500);
         if(e)throw e;
-        const paidRows=await addProfileNames((data??[]) as DataRow[],["payer_id"]);
+        const paidRows=await addProfileNames((data??[]) as unknown as DataRow[],["payer_id"]);
         setRows(paidRows);
         let total=0;
         for(let from=0;;from+=1000){
@@ -220,7 +221,7 @@ export default function AdminDashboard() {
         let query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:false}).limit(100);
         if(key==="categories")query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:true}).limit(200);
         const {data,error:e}=await query;if(e)throw e;
-        const sourceRows=(data??[]) as DataRow[];
+        const sourceRows=(data??[]) as unknown as DataRow[];
         const nameFields=key==="jobs"?["employer_id"]:key==="payments"?["payer_id"]:
           key==="reports"?["reporter_id","target_user_id","reviewed_by"]:key==="audit"?["actor_id"]:[];
         setRows(nameFields.length?await addProfileNames(sourceRows,nameFields):sourceRows);
