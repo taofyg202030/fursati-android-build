@@ -31,6 +31,8 @@ type Conversation = {
   renewal_status?: string | null;
   renewal_requester_paid?: boolean;
   renewal_target_paid?: boolean;
+  last_message?: string;
+  last_message_at?: string;
 };
 type Message = {
   id: string; conversation_id: string; sender_id: string; body: string; created_at: string;
@@ -129,6 +131,14 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
             .select("id,requester_paid,target_paid").in("id", paymentUnlockIds)
         : { data: [], error: null };
       if (paymentUnlockError) throw paymentUnlockError;
+      const { data: recentMessages, error: recentMessagesError } = await supabase.from("messages")
+        .select("conversation_id,body,created_at,message_type").in("conversation_id", ids)
+        .order("created_at", { ascending: false }).limit(300);
+      if (recentMessagesError) throw recentMessagesError;
+      const latestMessageMap = new Map<string, { body: string; created_at: string; message_type: string }>();
+      for (const message of recentMessages ?? []) {
+        if (!latestMessageMap.has(message.conversation_id)) latestMessageMap.set(message.conversation_id, message);
+      }
       const renewalMap = new Map(renewalRows.map(item => [item.conversation_id, item]));
       const paymentUnlockMap = new Map((paymentUnlocks ?? []).map(item => [item.id, item]));
       const mapped = (rows ?? []).map(row => {
@@ -136,8 +146,11 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
         const profile = participantMap.get(row.id);
         const renewal = renewalMap.get(row.id);
         const renewalPayment = renewal ? paymentUnlockMap.get(renewal.payment_unlock_id) : null;
+        const latestMessage = latestMessageMap.get(row.id);
         return { ...row, contact_unlock: unlock, other_name: profile?.display_name || "مستخدم",
           other_avatar: profile?.avatar_url || "", job_title: unlock?.contact_mode === "free_direct" ? "تواصل مباشر مع المؤسسة" : unlock ? jobMap.get(unlock.related_job_id) || "طلب عمل" : "محادثة",
+          last_message: latestMessage ? (latestMessage.message_type === "image" ? "صورة" : latestMessage.message_type === "audio" ? "رسالة صوتية" : latestMessage.body) : "",
+          last_message_at: latestMessage?.created_at ?? "",
           payment_unlock_id: renewal?.payment_unlock_id ?? null, renewal_status: renewal?.status ?? null,
           renewal_requester_paid: renewalPayment?.requester_paid ?? false,
           renewal_target_paid: renewalPayment?.target_paid ?? false };
@@ -167,6 +180,30 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
 
   useEffect(() => { void loadConversations(); }, [loadConversations]);
   useEffect(() => { void loadMessages(); }, [loadMessages]);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !session) return;
+    const channel = client.channel(`conversation-members-${session.user.id}`)
+      .on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "conversation_members",
+        filter: `user_id=eq.${session.user.id}`
+      }, () => { void loadConversations(); })
+      .subscribe();
+    return () => { void client.removeChannel(channel); };
+  }, [session, loadConversations]);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !selected) return;
+    const channel = client.channel(`chat-messages-${selected}`)
+      .on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "messages",
+        filter: `conversation_id=eq.${selected}`
+      }, () => { void loadMessages(); void loadConversations(); })
+      .subscribe();
+    return () => { void client.removeChannel(channel); };
+  }, [selected, loadMessages, loadConversations]);
   useEffect(() => () => { if (recorder.current?.state === "recording") recorder.current.stop(); }, []);
 
   const sendText = async () => {
@@ -388,8 +425,8 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
         <div className="chat-list">{conversations.map(item => <button key={item.id}
           className={selected === item.id ? "chat-list-item selected" : "chat-list-item"} onClick={() => setSelected(item.id)}>
           <span className="chat-contact"><span className="chat-avatar">{item.other_avatar ? <img src={item.other_avatar} alt=""/> : item.other_name.slice(0,1)}</span>
-            <span><strong>{item.other_name}</strong><small>{item.job_title}</small></span></span>
-          <small>{item.is_open ? "محادثة مفتوحة" : "بانتظار اكتمال الشروط"}</small>
+            <span><strong>{item.other_name}</strong><small>{item.last_message || item.job_title}</small></span></span>
+          <small>{item.last_message_at ? new Date(item.last_message_at).toLocaleTimeString("ar-YE", { hour: "2-digit", minute: "2-digit" }) : item.is_open ? "ابدأ المحادثة" : "محادثة مقفلة"}</small>
         </button>)}</div>
         {active && <div className="chat-window">
           <div className="chat-window-heading"><div className="chat-contact">
