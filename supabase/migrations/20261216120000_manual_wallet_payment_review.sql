@@ -46,6 +46,8 @@ BEGIN
 END
 $migration$;
 
+REVOKE ALL ON FUNCTION public.finalize_manual_wallet_payment(uuid,text,text,timestamptz) FROM PUBLIC, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION public.submit_manual_wallet_payment(
   p_purpose text,
   p_reference text,
