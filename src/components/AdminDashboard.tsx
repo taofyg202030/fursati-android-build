@@ -29,6 +29,31 @@ const sections: {id:SectionKey;label:string;icon:typeof Users;description:string
   {id:"contact",label:"التواصل مع المؤسسات والمستخدمين",icon:Mail,description:"رسائل الإدارة المجانية ومتابعة طلبات التواصل المدفوعة"},
 ];
 const labels: Record<string,string> = {
+  id:"رقم السجل",
+  payer_id:"صاحب عملية الدفع",
+  employer_id:"صاحب الوظيفة",
+  job_id:"رقم الوظيفة",
+  seeker_request_id:"رقم طلب العمل",
+  contact_unlock_id:"رقم طلب التواصل",
+  employer_search_session_id:"رقم جلسة البحث",
+  amount_yer:"المبلغ المطلوب",
+  covers_other_share:"يشمل حصة الطرف الآخر",
+  wallet_account_number:"رقم حساب التحويل",
+  receipt_number:"رقم الإيصال",
+  verified_at:"تاريخ تأكيد الدفع",
+  created_at:"تاريخ الإنشاء",
+  provider_reference:"مرجع التحويل",
+  review_note:"ملاحظة المراجعة",
+  reviewed_at:"تاريخ قرار المراجعة",
+  reviewed_by:"المسؤول الذي راجع الدفع",
+  payer_id_name:"صاحب الدفع",
+  employer_id_name:"صاحب الوظيفة",
+  is_promoted:"الوظيفة مروّجة",
+  promoted_until:"انتهاء الترويج",
+  updated_at:"تاريخ آخر تحديث",
+  city:"المدينة",
+  title:"عنوان الوظيفة",
+  employment_type:"نوع العمل",
   display_name:"الاسم",role:"نوع الحساب",city:"المدينة",email:"البريد الإلكتروني",phone_number:"الهاتف",
   organization_name:"المؤسسة",verification_status:"حالة التوثيق",title:"العنوان",status:"الحالة",
   description:"الوصف",employment_type:"نوع العمل",created_at:"تاريخ الإنشاء",submitted_at:"تاريخ الإرسال",
@@ -45,11 +70,11 @@ const formatValue = (key:string,value:unknown) => {
   if (key.endsWith("_at") && typeof value === "string") return new Date(value).toLocaleString("ar-YE");
   if (key === "amount_yer") return Number(value).toLocaleString("ar-YE") + " ريال";
   if (key === "status" || key === "verification_status") {
-    const statuses:Record<string,string> = {pending:"قيد الانتظار",under_review:"قيد المراجعة",verified:"مؤكد",failed:"فشل",refunded:"مسترد",published:"منشور",draft:"مسودة",paused:"متوقف مؤقتاً",closed:"مغلق",rejected:"مرفوض",submitted:"مرسل",reviewing:"قيد المراجعة",shortlisted:"ضمن القائمة المختصرة",accepted:"مقبول",withdrawn:"مسحوب",not_submitted:"لم يُرسل",available:"مفتوح",locked:"مقفل",resolved:"تم الحل",dismissed:"مغلق دون إجراء",open:"مفتوح"};
+    const statuses:Record<string,string> = {active:"نشط",inactive:"غير نشط",expired:"منتهي",awaiting_payment:"بانتظار الدفع",pending_payment:"بانتظار الدفع",not_paid:"غير مدفوع",paid:"مدفوع",completed:"مكتمل",cancelled:"ملغي",canceled:"ملغي",processing:"قيد التنفيذ",failed:"غير مكتمل",verified:"تم التحقق",rejected:"مرفوض",needs_review:"بحاجة إلى مراجعة",pending:"قيد الانتظار",under_review:"قيد المراجعة",verified:"مؤكد",failed:"فشل",refunded:"مسترد",published:"منشور",draft:"مسودة",paused:"متوقف مؤقتاً",closed:"مغلق",rejected:"مرفوض",submitted:"مرسل",reviewing:"قيد المراجعة",shortlisted:"ضمن القائمة المختصرة",accepted:"مقبول",withdrawn:"مسحوب",not_submitted:"لم يُرسل",available:"مفتوح",locked:"مقفل",resolved:"تم الحل",dismissed:"مغلق دون إجراء",open:"مفتوح"};
     return statuses[String(value)] ?? String(value);
   }
   if (key === "role") { const roles:Record<string,string> = {job_seeker:"باحث عن عمل",employer:"مؤسسة / صاحب عمل",admin:"مسؤول"}; return roles[String(value)] ?? String(value); }
-  if (key === "provider") { const providers:Record<string,string> = {esaalat:"إيصالات",manual:"يدوي",jeeb:"جيب",alkuraimi:"الكريمي",jawali:"جوالي",one_cash:"ون كاش",floosak:"فلوسك"}; return providers[String(value)] ?? String(value); }
+  if (key === "provider") { const providers:Record<string,string> = {manual:"تحويل يدوي عبر المحافظ",esaalat:"إيصالات",esaalat:"إيصالات",manual:"يدوي",jeeb:"جيب",alkuraimi:"الكريمي",jawali:"جوالي",one_cash:"ون كاش",floosak:"فلوسك"}; return providers[String(value)] ?? String(value); }
   if (key === "action") {
     const actions:Record<string,string> = {
       jobs_insert:"إضافة وظيفة",jobs_update:"تعديل وظيفة",jobs_delete:"حذف وظيفة",
@@ -68,7 +93,7 @@ const formatValue = (key:string,value:unknown) => {
   }
   if (key === "actor_role") return value==="service_role"?"النظام الآلي":value==="admin"?"المسؤول":value==="authenticated"?"مستخدم مسجل":String(value);
   if (key === "purpose") {
-    const purposes:Record<string,string> = {contact_unlock:"فتح التواصل",job_publish:"نشر وظيفة",job_promote:"ترويج وظيفة",seeker_request_publish:"نشر طلب عمل",registration:"رسوم التسجيل",employer_search:"نشر بحث عن موظفين"};
+    const purposes:Record<string,string> = {contact_unlock:"تجديد/فتح التواصل",contact_unlock:"فتح التواصل",job_publish:"نشر وظيفة",job_promote:"ترويج وظيفة",seeker_request_publish:"نشر طلب عمل",registration:"رسوم التسجيل",employer_search:"نشر بحث عن موظفين"};
     return purposes[String(value)] ?? String(value);
   }
   if (Array.isArray(value)) return value.map(String).join("، ");
@@ -331,7 +356,7 @@ export default function AdminDashboard() {
       </>:<>
         {active==="revenue"&&<div className="admin-v2-revenue-total"><strong>{revenueTotal.toLocaleString("ar-YE")} ريال</strong><span>إجمالي الإيرادات المؤكدة</span></div>}
         <div className="admin-count">عدد السجلات المعروضة: <strong>{rows.length}</strong>{rows.length===100?" — تم عرض أحدث 100 سجل":""}</div>
-        {rows.length===0?<div className="empty-state">لا توجد بيانات في هذا القسم حالياً.</div>:<div className="admin-v2-records">{rows.map((row,index)=><article className="admin-v2-record" key={String(row.id??index)}><div className="admin-v2-record-title"><strong>{String(row.title??row.organization_name??row.display_name??row.profession_name??row.name_ar??(row.action?formatValue("action",row.action):undefined)??row.reason??row.id??"سجل")}</strong><span>{formatValue(row.status!==undefined?"status":row.verification_status!==undefined?"verification_status":row.role!==undefined?"role":"",row.status??row.verification_status??row.role??"")}</span></div><dl>{Object.entries(row).filter(([key])=>!["id","title","organization_name","display_name","name_ar","action","reason"].includes(key)&&!(key.endsWith("_id")&&Boolean(row[`${key}_name`]))).slice(0,7).map(([key,value])=><div key={key}><dt>{labels[key]??key}</dt><dd>{formatValue(key,value)}</dd></div>)}</dl>
+        {rows.length===0?<div className="empty-state">لا توجد بيانات في هذا القسم حالياً.</div>:<div className="admin-v2-records">{rows.map((row,index)=><article className="admin-v2-record" key={String(row.id??index)}><div className="admin-v2-record-title"><strong>{String(row.title??row.organization_name??row.display_name??row.profession_name??row.name_ar??(row.action?formatValue("action",row.action):undefined)??row.reason??(active==="payments"?"عملية دفع":active==="jobs"?"وظيفة": "سجل"))}</strong><span>{formatValue(row.status!==undefined?"status":row.verification_status!==undefined?"verification_status":row.role!==undefined?"role":"",row.status??row.verification_status??row.role??"")}</span></div><dl>{Object.entries(row).filter(([key])=>!["id","title","organization_name","display_name","name_ar","action","reason"].includes(key)&&!(key.endsWith("_id")&&Boolean(row[`${key}_name`]))).slice(0,12).map(([key,value])=><div key={key}><dt>{labels[key]??key}</dt><dd>{formatValue(key,value)}</dd></div>)}</dl>
           {active==="payments"&&row.provider==="manual"&&(row.status==="pending"||row.status==="under_review")&&<div className="admin-payment-review">
             <label className="auth-field"><span>سبب الرفض (عند الرفض)</span><textarea rows={2} value={note} onChange={event=>setNote(event.target.value)} placeholder="اختياري عند القبول، مطلوب عند الرفض"/></label>
             <div className="admin-actions"><button className="primary-button" disabled={busy} onClick={()=>void reviewManualPayment(String(row.id),true)}><CheckCircle2 size={16}/> قبول الدفع وتفعيل الخدمة</button><button className="secondary-button" disabled={busy} onClick={()=>void reviewManualPayment(String(row.id),false)}><XCircle size={16}/> رفض الطلب</button></div>
