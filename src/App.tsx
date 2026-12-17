@@ -16,6 +16,7 @@ import PlatformOverview from "./components/PlatformOverview";
 import SeekerRequestsBoard from "./components/SeekerRequestsBoard";
 import EmployerDirectory from "./components/EmployerDirectory";
 import FeaturedJobsTicker from "./components/FeaturedJobsTicker";
+import FounderSupport from "./components/FounderSupport";
 import { Bell, BriefcaseBusiness, Building2, ChevronLeft, CircleUserRound, ClipboardList, Home, Search, Sparkles, MessageCircle } from "lucide-react";
 import "./style.css";
 
@@ -245,9 +246,10 @@ export default function App() {
       {tab === "search" && <><div className="profession-workspace"><div className="profession-workspace-heading"><span className="section-kicker">المهنة المختارة</span><h2>{selectedProfession || "كل الوظائف"}</h2><p>تصفح منشورات الشركات الباحثة عن موظفين والوظائف المنشورة، وطلبات الباحثين عن عمل المرتبطة بهذه المهنة. النشر متاح حسب نوع الحساب وصلاحياته.</p><button className="text-button" onClick={() => { setSelectedProfession(""); setSearchTerm(""); setTab("home"); }}>العودة إلى المجالات</button></div><JobsBoard session={session} view="search" initialQuery={searchTerm} initialJobId={sharedJobId} selectedProfessionName={selectedProfession} onRequireAuth={() => setTab("account")} onOpenEmployerDirectory={id => { setPendingEmployerId(id); setTab("companies"); }}/><SeekerRequestsBoard session={session} initialQuery={searchTerm} initialProfessionName={selectedProfession} onRequireAuth={() => setTab("account")}/></div></>}
       {tab === "companies" && <EmployerDirectory session={session} onRequireAuth={() => setTab("account")} onOpenChat={id => { setPendingConversationId(id); setTab("messages"); }} initialEmployerId={pendingEmployerId}/>}
       {tab === "requests" && <ApplicationsPanel session={session}/>}
-      {tab === "messages" && <ChatPanel session={session} initialConversationId={pendingConversationId}/> }
+      {tab === "messages" && <><FounderSupport session={session}/>{session&&<ChatPanel session={session} initialConversationId={pendingConversationId}/>}</> }
       {tab === "alerts" && <NotificationsPanel session={session}/>}
       {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>تسجيل آمن: رمز عند إنشاء الحساب، وكلمة مرور عند تسجيل الدخول.</p></div>
+      <div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> التواصل المجاني مع منشئ التطبيق <span>فتح</span></button></div>
       {session ? <><div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> المحادثات والرسائل <span>فتح</span></button></div><PaymentCenter session={session}/><ProfileEditor session={session} onSignOut={signOut}/><AccountSecuritySettings onSignOut={signOut}/><PreferencesSettings session={session}/></> : <>
         <div className="auth-card">
           <div className="auth-mode"><button className={authMode === "signup" ? "selected" : ""} onClick={() => {setAuthMode("signup");setOtpSent(false);setAuthError("");}}>إنشاء حساب</button><button className={authMode === "login" ? "selected" : ""} onClick={() => {setAuthMode("login");setOtpSent(false);setAuthError("");}}>تسجيل الدخول</button></div>
