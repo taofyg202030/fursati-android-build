@@ -43,19 +43,20 @@ Deno.serve(async (req) => {
   const { data: { user }, error: authError } = await userClient.auth.getUser();
   if (authError || !user) return json({ error: "Invalid session." }, 401);
 
-  let body: { purpose?: string; contact_unlock_id?: string; job_id?: string; seeker_request_id?: string; pay_for_both?: boolean; pay_for_other?: boolean };
+  let body: { purpose?: string; contact_unlock_id?: string; job_id?: string; seeker_request_id?: string; employer_search_session_id?: string; pay_for_both?: boolean; pay_for_other?: boolean };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON." }, 400); }
 
   const purpose = body.purpose;
-  if (purpose !== "contact_unlock" && purpose !== "job_publish" && purpose !== "seeker_request_publish" && purpose !== "job_promote") {
+  if (purpose !== "contact_unlock" && purpose !== "job_publish" && purpose !== "seeker_request_publish" && purpose !== "job_promote" && purpose !== "employer_search") {
     return json({ error: "Unsupported payment purpose." }, 400);
   }
   if (body.pay_for_both === true && body.pay_for_other === true) return json({ error: "اختر الدفع عن الطرفين أو عن الطرف الآخر، وليس الخيارين معاً." }, 400);
   const payForOther = purpose === "contact_unlock" && body.pay_for_other === true;
-  const amount = purpose === "job_publish" || purpose === "job_promote" || purpose === "seeker_request_publish" ? 200 : (body.pay_for_both === true ? 400 : 200);
+  const amount = purpose === "job_publish" || purpose === "job_promote" || purpose === "seeker_request_publish" || purpose === "employer_search" ? 200 : (body.pay_for_both === true ? 400 : 200);
   let contactUnlockId: string | null = null;
   let jobId: string | null = null;
   let seekerRequestId: string | null = null;
+  let employerSearchSessionId: string | null = null;
   let reservedPayment: { id: string; orderId: string; amount: number } | null = null;
 
   const { data: profile, error: profileError } = await admin.from("profiles")
@@ -192,8 +193,18 @@ Deno.serve(async (req) => {
   const isTerminalIntent = (status: string) =>
     ["EXPIRED", "CANCELLED", "WRONG_AMOUNT"].includes(status);
 
-  if (purpose === "job_publish" || purpose === "seeker_request_publish" || purpose === "job_promote") {
-    if (purpose === "job_publish" || purpose === "job_promote") {
+  if (purpose === "job_publish" || purpose === "seeker_request_publish" || purpose === "job_promote" || purpose === "employer_search") {
+    if (purpose === "employer_search") {
+      employerSearchSessionId = body.employer_search_session_id ?? null;
+      if (!employerSearchSessionId || profile.role !== "employer") return json({ error: "جلسة البحث المدفوع للمؤسسة مطلوبة." }, 400);
+      const { data: employer, error: employerError } = await admin.from("employer_profiles")
+        .select("verification_status").eq("user_id", user.id).maybeSingle();
+      if (employerError || employer?.verification_status !== "verified") return json({ error: "يجب توثيق المؤسسة قبل البحث عن المرشحين." }, 403);
+      const { data: searchSession, error: sessionError } = await admin.from("employer_search_sessions")
+        .select("id,employer_id,status").eq("id", employerSearchSessionId).maybeSingle();
+      if (sessionError || !searchSession || searchSession.employer_id !== user.id || searchSession.status !== "awaiting_payment")
+        return json({ error: "جلسة البحث غير صالحة أو لا تخص حسابك." }, 403);
+    } else if (purpose === "job_publish" || purpose === "job_promote") {
       jobId = body.job_id ?? null;
       if (!jobId) return json({ error: "job_id is required for this job payment." }, 400);
       if (profile.role !== "employer") return json({ error: "Only employer accounts may manage job listings." }, 403);
@@ -213,7 +224,7 @@ Deno.serve(async (req) => {
       const { data: employer, error: employerError } = await admin.from("employer_profiles")
         .select("verification_status").eq("user_id", user.id).maybeSingle();
       if (employerError || employer?.verification_status !== "verified") return json({ error: "Employer verification is required before publication." }, 403);
-    } else {
+    } else if (purpose === "seeker_request_publish") {
       const { data: request, error: requestError } = await admin.from("job_seeker_requests")
         .select("id,user_id,status").eq("id", seekerRequestId).maybeSingle();
       if (requestError || !request) return json({ error: "Draft work request was not found." }, 404);
@@ -226,7 +237,9 @@ Deno.serve(async (req) => {
       .select("id,status,provider,esaalat_intent_id,esaalat_order_id,amount_yer")
       .eq("payer_id", user.id).eq("purpose", purpose)
       .in("status", ["pending", "under_review", "verified"]);
-    existingQuery = purpose === "job_publish" || purpose === "job_promote" ? existingQuery.eq("job_id", jobId) : existingQuery.eq("seeker_request_id", seekerRequestId);
+    if (purpose === "job_publish" || purpose === "job_promote") existingQuery = existingQuery.eq("job_id", jobId);
+    else if (purpose === "seeker_request_publish") existingQuery = existingQuery.eq("seeker_request_id", seekerRequestId);
+    else existingQuery = existingQuery.eq("employer_search_session_id", employerSearchSessionId);
     const { data: existing, error: existingError } = await existingQuery.limit(1).maybeSingle();
     if (existingError) return json({ error: "Could not check existing publication payments." }, 500);
     if (existing?.status === "verified") return json({ error: "Publication fee has already been paid." }, 409);
@@ -394,6 +407,7 @@ Deno.serve(async (req) => {
         contact_unlock_id: contactUnlockId,
         job_id: jobId,
         seeker_request_id: seekerRequestId,
+        employer_search_session_id: employerSearchSessionId,
         covers_other_share: payForOther,
         status: "pending",
       })
@@ -411,6 +425,8 @@ Deno.serve(async (req) => {
         existingQuery = existingQuery.eq("job_id", jobId);
       } else if (purpose === "seeker_request_publish") {
         existingQuery = existingQuery.eq("seeker_request_id", seekerRequestId);
+      } else if (purpose === "employer_search") {
+        existingQuery = existingQuery.eq("employer_search_session_id", employerSearchSessionId);
       }
       const { data: concurrent, error: concurrentError } = await existingQuery
         .order("created_at", { ascending: false }).limit(1).maybeSingle();
@@ -447,7 +463,7 @@ Deno.serve(async (req) => {
         amount: String(amount),
         currency: "YER",
         external_order_id: paymentId,
-        notes: purpose === "job_promote" ? "رسوم ترويج وظيفة في الشريط العلوي لمنصة فرصتي للعمل" : purpose === "job_publish" ? "رسوم نشر طلب موظفين للمؤسسات في منصة فرصتي للعمل" : purpose === "seeker_request_publish" ? "رسوم نشر طلب وظيفة للباحث عن عمل في منصة فرصتي للعمل" : amount === 400 ? "رسوم فتح بيانات الطرفين والتواصل في منصة فرصتي للعمل" : "رسوم فتح بيانات الطرف الآخر - حصة طرف واحد في منصة فرصتي للعمل",
+        notes: purpose === "employer_search" ? "رسوم بحث المؤسسة عن المرشحين في منصة فرصتي للعمل" : purpose === "job_promote" ? "رسوم ترويج وظيفة في الشريط العلوي لمنصة فرصتي للعمل" : purpose === "job_publish" ? "رسوم نشر طلب موظفين للمؤسسات في منصة فرصتي للعمل" : purpose === "seeker_request_publish" ? "رسوم نشر طلب وظيفة للباحث عن عمل في منصة فرصتي للعمل" : amount === 400 ? "رسوم فتح بيانات الطرفين والتواصل في منصة فرصتي للعمل" : "رسوم فتح بيانات الطرف الآخر - حصة طرف واحد في منصة فرصتي للعمل",
       }),
       signal: AbortSignal.timeout(15000),
     });
