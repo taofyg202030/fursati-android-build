@@ -20,7 +20,11 @@ export default function ReferralWallet() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
-  const referralLink = useMemo(() => wallet.referral_code ? window.location.origin + "/?ref=" + encodeURIComponent(wallet.referral_code) : "", [wallet.referral_code]);
+  const referralLink = useMemo(() => {
+    const configuredUrl = import.meta.env.VITE_PUBLIC_APP_URL?.trim();
+    const publicBase = configuredUrl || (window.location.protocol === "https:" ? window.location.origin : "");
+    return wallet.referral_code && publicBase ? publicBase.replace(/\\/$/, "") + "/?ref=" + encodeURIComponent(wallet.referral_code) : "";
+  }, [wallet.referral_code]);
   const load = useCallback(async () => {
     if (!supabase) { setError("الاتصال بقاعدة البيانات غير متاح."); setBusy(false); return; }
     setBusy(true); setError("");
@@ -44,7 +48,8 @@ export default function ReferralWallet() {
     {error && <p className="auth-error" role="alert">{error}</p>}
     <div className="referral-link-box">
       <span>رابط دعوتك الخاص</span>
-      <input readOnly value={referralLink || (busy ? "جارٍ تجهيز رابط الدعوة..." : "الرابط غير متاح")} dir="ltr" aria-label="رابط الدعوة"/>
+      <input readOnly value={referralLink || (busy ? "جارٍ تجهيز رابط الدعوة..." : "يلزم ضبط رابط الموقع الرسمي للتطبيق")} dir="ltr" aria-label="رابط الدعوة"/>
+      {wallet.referral_code && <small>رمز دعوتك: <strong dir="ltr">{wallet.referral_code}</strong></small>}
       <button className="primary-button" onClick={() => void copyLink()} disabled={!referralLink}>{copied ? "تم النسخ" : <><Copy size={16}/> نسخ الرابط</>}</button>
     </div>
     <div className="referral-wallet-stats">
