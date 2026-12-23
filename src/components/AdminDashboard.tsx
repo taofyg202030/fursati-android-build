@@ -190,7 +190,7 @@ export default function AdminDashboard() {
         if(e)throw e;setAccountReviews((data??[]) as DataRow[]);
       }else if(key==="publication_review"){
         const {data,error:e}=await supabase.rpc("admin_list_paid_publication_reviews");
-        if(e)throw e;setPublicationReviews((data??[]) as DataRow[]);
+        if(e)throw e;setPublicationReviews(await addProfileNames((data??[]) as DataRow[],["user_id"]));
       }else if(key==="verification"){
         const {data,error:e}=await supabase.from("employer_profiles").select("user_id, organization_name, organization_type, description, identity_document_path, work_card_path, commercial_register_path, submitted_at, profiles!employer_profiles_user_id_fkey(display_name, city, email, phone_number)").eq("verification_status","pending").order("submitted_at",{ascending:true});
         if(e)throw e;setVerification((data??[]) as unknown as RequestRow[]);
@@ -440,7 +440,7 @@ export default function AdminDashboard() {
         <div className="admin-count">طلبات نشر مدفوعة بانتظار الموافقة: <strong>{publicationReviews.length}</strong></div>
         {publicationReviews.length===0?<div className="empty-state">لا توجد طلبات نشر مدفوعة بانتظار المراجعة.</div>:<div className="admin-v2-records">{publicationReviews.map(row=><article className="admin-v2-record" key={String(row.item_type)+String(row.item_id)}>
           <div className="admin-v2-record-title"><strong>{String(row.title||"طلب نشر")}</strong><span>{row.item_type==="job"?"وظيفة":"طلب باحث عن عمل"}</span></div>
-          <dl><div><dt>صاحب الطلب</dt><dd>{String(row.organization_name||row.user_id||"—")}</dd></div><div><dt>المدينة</dt><dd>{String(row.city||"—")}</dd></div><div><dt>الوصف</dt><dd>{String(row.description||"—")}</dd></div><div><dt>تاريخ الطلب</dt><dd>{formatValue("created_at",row.created_at)}</dd></div><div><dt>تأكيد الدفع</dt><dd>{formatValue("verified_at",row.payment_verified_at)}</dd></div><div><dt>الحساب موثق</dt><dd>{row.account_verified?"نعم":"لا"}</dd></div></dl>
+          <dl><div><dt>صاحب الطلب</dt><dd>{String(row.organization_name||row.user_id_name||"—")}</dd></div><div><dt>المدينة</dt><dd>{String(row.city||"—")}</dd></div><div><dt>الوصف</dt><dd>{String(row.description||"—")}</dd></div><div><dt>تاريخ الطلب</dt><dd>{formatValue("created_at",row.created_at)}</dd></div><div><dt>تأكيد الدفع</dt><dd>{formatValue("verified_at",row.payment_verified_at)}</dd></div><div><dt>الحساب موثق</dt><dd>{row.account_verified?"نعم":"لا"}</dd></div></dl>
           <label className="auth-field"><span>ملاحظة (إلزامية عند الرفض)</span><textarea rows={2} value={note} onChange={event=>setNote(event.target.value)} placeholder="سبب الرفض أو ملاحظات المراجعة"/></label>
           <div className="admin-actions"><button className="primary-button" disabled={busy||row.account_verified!==true} onClick={()=>void reviewPublication(String(row.item_type),String(row.item_id),"approved")}><CheckCircle2 size={16}/> الموافقة على النشر</button><button className="secondary-button" disabled={busy} onClick={()=>void reviewPublication(String(row.item_type),String(row.item_id),"rejected")}><XCircle size={16}/> رفض النشر</button></div>
           {row.account_verified!==true&&<p className="profile-hint">لا يمكن الموافقة قبل توثيق حساب صاحب الطلب أو المؤسسة.</p>}
