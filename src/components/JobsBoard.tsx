@@ -70,6 +70,8 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
   const [jobs, setJobs] = useState<Job[]>([]);
   const [draftJobs, setDraftJobs] = useState<{ id: string; title: string }[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [categorySearch, setCategorySearch] = useState("");
+  const [draftSearch, setDraftSearch] = useState("");
   const [applied, setApplied] = useState<string[]>([]);
   const [role, setRole] = useState("");
   const [verification, setVerification] = useState("not_submitted");
@@ -236,6 +238,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
   const promoteJob = async (job: Job) => {
     if (!session || !supabase) { onRequireAuth?.(); setError("سجّل الدخول بحساب المؤسسة للمتابعة."); return; }
     if (job.employer_id !== session.user.id) return;
+    if (isPromotionActive(job)) { setError("هذه الوظيفة مروّجة بالفعل، ويمكن إعادة ترويجها بعد انتهاء الأيام السبعة."); return; }
     setBusy(true); setError(""); setNotice(""); setCheckout(null);
     try { await startPromotionCheckout(job.id); }
     catch (cause) { setError(toArabicError(cause, "تعذر إنشاء طلب الترويج.")); }
@@ -273,25 +276,15 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       if (unlockError) throw unlockError;
       if (unlock.requester_paid) {
         setNotice("تم سداد حصتك سابقاً. ننتظر موافقة الباحث وسداد حصته إن لم تكن مدفوعة.");
-      } else {
-        if (payForBoth && unlock.target_paid) {
-          throw new Error("الباحث سدد حصته بالفعل؛ المتبقي على المؤسسة 200 ريال فقط. لا يمكن دفع 400 ريال بعد سداد أحد الطرفين.");
-        }
-        const expectedAmount = payForBoth ? 400 : 200;
-        const { data, error: paymentError } = await supabase.functions.invoke("esaalat-create-intent", {
-          body: { purpose: "contact_unlock", contact_unlock_id: unlockId, pay_for_both: payForBoth }
-        });
-        if (paymentError) throw paymentError;
-        if (!data?.payment) throw new Error(data?.error || "تعذر تجهيز رسوم فتح المحادثة.");
-        if (Number(data.payment.amount_yer) !== expectedAmount) {
-          throw new Error(`أعاد خادم الدفع طلباً بقيمة ${data.payment.amount_yer} ريال بدلاً من ${expectedAmount} ريال. لم يتم اعتماد المبلغ المطلوب؛ راجع سجل الدفع ولا تدفع مرة أخرى.`);
-        }
-        setCheckout(data.payment as PublishCheckout);
-        setReference("");
-        setNotice(expectedAmount === 400
-          ? "تم تجهيز طلب دفع 400 ريال عن الطرفين. لن تُفتح المحادثة حتى تأكيد الدفع الموثق."
-          : "تم تجهيز دفع حصة المؤسسة 200 ريال. سيصل إشعار للباحث للموافقة ودفع حصته.");
+        return;
       }
+      if (payForBoth && unlock.target_paid) {
+        throw new Error("الباحث سدد حصته بالفعل؛ المتبقي على المؤسسة 200 ريال فقط. لا يمكن دفع 400 ريال بعد سداد أحد الطرفين.");
+      }
+      setManualRequest({ purpose: "contact_unlock", contactUnlockId: unlockId, payForBoth });
+      setNotice(payForBoth
+        ? "اختر وسيلة الدفع لسداد 400 ريال عن الطرفين. لن تُفتح المحادثة قبل تأكيد الدفع."
+        : "اختر وسيلة الدفع لسداد حصتك 200 ريال. لن تُفتح المحادثة قبل اكتمال شروط الطرفين.");
     } catch (cause) {
       setError(toArabicError(cause, "تعذر إنشاء طلب فتح المحادثة."));
     } finally { setBusy(false); }
@@ -329,7 +322,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
 
   const publish = async () => {
     if (!supabase) { setError("الاتصال بقاعدة البيانات غير متاح حالياً. حاول مجدداً."); return; }
-    if (!session) { setError("انتهت جلسة الدخول. سجّل الدخول بحساب المؤسسة للانتقال إلى الدفع."); onRequireAuth?.(); return; }
+    if (!session) { setError("يرجى تسجيل الدخول إلى حسابك المؤسسي أولاً لنشر وظيفة جديدة ومتابعة دفع الرسوم."); onRequireAuth?.(); return; }
     setBusy(true); setError(""); setNotice("");
     try {
       if (role !== "employer" || verification !== "verified") throw new Error("نشر الإعلانات متاح للمؤسسات الموثقة فقط.");
@@ -394,6 +387,18 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
   const professionFieldLabel = (categoryName: string | null | undefined, key: string, fallback?: string) =>
     professionCategories.find(item => item.nameAr === categoryName)?.fields.find(field => field.key === key)?.label ?? fallback ?? key;
   const categoryParents = categories.filter(category => category.parent_id === null);
+  const filteredDraftJobs = draftJobs.filter(draft =>
+    draft.id !== pendingJobId && draft.title.toLocaleLowerCase("ar").includes(draftSearch.trim().toLocaleLowerCase("ar"))
+  );
+  const isPromotionActive = (job: Job) => {
+    if (!job.is_promoted) return false;
+    const end = job.promoted_until
+      ? Date.parse(job.promoted_until)
+      : job.promoted_at
+        ? Date.parse(job.promoted_at) + 7 * 24 * 60 * 60 * 1000
+        : Number.POSITIVE_INFINITY;
+    return Number.isFinite(end) ? end > Date.now() : false;
+  };
 
   return <section className="jobs-board">
     <div className="jobs-board-heading">
@@ -414,10 +419,10 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
     }}><PlusCircle size={17}/> {showForm ? "إغلاق نموذج طلب الموظفين" : "نشر طلب موظفين — 200 ريال"}</button>
 
     {showForm && <div className="job-publish-form">
-      {!editingJobId && <p className="profile-hint">رسوم نشر طلب الموظفين 200 ريال يمني. سيُحفظ الطلب كمسودة ولن يظهر للباحثين إلا بعد تأكيد إيصال الدفع من إيصالات.</p>}
+      {!editingJobId && <p className="profile-hint">رسوم نشر طلب الموظفين 200 ريال يمني. سيُحفظ الطلب كمسودة ولن يظهر للباحثين إلا بعد تأكيد الدفع عبر إيصالات أو اعتماد التحويل عبر المحافظ.</p>}
       <div className="job-form-heading"><h3>{editingJobId ? "تعديل الوظيفة" : "نشر طلب موظفين"}</h3><button className="icon-button" onClick={() => { setShowForm(false); setEditingJobId(null); setForm(emptyForm); }} aria-label="إغلاق"><X size={18}/></button></div>
-      <label className="auth-field"><span>المهنة / التصنيف (مطلوب)</span><select required value={form.category_id} onChange={e => setForm(current => ({ ...current, category_id: e.target.value, profession_fields: {} }))}><option value="">اختر المهنة</option>{categories.filter(category => category.parent_id !== null).map(category => { const parent = categoryParents.find(item => item.id === category.parent_id); return <option key={category.id} value={category.id}>{parent ? parent.name_ar + " — " : ""}{category.name_ar}</option>; })}</select></label>
-      {professionFields.length > 0 && <div className="profile-form-section"><h4>بيانات خاصة بالمهنة</h4>{professionFields.map(([key, label]) => <label className="auth-field" key={key}><span>{label}</span><input value={form.profession_fields[key] ?? ""} onChange={e => setForm(current => ({ ...current, profession_fields: { ...current.profession_fields, [key]: e.target.value } }))} /></label>)}</div>}
+      <label className="auth-field"><span>ابحث عن المهنة أو التصنيف</span><input value={categorySearch} onChange={e => setCategorySearch(e.target.value)} placeholder="اكتب اسم المهنة للبحث" /></label><label className="auth-field"><span>المهنة / التصنيف (مطلوب)</span><select required value={form.category_id} onChange={e => setForm(current => ({ ...current, category_id: e.target.value, profession_fields: {} }))}><option value="">اختر المهنة</option>{categories.filter(category => category.parent_id !== null && (category.name_ar + " " + (categoryParents.find(item => item.id === category.parent_id)?.name_ar ?? "")).toLocaleLowerCase("ar").includes(categorySearch.trim().toLocaleLowerCase("ar"))).map(category => { const parent = categoryParents.find(item => item.id === category.parent_id); return <option key={category.id} value={category.id}>{parent ? parent.name_ar + " — " : ""}{category.name_ar}</option>; })}</select></label>
+      {professionFields.length > 0 && <div className="profile-form-section"><h4>بيانات خاصة بالمهنة</h4>{professionFields.filter(([key]) => !["tasks", "education_required", "experience_years_required", "employees_count", "application_deadline"].includes(key)).map(([key, label]) => <label className="auth-field" key={key}><span>{label}</span><input value={form.profession_fields[key] ?? ""} onChange={e => setForm(current => ({ ...current, profession_fields: { ...current.profession_fields, [key]: e.target.value } }))} /></label>)}</div>}
       <label className="auth-field"><span>المسمى الوظيفي</span><input value={form.title} maxLength={160} onChange={e => setForm(s => ({...s, title:e.target.value}))} placeholder="مثلاً: محاسب، معلم رياضيات"/></label>
       <label className="auth-field"><span>وصف الوظيفة</span><textarea rows={4} value={form.description} onChange={e => setForm(s => ({...s, description:e.target.value}))} placeholder="اكتب نبذة واضحة عن الوظيفة"/></label>\n      <label className="auth-field"><span>المهام والمسؤوليات</span><textarea rows={3} value={form.profession_fields.tasks ?? ""} onChange={e => setForm(s => ({...s, profession_fields:{...s.profession_fields,tasks:e.target.value}}))} placeholder="اكتب المهام اليومية والمسؤوليات"/></label>\n      <div className="profile-two-columns"><label className="auth-field"><span>المؤهل المطلوب</span><select value={form.profession_fields.education_required ?? ""} onChange={e => setForm(s => ({...s, profession_fields:{...s.profession_fields,education_required:e.target.value}}))}><option value="">غير محدد</option>{["ابتدائية","إعدادية","ثانوية","دبلوم","بكالوريوس","ماجستير","دكتوراه"].map(v=><option key={v}>{v}</option>)}</select></label><label className="auth-field"><span>سنوات الخبرة المطلوبة</span><select value={form.profession_fields.experience_years_required ?? "0"} onChange={e => setForm(s => ({...s, profession_fields:{...s.profession_fields,experience_years_required:e.target.value}}))}>{["0","1","2","3","5","10"].map(v=><option key={v} value={v}>{v === "0" ? "بلا خبرة" : v + " سنوات"}</option>)}</select></label></div>
       <div className="profile-two-columns">
@@ -433,17 +438,21 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
         <label className="auth-field"><span>أعلى راتب (ريال يمني)</span><input type="number" min="0" value={form.salary_max} onChange={e => setForm(s => ({...s, salary_max:e.target.value}))}/></label>
       </div>
       <label className="auth-field"><span>المهارات المطلوبة (افصل بفاصلة)</span><textarea rows={3} value={form.requirements} onChange={e => setForm(s => ({...s, requirements:e.target.value}))}/></label>\n      <div className="profile-two-columns"><label className="auth-field"><span>عدد الموظفين المطلوب</span><input type="number" min="1" max="10000" value={form.profession_fields.employees_count ?? "1"} onChange={e => setForm(s => ({...s, profession_fields:{...s.profession_fields,employees_count:e.target.value}}))}/></label><label className="auth-field"><span>آخر موعد للتقديم</span><input type="date" value={form.profession_fields.application_deadline ?? ""} onChange={e => setForm(s => ({...s, profession_fields:{...s.profession_fields,application_deadline:e.target.value}}))}/></label></div>
-      {!editingJobId && <p className="profile-hint">لن يُنشر الإعلان إلا بعد دفع رسوم النشر البالغة 200 ريال يمني وتأكيد الدفع عبر محفظة جيب من خلال إيصالات.</p>}
+      {!editingJobId && <p className="profile-hint">لن يُنشر الإعلان إلا بعد دفع رسوم النشر البالغة 200 ريال يمني وتأكيد الدفع عبر إيصالات أو اعتماد التحويل اليدوي عبر المحافظ.</p>}
       <button className="primary-button" disabled={busy} onClick={() => void publish()}>{busy ? "جارٍ الحفظ..." : editingJobId ? "حفظ تعديلات الوظيفة" : "متابعة ودفع رسوم النشر (200 ريال)"}</button>
     </div>}
 
     {draftJobs.filter(draft => draft.id !== pendingJobId).length > 0 && <div className="checkout-card">
       <strong>إعلانات محفوظة كمسودات — لم تُنشر بعد</strong>
       <p>كل إعلان يحتاج رسوم نشر مستقلة بقيمة 200 ريال يمني.</p>
-      {draftJobs.filter(draft => draft.id !== pendingJobId).map(draft => <div className="job-bottom" key={draft.id}>
+      <label className="auth-field">
+        <span>ابحث في إعلاناتك المحفوظة</span>
+        <input value={draftSearch} onChange={event => setDraftSearch(event.target.value)} placeholder="اكتب اسم الوظيفة للعثور عليها بسرعة" />
+      </label>
+      {filteredDraftJobs.length > 0 ? filteredDraftJobs.map(draft => <div className="job-bottom" key={draft.id}>
         <span>{draft.title}</span>
         <button className="text-button" disabled={busy} onClick={() => void retryPublicationCheckout(draft.id)}>استكمال دفع 200 ريال</button>
-      </div>)}
+      </div>) : <p className="profile-hint">لا توجد مسودات تطابق عبارة البحث.</p>}
     </div>}
     {pendingJobId && !checkout && <div className="checkout-card">
       <strong>الإعلان محفوظ كمسودة ولم يُنشر بعد</strong><p>يلزم دفع 200 ريال يمني لتفعيل النشر.</p>
@@ -463,7 +472,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       {checkout.payment_code && <div className="payment-code-row"><p>كود الدفع: <strong dir="ltr">{checkout.payment_code}</strong></p><button type="button" className="text-button" onClick={() => { void navigator.clipboard.writeText(checkout.payment_code || "").then(() => setNotice("تم نسخ كود الدفع."), () => setError("تعذر نسخ كود الدفع؛ انسخه يدوياً.")); }}>نسخ الكود</button></div>}
       {checkout.pay_url && <a className="primary-button payment-hosted-button" href={checkout.pay_url} target="_self" rel="noopener">الانتقال إلى صفحة الدفع الآمنة في إيصالات</a>}
       {checkout.expires_at && <small>ينتهي الطلب: {new Date(checkout.expires_at).toLocaleString("ar-YE")}</small>}
-      {checkout.receipt_status === "pending" && <>
+      {!checkout.pay_url && checkout.receipt_status === "pending" && <>
         <label htmlFor="job-publish-reference">مرجع عملية جيب</label>
         <input id="job-publish-reference" value={reference} onChange={event => setReference(event.target.value)} placeholder="أدخل مرجع العملية بعد التحويل" dir="ltr" maxLength={128}/>
         <button className="primary-button" disabled={busy || !reference.trim()} onClick={() => void submitPublicationReference()}>{busy ? "جارٍ الإرسال..." : "إرسال المرجع للتحقق"}</button>
@@ -523,7 +532,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
       {session && selected.employer_id === session.user.id ? <div className="job-owner-actions">
         <button className="job-owner-action" disabled={busy} onClick={() => editJob(selected)}><Pencil size={17}/> تعديل الوظيفة</button>
         <button className="job-owner-action" disabled={busy} onClick={() => void loadCandidates(selected)}><Users size={17}/> المرشحون للوظيفة</button>
-        <button className="job-owner-action promotion-action" disabled={busy || selected.is_promoted} onClick={() => void promoteJob(selected)}><Megaphone size={17}/> {selected.is_promoted ? "الوظيفة مروّجة بالفعل" : "ترويج الوظيفة لمدة 7 أيام — 200 ريال"}</button>
+        <button className="job-owner-action promotion-action" disabled={busy || isPromotionActive(selected)} onClick={() => void promoteJob(selected)}><Megaphone size={17}/> {isPromotionActive(selected) ? "الوظيفة مروّجة بالفعل" : "ترويج الوظيفة لمدة 7 أيام — 200 ريال"}</button>
         <button className="job-owner-action close-action" disabled={busy} onClick={() => void closeJob(selected)}><Lock size={17}/> إغلاق الوظيفة</button>
         <button className="job-owner-action" disabled={busy} onClick={() => void shareJob(selected)}><Share2 size={17}/> مشاركة الوظيفة</button>
       </div> : <div className="job-owner-actions">{session && role === "job_seeker" && <button className="job-owner-action" disabled={busy} onClick={() => { setSelected(null); onOpenEmployerDirectory?.(selected.employer_id); }}><Send size={17}/> مراسلة المنشأة مجاناً</button>}<button className="primary-button" disabled={busy || applied.includes(selected.id) || role === "employer"} onClick={() => void apply(selected)}>
@@ -532,25 +541,36 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
     </section></div>}
       {manualRequest && <ManualWalletPaymentDialog
         request={manualRequest}
-        amount={200}
+        amount={manualRequest.payForBoth ? 400 : 200}
         onClose={() => setManualRequest(null)}
         onEsaalat={async () => {
           if (!supabase) return;
           setBusy(true); setError("");
           try {
-            const body = manualRequest.purpose === "job_promote"
-              ? { purpose: "job_promote", job_id: manualRequest.jobId }
-              : { purpose: "job_publish", job_id: manualRequest.jobId };
+            const request = manualRequest;
+            const body = request.purpose === "contact_unlock"
+              ? { purpose: "contact_unlock", contact_unlock_id: request.contactUnlockId, pay_for_both: request.payForBoth ?? false }
+              : request.purpose === "job_promote"
+                ? { purpose: "job_promote", job_id: request.jobId }
+                : { purpose: "job_publish", job_id: request.jobId };
             const { data, error: invokeError } = await supabase.functions.invoke("esaalat-create-intent", { body });
             if (invokeError) throw invokeError;
             if (!data?.payment) throw new Error(data?.error || "تعذر إنشاء طلب إيصالات.");
+            const expectedAmount = request.purpose === "contact_unlock" && request.payForBoth ? 400 : 200;
+            if (Number(data.payment.amount_yer) !== expectedAmount) {
+              throw new Error(`أعاد خادم الدفع طلباً بقيمة ${data.payment.amount_yer} ريال بدلاً من ${expectedAmount} ريال. لا تدفع قبل مراجعة سجل الدفع.`);
+            }
             setManualRequest(null);
             if (data.payment.pay_url) { window.location.assign(data.payment.pay_url); return; }
             setCheckout(data.payment as PublishCheckout);
             setReference("");
-            setNotice(manualRequest.purpose === "job_promote"
-              ? "لن يظهر الإعلان في شريط الترويج إلا بعد تأكيد إيصالات."
-              : "لن يُنشر الإعلان قبل تأكيد رسوم النشر البالغة 200 ريال يمني.");
+            setNotice(request.purpose === "contact_unlock"
+              ? expectedAmount === 400
+                ? "تم تجهيز دفع 400 ريال عن الطرفين. لن تُفتح المحادثة حتى تأكيد الدفع الموثق."
+                : "تم تجهيز دفع حصة المؤسسة 200 ريال. لن تُفتح المحادثة قبل موافقة الطرفين وتأكيد الدفع."
+              : request.purpose === "job_promote"
+                ? "لن يظهر الإعلان في شريط الترويج إلا بعد تأكيد إيصالات."
+                : "لن يُنشر الإعلان قبل تأكيد رسوم النشر البالغة 200 ريال يمني.");
           } catch (cause) { setError(toArabicError(cause, "تعذر إنشاء طلب إيصالات.")); }
           finally { setBusy(false); }
         }}

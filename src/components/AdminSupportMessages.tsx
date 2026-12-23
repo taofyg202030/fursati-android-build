@@ -39,7 +39,7 @@ export default function AdminSupportMessages({ isAdmin, userId }: { isAdmin:bool
         next=next.map(thread=>({...thread,participant_name:names.get(thread.participant_id)||"مستخدم"}));
       }
       setThreads(next);
-      setSelected(current=>next.some(t=>t.id===current)?current:next[0]?.id??"");
+      setSelected(current=>next.some(t=>t.id===current)?current:"");
     }catch(cause){setError(toArabicError(cause,"تعذر تحميل رسائل الإدارة."));}
     finally{setBusy(false);}
   },[isAdmin,userId]);
@@ -123,21 +123,21 @@ export default function AdminSupportMessages({ isAdmin, userId }: { isAdmin:bool
       </div>}
     </div>}
     <div className="admin-support-layout">
-      <div className="admin-support-thread-list">
+      {!selected ? <div className="admin-support-thread-list">
         <div className="admin-support-list-head"><strong>المحادثات</strong><button className="text-button" onClick={()=>void loadThreads()} disabled={busy}><RefreshCw size={15}/> تحديث</button></div>
-        {threads.length===0?<div className="empty-state">لا توجد محادثات إدارية بعد.</div>:threads.map(thread=><button key={thread.id} className={selected===thread.id?"verification-row selected":"verification-row"} onClick={()=>setSelected(thread.id)}>
+        {threads.length===0?<div className="empty-state">لا توجد محادثات إدارية بعد.</div>:threads.map(thread=><button key={thread.id} className="verification-row" onClick={()=>setSelected(thread.id)}>
           <strong>{isAdmin?(thread.participant_name||"محادثة مع مستخدم"):"رسالة من إدارة المنصة"}</strong>
           <small>{new Date(thread.updated_at).toLocaleString("ar-YE")}</small>
         </button>)}
-      </div>
-      <div className="admin-support-thread">
-        {active?<><div className="admin-count"><MessageCircle size={16}/> {isAdmin?"مراسلة المستخدم":"التواصل مع إدارة المنصة"} · مجانية</div>
+      </div> : <div className="admin-support-thread">
+        <button type="button" className="text-button admin-support-back" onClick={()=>setSelected("")}>← العودة إلى قائمة المحادثات</button>
+        {active?<><div className="admin-count"><MessageCircle size={16}/> {isAdmin?(active.participant_name||"مراسلة المستخدم"):"التواصل مع إدارة المنصة"} · مجانية</div>
           <div className="admin-support-history">{messages.map(message=><article key={message.id} className={message.sender_id===userId?"mine":"theirs"}>
             <p>{message.body}</p><small>{new Date(message.created_at).toLocaleString("ar-YE")}</small>
           </article>)}</div>
           <div className="admin-support-reply"><textarea rows={2} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="اكتب ردك هنا..."/><button className="primary-button" disabled={busy||!draft.trim()} onClick={()=>void send()}><Send size={16}/> إرسال</button></div>
         </>:<div className="empty-state">اختر محادثة لعرض الرسائل والرد عليها.</div>}
-      </div>
+      </div>}
     </div>
   </section>;
 }

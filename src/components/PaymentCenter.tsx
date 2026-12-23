@@ -16,7 +16,6 @@ type PaymentRow = {
   provider_reference: string | null;
   wallet_name: string | null;
   wallet_account_number: string | null;
-  reviewed_at: string | null;
 };
 
 const purposeLabel = (purpose: string) =>
@@ -40,7 +39,7 @@ export default function PaymentCenter({ session }: { session: Session }) {
   const loadPayments = useCallback(async () => {
     if (!supabase) return;
     const { data, error: queryError } = await supabase.from("payment_transactions")
-      .select("id,purpose,amount_yer,status,created_at,receipt_number,verified_at,provider,provider_reference,wallet_name,wallet_account_number,reviewed_at")
+      .select("id,purpose,amount_yer,status,created_at,receipt_number,verified_at,provider,provider_reference,wallet_name,wallet_account_number")
       .eq("payer_id", session.user.id)
       .order("created_at", { ascending: false })
       .limit(50);
@@ -49,7 +48,11 @@ export default function PaymentCenter({ session }: { session: Session }) {
   }, [session.user.id]);
 
   useEffect(() => {
-    void loadPayments().catch((cause) => setError(toArabicError(cause, "تعذر تحميل سجل المدفوعات.")));
+    void loadPayments().catch((cause) => {
+      const e = cause as { code?: string; message?: string; details?: string; hint?: string };
+      console.error("PaymentCenter database error:", e);
+      setError([e.code, e.message, e.details, e.hint].filter(Boolean).join(" | ") || toArabicError(cause, "تعذر تحميل سجل المدفوعات."));
+    });
   }, [loadPayments]);
 
   const refresh = async () => {
@@ -72,7 +75,7 @@ export default function PaymentCenter({ session }: { session: Session }) {
     payment.status === "verified" && Boolean(payment.receipt_number) && Boolean(payment.verified_at)
   );
   const confirmedIds = new Set(confirmedReceipts.map((payment) => payment.id));
-  const paymentRequests = payments.filter((payment) => !confirmedIds.has(payment.id));
+  const paymentRequests = payments.filter((payment) => !confirmedIds.has(payment.id) && payment.status.toLowerCase() !== "failed");
 
   const renderPaymentCard = (payment: PaymentRow, isConfirmedReceipt: boolean) => (
     <article className="receipt-card" id={isConfirmedReceipt ? `receipt-${payment.id}` : undefined} key={payment.id}>
@@ -88,7 +91,7 @@ export default function PaymentCenter({ session }: { session: Session }) {
         <strong>رقم الإيصال: <span dir="ltr">{payment.receipt_number}</span></strong>
         <p>تاريخ التأكيد: {new Date(payment.verified_at!).toLocaleString("ar-YE")}</p>
         <p>وسيلة الدفع: {payment.provider === "esaalat" ? "محفظة جيب عبر إيصالات" : payment.provider === "manual" ? "تحويل يدوي عبر المحافظ" : payment.provider}</p>
-        {payment.provider_reference && <p>مرجع التحويل: <span dir="ltr">{payment.provider_reference}</span></p>}{payment.wallet_name && <p>المحفظة: {payment.wallet_name}</p>}{payment.reviewed_at && <p>تاريخ المراجعة: {new Date(payment.reviewed_at).toLocaleString("ar-YE")}</p>}
+        {payment.provider_reference && <p>مرجع التحويل: <span dir="ltr">{payment.provider_reference}</span></p>}{payment.wallet_name && <p>المحفظة: {payment.wallet_name}</p>}
         <button className="text-button" onClick={() => printReceipt(`receipt-${payment.id}`)}><Printer size={15}/> طباعة / حفظ PDF</button>
       </div> : <small>
         {payment.status === "verified"

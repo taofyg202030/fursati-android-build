@@ -4,12 +4,13 @@ import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
 
 export type ManualWalletPaymentRequest = {
-  purpose: "job_publish" | "job_promote" | "seeker_request_publish" | "employer_search" | "contact_unlock";
+  purpose: "job_publish" | "job_promote" | "seeker_request_publish" | "seeker_request_promote" | "employer_search" | "contact_unlock";
   jobId?: string;
   seekerRequestId?: string;
   contactUnlockId?: string;
   employerSearchSessionId?: string;
   payForBoth?: boolean;
+  payForOther?: boolean;
 };
 
 const wallets = {
@@ -51,7 +52,8 @@ export default function ManualWalletPaymentDialog({
         p_seeker_request_id:request.seekerRequestId??null,
         p_contact_unlock_id:request.contactUnlockId??null,
         p_employer_search_session_id:request.employerSearchSessionId??null,
-        p_pay_for_both:request.payForBoth??false
+        p_pay_for_both:request.payForBoth??false,
+        p_covers_other_share:request.payForOther??false
       });
       if(rpcError)throw rpcError;
       if(typeof data!=="string")throw new Error("لم يرجع النظام رقم طلب الدفع.");

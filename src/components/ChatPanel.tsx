@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
-import AdminSupportMessages from "./AdminSupportMessages";
 import ManualWalletPaymentDialog, { type ManualWalletPaymentRequest } from "./ManualWalletPaymentDialog";
 import { MessageCircle, RefreshCw, Send, LockKeyhole, ImagePlus, Mic, Square } from "lucide-react";
 
@@ -155,7 +154,7 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
         const renewalPayment = renewal ? paymentUnlockMap.get(renewal.payment_unlock_id) : null;
         const latestMessage = latestMessageMap.get(row.id);
         return { ...row, contact_unlock: unlock, other_name: profile?.display_name || "مستخدم",
-          other_avatar: profile?.avatar_url || "", job_title: unlock?.contact_mode === "free_direct" ? "تواصل مباشر مع المؤسسة" : unlock ? jobMap.get(unlock.related_job_id) || "طلب عمل" : "محادثة",
+          other_avatar: profile?.avatar_url || "", job_title: unlock?.contact_mode === "directory_paid" ? "تواصل من دليل المؤسسات" : unlock?.contact_mode === "free_direct" ? "تواصل مباشر مع المؤسسة" : unlock ? jobMap.get(unlock.related_job_id) || "طلب عمل" : "محادثة",
           last_message: latestMessage ? (latestMessage.message_type === "image" ? "صورة" : latestMessage.message_type === "audio" ? "رسالة صوتية" : latestMessage.body) : "",
           last_message_at: latestMessage?.created_at ?? "", unread_count: unreadMap.get(row.id) ?? 0,
           payment_unlock_id: renewal?.payment_unlock_id ?? null, renewal_status: renewal?.status ?? null,
@@ -429,7 +428,7 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
     return () => { cancelled = true; };
   }, [active?.contact_unlock_id, canSend, isFreeDirect, session]);
 
-  return <><AdminSupportMessages isAdmin={false} userId={session.user.id}/><section className="chat-panel">
+  return <><section className="chat-panel">
     <div className="jobs-board-heading"><div><span className="section-kicker">التواصل الآمن</span><h2>محادثاتي</h2></div>
       <button className="text-button" onClick={() => { void loadConversations(); void loadMessages(); }} disabled={busy}><RefreshCw size={15}/> تحديث</button></div>
     {error && <p className="auth-error" role="alert">{error}</p>}
@@ -474,7 +473,7 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
                 </div>}
                 {renewalCheckout.pay_url && <p><a className="payment-link" href={renewalCheckout.pay_url} target="_self">فتح صفحة الدفع الآمنة في إيصالات</a></p>}
                 {renewalCheckout.expires_at && <small>ينتهي الطلب: {new Date(renewalCheckout.expires_at).toLocaleString("ar-YE")}</small>}
-                {renewalCheckout.receipt_status === "pending" && <>
+                {!renewalCheckout.pay_url && renewalCheckout.receipt_status === "pending" && <>
                   <label htmlFor="chat-renewal-reference">مرجع عملية جيب بعد التحويل</label>
                   <input id="chat-renewal-reference" value={renewalReference} onChange={event => setRenewalReference(event.target.value)} dir="ltr" maxLength={128} placeholder="أدخل مرجع العملية"/>
                   <button className="primary-button" disabled={busy || !renewalReference.trim()} onClick={() => void submitRenewalReference()}>{busy ? "جارٍ الإرسال..." : "إرسال المرجع للتحقق"}</button>

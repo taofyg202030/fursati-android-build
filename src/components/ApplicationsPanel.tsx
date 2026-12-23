@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
+import ManualWalletPaymentDialog, { type ManualWalletPaymentRequest } from "./ManualWalletPaymentDialog";
 import { ClipboardList, RefreshCw, CheckCircle2, XCircle, RotateCcw, WalletCards, ShieldCheck } from "lucide-react";
 
 type Row = {
@@ -9,7 +10,7 @@ type Row = {
   job_title: string; city: string; employment_type: string; employer_id: string;
 };
 type Unlock = {
-  id: string; requester_id: string; target_user_id: string; related_job_id: string | null; related_seeker_request_id: string | null;
+  id: string; requester_id: string; target_user_id: string; related_job_id: string | null; related_seeker_request_id: string | null; contact_mode: string;
   requester_paid: boolean; target_paid: boolean; requester_approved: boolean; target_approved: boolean; status: string;
   job_title: string;
 };
@@ -31,6 +32,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
   const [notice,setNotice]=useState("");
   const [checkout,setCheckout]=useState<Checkout|null>(null);
   const [reference,setReference]=useState("");
+  const [manualRequest,setManualRequest]=useState<ManualWalletPaymentRequest|null>(null);
 
   const load=useCallback(async()=>{
     if(!supabase||!session){setRows([]);setUnlocks([]);setContactDetails({});return;}
@@ -63,7 +65,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
         }
       }else setRows([]);
       const {data:unlockRows,error:unlockError}=await supabase.from("contact_unlocks")
-        .select("id,requester_id,target_user_id,related_job_id,related_seeker_request_id,requester_paid,target_paid,requester_approved,target_approved,status")
+        .select("id,requester_id,target_user_id,related_job_id,related_seeker_request_id,contact_mode,requester_paid,target_paid,requester_approved,target_approved,status")
         .or(`requester_id.eq.${session.user.id},target_user_id.eq.${session.user.id}`).order("created_at",{ascending:false});
       if(unlockError)throw unlockError;
       const ids=[...new Set((unlockRows??[]).map(u=>u.related_job_id).filter((id):id is string=>Boolean(id)))];
@@ -75,11 +77,11 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
         titles=new Map((jobs??[]).map(j=>[j.id,j.title]));
       }
       if(requestIds.length){
-        const {data:requests,error:requestsError}=await supabase.from("job_seeker_requests").select("id,profession_name").in("id",requestIds);
+        const {data:requests,error:requestsError}=await supabase.rpc("get_contact_seeker_request_titles",{p_request_ids:requestIds});
         if(requestsError)throw requestsError;
         for(const request of requests??[]) titles.set(request.id, "مقابلة: "+request.profession_name);
       }
-      setUnlocks((unlockRows??[]).map(u=>({...u,job_title:(u.related_job_id?titles.get(u.related_job_id):undefined)??(u.related_seeker_request_id?titles.get(u.related_seeker_request_id):undefined)??"طلب عمل"})));
+      setUnlocks((unlockRows??[]).map(u=>({...u,job_title:(u.related_job_id?titles.get(u.related_job_id):undefined)??(u.related_seeker_request_id?titles.get(u.related_seeker_request_id):undefined)??(u.contact_mode==="directory_paid"?"تواصل من دليل المؤسسات":"طلب عمل")})));
       const detailRows = await Promise.all((unlockRows ?? []).filter(u => u.status === "available").map(async u => {
         const { data, error } = await client.rpc("get_unlocked_contact_details", { p_unlock_id: u.id });
         return !error && data ? [u.id, data as ContactDetails] as const : null;
@@ -222,13 +224,13 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
       {role==="job_seeker"&&(row.status==="submitted"||row.status==="reviewing")&&<button className="text-button" disabled={busy} onClick={()=>void updateStatus(row.id,"withdrawn")}><RotateCcw size={15}/> سحب الطلب</button>}
       {role==="job_seeker"&&row.status==="accepted"&&<button className="primary-button" disabled={busy} onClick={()=>void createWorkRequest(row)}><WalletCards size={16}/> عرض بيانات صاحب العمل — 200 ريال</button>}
     </article>)}
-    {unlocks.length>0&&<><div className="payment-history-heading"><h3>طلبات العمل والربط</h3><span>{unlocks.length} طلب</span></div>
+    {unlocks.length>0&&<><div className="payment-history-heading"><h3>طلبات التواصل والدفع</h3><span>{unlocks.length} طلب</span></div>
       {unlocks.map(u=>{
         const minePaid=u.requester_id===session.user.id?u.requester_paid:u.target_paid;
         const bothPaid=u.requester_paid&&u.target_paid;
         const otherPaid=u.requester_id===session.user.id?u.target_paid:u.requester_paid;
         return <article className="application-card" key={u.id}>
-          <div><strong>{u.job_title}</strong><span>{u.related_seeker_request_id ? (u.requester_id===session.user.id?"طلب مقابلة أرسلته":"طلب مقابلة واردة إليك") : (u.requester_id===session.user.id?"طلب عمل أرسلته":"طلب عمل وارد إليك")}</span>
+          <div><strong>{u.job_title}</strong><span>{u.contact_mode==="directory_paid" ? (u.requester_id===session.user.id?"طلب تواصل من دليل المؤسسات أرسلته":"طلب تواصل من دليل المؤسسات وارد إليك") : u.related_seeker_request_id ? (u.requester_id===session.user.id?"طلب مقابلة أرسلته":"طلب مقابلة واردة إليك") : (u.requester_id===session.user.id?"طلب عمل أرسلته":"طلب عمل وارد إليك")}</span>
             <small>الدفع: {bothPaid?"اكتملت رسوم الطرفين (400 ريال)":minePaid&&!otherPaid?"تم تأكيد دفع حصتك 200 ريال؛ تبقى 200 ريال على الطرف الآخر، ويمكنك دفعها عنه.":otherPaid&&!minePaid?"تم تأكيد دفع 200 ريال من الطرف الآخر؛ تبقى حصتك 200 ريال.":"لم تُسدد الرسوم بعد؛ 200 ريال لكل طرف أو 400 ريال بدفعة واحدة عن الطرفين."}</small>
             <small>الموافقة: {u.requester_approved&&u.target_approved?"موافقة الطرفين": "بانتظار موافقة الطرفين"}</small></div>
           <span className={"application-status "+(u.status==="available"?"status-accepted":"")}>{u.status==="available"?"تم فتح البيانات والتواصل": "البيانات ورقم الهاتف مقفلة حتى اكتمال الشروط"}</span>
@@ -239,9 +241,9 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
             {!contactDetails[u.id]&&<small>تم استيفاء شروط الفتح؛ حدّث الصفحة لتحميل بيانات التواصل.</small>}
           </div>}
           {u.status!=="available"&&<div className="application-actions">
-            {!minePaid&&<button className="text-button" disabled={busy} onClick={()=>void createContactPayment(u.id,false)}>ادفع 200 ريال</button>}
-            {!u.requester_paid&&!u.target_paid&&<button className="primary-button contact-pay-both" disabled={busy} aria-label="دفع 400 ريال عن الطرفين" onClick={()=>void createContactPayment(u.id,true)}>ادفع 400 ريال عن الطرفين</button>}
-            {minePaid&&!otherPaid&&<button className="primary-button contact-pay-both" disabled={busy} onClick={()=>{if(window.confirm("هل تريد دفع 200 ريال إضافية نيابة عن الطرف الآخر؟ بعد تأكيد الإيصال تُسجل حصتا الطرفين."))void createContactPayment(u.id,false,true);}}>ادفع 200 ريال عن الطرف الآخر</button>}
+            {!minePaid&&<button className="text-button" disabled={busy} onClick={()=>setManualRequest({purpose:"contact_unlock",contactUnlockId:u.id})}>ادفع 200 ريال</button>}
+            {!u.requester_paid&&!u.target_paid&&<button className="primary-button contact-pay-both" disabled={busy} aria-label="دفع 400 ريال عن الطرفين" onClick={()=>setManualRequest({purpose:"contact_unlock",contactUnlockId:u.id,payForBoth:true})}>ادفع 400 ريال عن الطرفين</button>}
+            {minePaid&&!otherPaid&&<button className="primary-button contact-pay-both" disabled={busy} onClick={()=>{if(window.confirm("هل تريد دفع 200 ريال إضافية نيابة عن الطرف الآخر؟ لن تُسجل الحصة إلا بعد تأكيد الدفع."))setManualRequest({purpose:"contact_unlock",contactUnlockId:u.id,payForOther:true});}}>ادفع 200 ريال عن الطرف الآخر</button>}
             {!(u.requester_id===session.user.id?u.requester_approved:u.target_approved)&&<button className="text-button" disabled={busy} onClick={()=>void approveContactRequest(u.id)}>أوافق على فتح التواصل</button>}
           </div>}
         </article>;
@@ -257,7 +259,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
       {checkout.payment_code&&<p>كود إيصالات: <b dir="ltr">{checkout.payment_code}</b></p>}
       {checkout.pay_url&&<p><a className="payment-link" href={checkout.pay_url} target="_blank" rel="noreferrer">فتح صفحة الدفع</a></p>}
       {checkout.expires_at&&<small>ينتهي: {new Date(checkout.expires_at).toLocaleString("ar-YE")}</small>}
-      {checkout.receipt_status!=="verified"&&checkout.receipt_status!=="failed"&&<>
+      {!checkout.pay_url&&checkout.receipt_status!=="verified"&&checkout.receipt_status!=="failed"&&<>
         <label htmlFor="work-payment-reference">مرجع التحويل من محفظتك</label>
         <input id="work-payment-reference" value={reference} onChange={e=>setReference(e.target.value)} placeholder="أدخل مرجع العملية بعد التحويل" dir="ltr" maxLength={128}/>
         <button className="primary-button" disabled={busy||!reference.trim()} onClick={()=>void submitReference()}>{busy?"جارٍ الإرسال...":"إرسال المرجع للتحقق"}</button>
@@ -265,5 +267,24 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
       </>}
       {checkout.receipt_status==="verified"&&<small>تم تسجيل التأكيد في سجل المدفوعات. لا يُفتح التواصل إلا بعد استيفاء الدفع وموافقة الطرفين.</small>}
     </div>}
+      {manualRequest&&<ManualWalletPaymentDialog
+        request={manualRequest}
+        amount={manualRequest.payForBoth?400:200}
+        onClose={()=>setManualRequest(null)}
+        onEsaalat={()=>{
+          const request=manualRequest;
+          setManualRequest(null);
+          if(request.contactUnlockId)void createContactPayment(
+            request.contactUnlockId,
+            request.payForBoth??false,
+            request.payForOther??false
+          );
+        }}
+        onSubmitted={()=>{
+          setManualRequest(null);
+          setNotice("تم تسجيل مرجع التحويل اليدوي. لن تُفتح بيانات التواصل إلا بعد مراجعة المسؤول وتأكيد الدفع وموافقة الطرفين.");
+          void load();
+        }}
+      />}
   </section>;
 }
