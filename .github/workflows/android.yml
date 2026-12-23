@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, work/fursati-test-sync-20261223]
   workflow_dispatch:
 
 permissions:
