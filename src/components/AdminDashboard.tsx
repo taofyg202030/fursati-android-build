@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import AdminReferralCommissions from "./AdminReferralCommissions";
 import { toArabicError } from "../lib/errorMessages";
 import {
   ArrowRight, BriefcaseBusiness, CheckCircle2, ClipboardList, FileText,
@@ -7,7 +8,7 @@ import {
   Wallet, XCircle
 } from "lucide-react";
 
-type SectionKey = "users" | "account_verification" | "verification" | "publication_review" | "jobs" | "requests" | "payments" | "revenue" | "reports" | "audit" | "categories" | "contact";
+type SectionKey = "users" | "account_verification" | "verification" | "publication_review" | "jobs" | "requests" | "payments" | "revenue" | "reports" | "audit" | "categories" | "contact" | "referrals";
 type DataRow = Record<string, unknown>;
 type RequestRow = {
   user_id: string; organization_name: string; organization_type: string | null;
@@ -24,6 +25,7 @@ const sections: {id:SectionKey;label:string;icon:typeof Users;description:string
   {id:"requests",label:"الطلبات",icon:ClipboardList,description:"طلبات التقديم وطلبات الباحثين عن عمل"},
   {id:"payments",label:"المدفوعات",icon:Wallet,description:"طلبات الدفع والإيصالات وحالات التحقق"},
   {id:"revenue",label:"الإيرادات",icon:Wallet,description:"الإيرادات المؤكدة من عمليات الدفع الفعلية"},
+  {id:"referrals",label:"دعوات الأصدقاء والعمولات",icon:Wallet,description:"مراجعة عمولات الإحالة وكشوف الصرف الشهرية"},
   {id:"reports",label:"البلاغات",icon:Flag,description:"بلاغات المستخدمين والوظائف"},
   {id:"audit",label:"سجل التدقيق",icon:ScrollText,description:"سجل العمليات الإدارية والنظامية"},
   {id:"categories",label:"التصنيفات المهنية",icon:FolderTree,description:"المهن والتصنيفات المنشورة"},
@@ -192,7 +194,9 @@ export default function AdminDashboard() {
     setBusy(true);setError("");setRows([]);setVerification([]);setAccountReviews([]);setPublicationReviews([]);setContactMessages([]);setRevenueTotal(0);setSelected(null);
     try{
       const ok=await checkAdmin();if(!ok)throw new Error("هذه الصفحة مخصصة للمسؤول فقط.");
-      if(key==="account_verification"){
+      if(key==="referrals"){
+        setRows([]);
+      }else if(key==="account_verification"){
         const {data,error:e}=await supabase.rpc("admin_list_pending_job_seeker_profiles");
         if(e)throw e;setAccountReviews((data??[]) as DataRow[]);
       }else if(key==="publication_review"){
@@ -455,7 +459,7 @@ export default function AdminDashboard() {
     </>:<>
       <div className="admin-v2-section-head"><button onClick={()=>{setActive(null);setSelected(null);setError("");setNotice("");}}><ArrowRight size={17}/> رجوع للوحة الإدارة</button><h3>{activeSection?.label}</h3><p>{activeSection?.description}</p></div>
       {active==="contact"&&<div className="empty-state">تم نقل رسائل المستخدمين والزوار إلى تبويب «المحادثات» في القائمة الرئيسية.</div>}
-      {active==="account_verification"?<>
+      {active==="referrals"?<AdminReferralCommissions/>:active==="account_verification"?<>
         <div className="admin-count">حسابات أشخاص بانتظار مراجعة بياناتها: <strong>{accountReviews.length}</strong></div>
         {accountReviews.length===0?<div className="empty-state">لا توجد حسابات أشخاص بانتظار التوثيق حالياً.</div>:<div className="admin-v2-records">{accountReviews.map(row=><article className="admin-v2-record" key={String(row.user_id)}>
           <div className="admin-v2-record-title"><strong>{String(row.display_name||"اسم غير متوفر")}</strong><span>بانتظار التوثيق</span></div>
