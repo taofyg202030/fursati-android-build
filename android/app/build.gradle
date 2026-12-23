@@ -18,20 +18,23 @@ android {
     }
     signingConfigs {
         release {
+            // Release signing is configured only when a keystore is supplied.
+            // Debug builds must remain buildable without access to the private signing key.
             def ksFile = findProperty("FURSATI_RELEASE_STORE_FILE")
-            if (!ksFile) {
-                throw new GradleException("Missing FURSATI_RELEASE_STORE_FILE")
+            if (ksFile) {
+                storeFile file(ksFile)
+                storePassword findProperty("FURSATI_RELEASE_STORE_PASSWORD")
+                keyAlias findProperty("FURSATI_RELEASE_KEY_ALIAS")
+                keyPassword findProperty("FURSATI_RELEASE_KEY_PASSWORD")
             }
-            storeFile file(ksFile)
-            storePassword findProperty("FURSATI_RELEASE_STORE_PASSWORD")
-            keyAlias findProperty("FURSATI_RELEASE_KEY_ALIAS")
-            keyPassword findProperty("FURSATI_RELEASE_KEY_PASSWORD")
         }
     }
 
     buildTypes {
         release {
-            signingConfig signingConfigs.release
+            if (findProperty("FURSATI_RELEASE_STORE_FILE")) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

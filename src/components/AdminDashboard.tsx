@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import AdminReferralCommissions from "./AdminReferralCommissions";
 import { toArabicError } from "../lib/errorMessages";
 import {
   ArrowRight, BriefcaseBusiness, CheckCircle2, ClipboardList, FileText,
@@ -7,7 +8,7 @@ import {
   Wallet, XCircle
 } from "lucide-react";
 
-type SectionKey = "users" | "verification" | "jobs" | "requests" | "payments" | "revenue" | "reports" | "audit" | "categories" | "contact";
+type SectionKey = "users" | "account_verification" | "verification" | "publication_review" | "jobs" | "requests" | "payments" | "revenue" | "reports" | "audit" | "categories" | "contact" | "referrals";
 type DataRow = Record<string, unknown>;
 type RequestRow = {
   user_id: string; organization_name: string; organization_type: string | null;
@@ -17,11 +18,14 @@ type RequestRow = {
 };
 const sections: {id:SectionKey;label:string;icon:typeof Users;description:string}[] = [
   {id:"users",label:"المستخدمون",icon:Users,description:"حسابات المستخدمين وحالاتها"},
-  {id:"verification",label:"مراجعة التوثيق",icon:ShieldCheck,description:"طلبات المؤسسات المنتظرة للمراجعة"},
+  {id:"account_verification",label:"توثيق حسابات الأشخاص",icon:Users,description:"مراجعة بيانات حساب الباحث عند التسجيل"},
+  {id:"verification",label:"توثيق المؤسسات",icon:ShieldCheck,description:"مراجعة مستندات المؤسسات"},
+  {id:"publication_review",label:"الموافقة على النشر",icon:ClipboardList,description:"طلبات ووظائف مدفوعة بانتظار موافقة الإدارة"},
   {id:"jobs",label:"الوظائف",icon:BriefcaseBusiness,description:"الوظائف المنشورة وحالاتها"},
   {id:"requests",label:"الطلبات",icon:ClipboardList,description:"طلبات التقديم وطلبات الباحثين عن عمل"},
   {id:"payments",label:"المدفوعات",icon:Wallet,description:"طلبات الدفع والإيصالات وحالات التحقق"},
   {id:"revenue",label:"الإيرادات",icon:Wallet,description:"الإيرادات المؤكدة من عمليات الدفع الفعلية"},
+  {id:"referrals",label:"دعوات الأصدقاء والعمولات",icon:Wallet,description:"مراجعة عمولات الإحالة وكشوف الصرف الشهرية"},
   {id:"reports",label:"البلاغات",icon:Flag,description:"بلاغات المستخدمين والوظائف"},
   {id:"audit",label:"سجل التدقيق",icon:ScrollText,description:"سجل العمليات الإدارية والنظامية"},
   {id:"categories",label:"التصنيفات المهنية",icon:FolderTree,description:"المهن والتصنيفات المنشورة"},
@@ -43,7 +47,8 @@ const labels: Record<string,string> = {
   action:"العملية", entity_type:"نوع السجل", entity_id:"رقم السجل المرتبط",
   actor_id:"منفذ العملية", actor_id_name:"اسم المنفذ", payer_id_name:"اسم صاحب الدفع",
   employer_id_name:"اسم صاحب الوظيفة", applicant_id_name:"اسم المتقدم",
-  reporter_id_name:"اسم المبلّغ", target_user_id_name:"اسم الطرف الآخر",
+  reporter_id_name:"اسم المبلّغ", target_user_id_name:"اسم الطرف الآخر", requester_id_name:"اسم مقدم طلب التواصل",
+  admin_review_status:"قرار الإدارة بشأن التواصل",admin_reviewed_at:"تاريخ قرار الإدارة",admin_reviewed_by_name:"المسؤول الذي راجع الطلب",admin_review_note:"سبب رفض التواصل",contact_request_ref:"مرجع طلب التواصل",
   reviewed_by_name:"اسم المسؤول المراجع", user_id_name:"اسم صاحب الطلب",
   reason:"سبب البلاغ", details:"التفاصيل", name_ar:"اسم التصنيف",
   requester_id:"مقدم الطلب", target_user_id:"المؤسسة أو الطرف الآخر",
@@ -87,6 +92,10 @@ const formatValue = (key:string,value:unknown) => {
   if (typeof value === "boolean") return value ? "نعم" : "لا";
   if (key.endsWith("_at") && typeof value === "string") return new Date(value).toLocaleString("ar-YE");
   if (key === "amount_yer") return Number(value).toLocaleString("ar-YE") + " ريال";
+  if (key === "admin_review_status") {
+    const states:Record<string,string>={pending:"بانتظار قرار الإدارة",approved:"موافقة الإدارة",rejected:"مرفوض من الإدارة",not_required:"لا يتطلب مراجعة"};
+    return states[String(value)]??String(value);
+  }
   if (key === "status" || key === "verification_status") {
     const statuses:Record<string,string> = {active:"نشط",inactive:"غير نشط",expired:"منتهي",awaiting_payment:"بانتظار الدفع",pending_payment:"بانتظار الدفع",not_paid:"غير مدفوع",paid:"مدفوع",completed:"مكتمل",cancelled:"ملغي",canceled:"ملغي",processing:"قيد التنفيذ",needs_review:"بحاجة إلى مراجعة",pending:"قيد الانتظار",under_review:"قيد المراجعة",verified:"مؤكد",failed:"فشل",refunded:"مسترد",published:"منشور",draft:"مسودة",paused:"متوقف مؤقتاً",closed:"مغلق",rejected:"مرفوض",submitted:"مرسل",reviewing:"قيد المراجعة",shortlisted:"ضمن القائمة المختصرة",accepted:"مقبول",withdrawn:"مسحوب",not_submitted:"لم يُرسل",available:"مفتوح",locked:"مقفل",resolved:"تم الحل",dismissed:"مغلق دون إجراء",open:"مفتوح"};
     return statuses[String(value)] ?? String(value);
@@ -123,7 +132,9 @@ export default function AdminDashboard() {
   const [allowed,setAllowed]=useState(false),[checked,setChecked]=useState(false),[,setAdminUserId]=useState("");
   const [active,setActive]=useState<SectionKey|null>(null);
   const [rows,setRows]=useState<DataRow[]>([]),[verification,setVerification]=useState<RequestRow[]>([]);
+  const [accountReviews,setAccountReviews]=useState<DataRow[]>([]),[publicationReviews,setPublicationReviews]=useState<DataRow[]>([]);
   const [showUnpaidPayments,setShowUnpaidPayments]=useState(false);
+  const [contactReviewNotes,setContactReviewNotes]=useState<Record<string,string>>({});
   const [contactMessages,setContactMessages]=useState<DataRow[]>([]),[revenueTotal,setRevenueTotal]=useState(0);
   const [categoryDrafts,setCategoryDrafts]=useState<Record<string,string>>({});
   const [summary,setSummary]=useState({users:0,pending:0,jobs:0,contacts:0,revenue:0});
@@ -141,13 +152,14 @@ export default function AdminDashboard() {
   },[]);
   const loadSummary=useCallback(async()=>{
     if(!supabase)return;
-    const [u,v,j,c]=await Promise.all([
+    const [u,v,pv,j,c]=await Promise.all([
       supabase.from("profiles").select("id",{count:"exact",head:true}),
       supabase.from("employer_profiles").select("user_id",{count:"exact",head:true}).eq("verification_status","pending"),
+      supabase.from("profiles").select("id",{count:"exact",head:true}).eq("role","job_seeker").eq("verification_status","pending"),
       supabase.from("jobs").select("id",{count:"exact",head:true}).eq("status","published"),
       supabase.from("contact_unlocks").select("id",{count:"exact",head:true})
     ]);
-    for(const x of [u,v,j,c])if(x.error)throw x.error;
+    for(const x of [u,v,pv,j,c])if(x.error)throw x.error;
     let revenue=0;
     for(let from=0;;from+=1000){
       const {data,error}=await supabase.from("payment_transactions").select("amount_yer")
@@ -156,7 +168,7 @@ export default function AdminDashboard() {
       revenue+=(data??[]).reduce((sum,item)=>sum+Number(item.amount_yer||0),0);
       if((data??[]).length<1000)break;
     }
-    setSummary({users:u.count??0,pending:v.count??0,jobs:j.count??0,contacts:c.count??0,revenue});
+    setSummary({users:u.count??0,pending:(v.count??0)+(pv.count??0),jobs:j.count??0,contacts:c.count??0,revenue});
   },[]);
   const addProfileNames=useCallback(async(source:DataRow[],fields:string[])=>{
     if(!supabase||source.length===0)return source;
@@ -179,10 +191,18 @@ export default function AdminDashboard() {
   },[]);
   const loadSection=useCallback(async(key:SectionKey)=>{
     if(!supabase)return;
-    setBusy(true);setError("");setRows([]);setVerification([]);setContactMessages([]);setRevenueTotal(0);setSelected(null);
+    setBusy(true);setError("");setRows([]);setVerification([]);setAccountReviews([]);setPublicationReviews([]);setContactMessages([]);setRevenueTotal(0);setSelected(null);
     try{
       const ok=await checkAdmin();if(!ok)throw new Error("هذه الصفحة مخصصة للمسؤول فقط.");
-      if(key==="verification"){
+      if(key==="referrals"){
+        setRows([]);
+      }else if(key==="account_verification"){
+        const {data,error:e}=await supabase.rpc("admin_list_pending_job_seeker_profiles");
+        if(e)throw e;setAccountReviews((data??[]) as DataRow[]);
+      }else if(key==="publication_review"){
+        const {data,error:e}=await supabase.rpc("admin_list_paid_publication_reviews");
+        if(e)throw e;setPublicationReviews(await addProfileNames((data??[]) as DataRow[],["user_id"]));
+      }else if(key==="verification"){
         const {data,error:e}=await supabase.from("employer_profiles").select("user_id, organization_name, organization_type, description, identity_document_path, work_card_path, commercial_register_path, submitted_at, profiles!employer_profiles_user_id_fkey(display_name, city, email, phone_number)").eq("verification_status","pending").order("submitted_at",{ascending:true});
         if(e)throw e;setVerification((data??[]) as unknown as RequestRow[]);
       }else if(key==="requests"){
@@ -214,12 +234,17 @@ export default function AdminDashboard() {
         }
         setRevenueTotal(total);
       }else if(key==="contact"){
-        const {data:unlockRows,error:e}=await supabase.from("contact_unlocks")
-          .select("id,requester_id,target_user_id,related_job_id,related_seeker_request_id,requester_paid,target_paid,requester_approved,target_approved,status,created_at")
-          .order("created_at",{ascending:false}).limit(100);
-        if(e)throw e;
-        setRows(await addProfileNames((unlockRows??[]) as DataRow[],["requester_id","target_user_id"]));
-        const unlockIds=(unlockRows??[]).map(row=>row.id);
+        const [pendingUnlocks,otherUnlocks]=await Promise.all([
+          supabase.from("contact_unlocks").select("id,requester_id,target_user_id,related_job_id,related_seeker_request_id,requester_paid,target_paid,requester_approved,target_approved,status,admin_review_status,admin_reviewed_at,admin_reviewed_by,admin_review_note,created_at")
+            .eq("admin_review_status","pending").order("created_at",{ascending:true}).limit(500),
+          supabase.from("contact_unlocks").select("id,requester_id,target_user_id,related_job_id,related_seeker_request_id,requester_paid,target_paid,requester_approved,target_approved,status,admin_review_status,admin_reviewed_at,admin_reviewed_by,admin_review_note,created_at")
+            .neq("admin_review_status","pending").order("created_at",{ascending:false}).limit(100)
+        ]);
+        if(pendingUnlocks.error)throw pendingUnlocks.error;if(otherUnlocks.error)throw otherUnlocks.error;
+        const unlockRows=[...(pendingUnlocks.data??[]),...(otherUnlocks.data??[])];
+        const enrichedUnlocks=await addProfileNames(unlockRows as DataRow[],["requester_id","target_user_id","admin_reviewed_by"]);
+        setRows(enrichedUnlocks.map(row=>({...row,contact_request_ref:String(row.id).slice(0,8)})));
+        const unlockIds=unlockRows.map(row=>row.id);
         if(unlockIds.length){
           const {data:conversations,error:conversationError}=await supabase.from("conversations")
             .select("id,contact_unlock_id").in("contact_unlock_id",unlockIds);
@@ -234,10 +259,10 @@ export default function AdminDashboard() {
           }
         }
       }else{
-        const specs:Record<Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact">,{table:string;select:string;sort:string}> = {
+        const specs:Record<Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact"|"referrals">,{table:string;select:string;sort:string}> = {
           users:{table:"profiles",select:"id, display_name, role, city, email, phone_number, is_active, created_at",sort:"created_at"},
           jobs:{table:"jobs",select:"id, title, city, status, employment_type, employer_id, created_at",sort:"created_at"},
-          payments:{table:"payment_transactions",select:"id, payer_id, purpose, amount_yer, provider, provider_reference, wallet_name, wallet_account_number, receipt_number, review_note, status, verified_at, created_at",sort:"created_at"},
+          payments:{table:"payment_transactions",select:"id, payer_id, purpose, amount_yer, provider, provider_reference, wallet_name, wallet_account_number, receipt_number, review_note, status, verified_at, contact_unlock_id, created_at",sort:"created_at"},
           reports:{table:"reports",select:"id, reporter_id, target_user_id, job_id, reason, details, status, reviewed_by, created_at, resolved_at",sort:"created_at"},
           audit:{table:"audit_logs",select:"id, actor_id, action, entity_type, entity_id, metadata, created_at",sort:"created_at"},
           categories:{table:"job_categories",select:"id, name_ar, slug, parent_id, is_active, sort_order, profession_fields",sort:"sort_order"},
@@ -257,7 +282,8 @@ export default function AdminDashboard() {
             const parentOrder=parentName(a).localeCompare(parentName(b),"ar");
             return parentOrder||Number(a.sort_order??0)-Number(b.sort_order??0);
           }):sourceRows;
-          setRows(nameFields.length?await addProfileNames(sourceRows,nameFields):orderedRows);
+          const namedRows=nameFields.length?await addProfileNames(sourceRows,nameFields):orderedRows;
+           setRows(key==="payments"?namedRows.map(row=>({...row,contact_request_ref:row.contact_unlock_id?String(row.contact_unlock_id).slice(0,8):null})):namedRows);
       }
       setActive(key);
     }catch(cause){setError(toArabicError(cause,"تعذر تحميل بيانات هذا القسم."));}
@@ -338,6 +364,20 @@ export default function AdminDashboard() {
     }catch(cause){setError(toArabicError(cause,"تعذر مراجعة طلب الدفع اليدوي."));}
     finally{setBusy(false);}
   };
+  const reviewContactUnlock=async(id:string,approve:boolean)=>{
+    if(!supabase)return;
+    const reason=contactReviewNotes[id]??"";
+    if(!approve&&reason.trim().length<3){setError("اكتب سبب رفض طلب التواصل المحدد.");return;}
+    setBusy(true);setError("");setNotice("");
+    try{
+      const {error:e}=await supabase.rpc("admin_review_contact_unlock",{p_unlock_id:id,p_approve:approve,p_note:approve?null:reason.trim()});
+      if(e)throw e;
+      setContactReviewNotes(old=>({...old,[id]:""}));
+      setNotice(approve?"تم اعتماد طلب التواصل المحدد فقط. لن تُفتح المحادثة إلا بعد اكتمال الدفع وموافقة الطرفين.":"تم رفض طلب التواصل المحدد فقط، وستبقى محادثته مغلقة.");
+      await loadSection("contact");await loadSummary();
+    }catch(cause){setError(toArabicError(cause,"تعذرت مراجعة طلب التواصل المحدد."));}
+    finally{setBusy(false);}
+  };
   const updateReportStatus=async(id:string,status:"reviewing"|"resolved"|"dismissed")=>{
     if(!supabase)return;setBusy(true);setError("");setNotice("");
     const {data:userData,error:userError}=await supabase.auth.getUser();
@@ -368,6 +408,30 @@ export default function AdminDashboard() {
     else{setNotice("تم تحديث حالة التصنيف.");await loadSection("categories");}
     setBusy(false);
   };
+  const reviewAccount=async(userId:string,decision:"verified"|"rejected")=>{
+    if(!supabase)return;
+    if(decision==="rejected"&&note.trim().length<3){setError("اكتب ملاحظة واضحة عند رفض توثيق الحساب.");return;}
+    setBusy(true);setError("");setNotice("");
+    try{
+      const {error:e}=await supabase.rpc("review_job_seeker_profile",{p_user_id:userId,p_decision:decision,p_note:note.trim()||null});
+      if(e)throw e;
+      setNote("");setNotice(decision==="verified"?"تم توثيق حساب الشخص وإشعاره.":"تم رفض توثيق الحساب وإشعار صاحبه.");
+      await loadSection("account_verification");
+    }catch(cause){setError(toArabicError(cause,"تعذر حفظ قرار توثيق الحساب."));}
+    finally{setBusy(false);}
+  };
+  const reviewPublication=async(itemType:string,itemId:string,decision:"approved"|"rejected")=>{
+    if(!supabase)return;
+    if(decision==="rejected"&&note.trim().length<3){setError("اكتب سبب رفض النشر بوضوح.");return;}
+    setBusy(true);setError("");setNotice("");
+    try{
+      const {error:e}=await supabase.rpc("review_paid_publication",{p_item_type:itemType,p_item_id:itemId,p_decision:decision,p_note:note.trim()||null});
+      if(e)throw e;
+      setNote("");setNotice(decision==="approved"?"تمت الموافقة على النشر وإشعار صاحبه.":"تم رفض النشر وإشعار صاحبه.");
+      await loadSection("publication_review");
+    }catch(cause){setError(toArabicError(cause,"تعذر حفظ قرار النشر."));}
+    finally{setBusy(false);}
+  };
   const review=async(decision:"verified"|"rejected")=>{
     if(!supabase||!selected)return;
     if(decision==="rejected"&&note.trim().length<3){setError("اكتب سبب الرفض أو النواقص بوضوح.");return;}
@@ -387,7 +451,7 @@ export default function AdminDashboard() {
       <div className="admin-v2-stats">
         <div><strong>{summary.users.toLocaleString("ar-YE")}</strong><span>المستخدمون</span></div>
         <div><strong>{summary.revenue.toLocaleString("ar-YE")} ريال</strong><span>إجمالي الإيرادات المؤكدة</span></div>
-        <div><strong>{summary.pending.toLocaleString("ar-YE")}</strong><span>وثائق بانتظار المراجعة</span></div>
+        <div><strong>{summary.pending.toLocaleString("ar-YE")}</strong><span>توثيقات بانتظار المراجعة</span></div>
         <div><strong>{summary.jobs.toLocaleString("ar-YE")}</strong><span>وظائف منشورة</span></div>
         <div><strong>{summary.contacts.toLocaleString("ar-YE")}</strong><span>طلبات التواصل</span></div>
       </div>
@@ -395,7 +459,24 @@ export default function AdminDashboard() {
     </>:<>
       <div className="admin-v2-section-head"><button onClick={()=>{setActive(null);setSelected(null);setError("");setNotice("");}}><ArrowRight size={17}/> رجوع للوحة الإدارة</button><h3>{activeSection?.label}</h3><p>{activeSection?.description}</p></div>
       {active==="contact"&&<div className="empty-state">تم نقل رسائل المستخدمين والزوار إلى تبويب «المحادثات» في القائمة الرئيسية.</div>}
-      {active==="verification"?<>
+      {active==="referrals"?<AdminReferralCommissions/>:active==="account_verification"?<>
+        <div className="admin-count">حسابات أشخاص بانتظار مراجعة بياناتها: <strong>{accountReviews.length}</strong></div>
+        {accountReviews.length===0?<div className="empty-state">لا توجد حسابات أشخاص بانتظار التوثيق حالياً.</div>:<div className="admin-v2-records">{accountReviews.map(row=><article className="admin-v2-record" key={String(row.user_id)}>
+          <div className="admin-v2-record-title"><strong>{String(row.display_name||"اسم غير متوفر")}</strong><span>بانتظار التوثيق</span></div>
+          <dl>{[["phone_number","الهاتف"],["email","البريد الإلكتروني"],["city","المدينة"],["created_at","تاريخ التسجيل"],["profession","المهنة"],["age","العمر"],["experience_years","سنوات الخبرة"],["previous_work","الخبرة السابقة"],["bio","النبذة المهنية"],["skills","المهارات"],["work_shift","فترة العمل"],["employment_type","نوع العمل"]].map(([key,label])=><div key={key}><dt>{label}</dt><dd>{formatValue(key,row[key])}</dd></div>)}</dl>
+          <label className="auth-field"><span>ملاحظة المراجعة (إلزامية عند الرفض)</span><textarea rows={2} value={note} onChange={event=>setNote(event.target.value)} placeholder="ملاحظة لصاحب الحساب"/></label>
+          <div className="admin-actions"><button className="primary-button" disabled={busy} onClick={()=>void reviewAccount(String(row.user_id),"verified")}><CheckCircle2 size={16}/> توثيق الحساب</button><button className="secondary-button" disabled={busy} onClick={()=>void reviewAccount(String(row.user_id),"rejected")}><XCircle size={16}/> رفض التوثيق</button></div>
+        </article>)}</div>}
+      </>:active==="publication_review"?<>
+        <div className="admin-count">طلبات نشر مدفوعة بانتظار الموافقة: <strong>{publicationReviews.length}</strong></div>
+        {publicationReviews.length===0?<div className="empty-state">لا توجد طلبات نشر مدفوعة بانتظار المراجعة.</div>:<div className="admin-v2-records">{publicationReviews.map(row=><article className="admin-v2-record" key={String(row.item_type)+String(row.item_id)}>
+          <div className="admin-v2-record-title"><strong>{String(row.title||"طلب نشر")}</strong><span>{row.item_type==="job"?"وظيفة":"طلب باحث عن عمل"}</span></div>
+          <dl><div><dt>صاحب الطلب</dt><dd>{String(row.organization_name||row.user_id_name||"—")}</dd></div><div><dt>المدينة</dt><dd>{String(row.city||"—")}</dd></div><div><dt>الوصف</dt><dd>{String(row.description||"—")}</dd></div><div><dt>تاريخ الطلب</dt><dd>{formatValue("created_at",row.created_at)}</dd></div><div><dt>تأكيد الدفع</dt><dd>{formatValue("verified_at",row.payment_verified_at)}</dd></div><div><dt>الحساب موثق</dt><dd>{row.account_verified?"نعم":"لا"}</dd></div></dl>
+          <label className="auth-field"><span>ملاحظة (إلزامية عند الرفض)</span><textarea rows={2} value={note} onChange={event=>setNote(event.target.value)} placeholder="سبب الرفض أو ملاحظات المراجعة"/></label>
+          <div className="admin-actions"><button className="primary-button" disabled={busy||row.account_verified!==true} onClick={()=>void reviewPublication(String(row.item_type),String(row.item_id),"approved")}><CheckCircle2 size={16}/> الموافقة على النشر</button><button className="secondary-button" disabled={busy} onClick={()=>void reviewPublication(String(row.item_type),String(row.item_id),"rejected")}><XCircle size={16}/> رفض النشر</button></div>
+          {row.account_verified!==true&&<p className="profile-hint">لا يمكن الموافقة قبل توثيق حساب صاحب الطلب أو المؤسسة.</p>}
+        </article>)}</div>}
+      </>:active==="verification"?<>
         <div className="admin-count">طلبات قيد المراجعة: <strong>{verification.length}</strong></div>
         {verification.length===0?<div className="empty-state">لا توجد طلبات توثيق معلّقة حالياً.</div>:verification.map(row=><button className="verification-row" key={row.user_id} onClick={()=>{setSelected(row);setLinks({});setNote("");}}>
           <strong>{row.organization_name}</strong><span>المسؤول: {row.profiles?.display_name||"بدون اسم"}</span><span>المدينة: {row.profiles?.city||"—"}</span><small>{row.submitted_at?new Date(row.submitted_at).toLocaleString("ar-YE"):"وقت الإرسال غير متوفر"}</small>
@@ -407,11 +488,16 @@ export default function AdminDashboard() {
         </div>}
       </>:<>
         {active==="revenue"&&<div className="admin-v2-revenue-total"><strong>{revenueTotal.toLocaleString("ar-YE")} ريال</strong><span>إجمالي الإيرادات المؤكدة</span></div>}
-        <div className="admin-count">عدد السجلات المعروضة: <strong>{visibleRows.length}</strong>{active==="payments"?" — الحد الأقصى 500 عملية":rows.length===100?" — تم عرض أحدث 100 سجل":""}</div>
-        {visibleRows.length===0?<div className="empty-state">لا توجد بيانات في هذا القسم حالياً.</div>:<div className="admin-v2-records">{visibleRows.map((row,index)=><article className="admin-v2-record" key={String(row.id??index)}><div className="admin-v2-record-title"><strong>{String(row.title??row.organization_name??row.display_name??row.profession_name??row.name_ar??(row.action?formatValue("action",row.action):undefined)??row.reason??(active==="payments"?"عملية دفع":active==="jobs"?"وظيفة": "سجل"))}</strong><span>{formatValue(row.status!==undefined?"status":row.verification_status!==undefined?"verification_status":row.role!==undefined?"role":"",row.status??row.verification_status??row.role??"")}</span></div>{active==="categories"&&<div className="admin-category-kind"><span>{row.parent_id===null||row.parent_id===undefined?"تصنيف رئيسي":"مهنة فرعية"}</span>{row.parent_id!==null&&row.parent_id!==undefined&&<span>التصنيف الرئيسي: {String(rows.find(parent=>String(parent.id)===String(row.parent_id))?.name_ar??"غير موجود")}</span>}</div>}<dl>{Object.entries(row).filter(([key])=>!["id","title","organization_name","display_name","name_ar","action","reason","slug","parent_id","sort_order","metadata"].includes(key)&&!key.endsWith("_id")).slice(0,16).map(([key,value])=><div key={key}><dt>{labels[key]??key.replace(/_/g," ")}</dt><dd>{formatValue(key,value)}</dd></div>)}</dl>
+        <div className="admin-count">عدد السجلات المعروضة: <strong>{visibleRows.length}</strong>{active==="payments"?" — الحد الأقصى 500 عملية":active==="contact"?" — حتى 500 طلب قيد المراجعة":rows.length===100?" — تم عرض أحدث 100 سجل":""}</div>
+        {visibleRows.length===0?<div className="empty-state">لا توجد بيانات في هذا القسم حالياً.</div>:<div className="admin-v2-records">{visibleRows.map((row,index)=><article className="admin-v2-record" key={String(row.id??index)}><div className="admin-v2-record-title"><strong>{String(row.title??row.organization_name??row.display_name??row.profession_name??row.name_ar??(row.action?formatValue("action",row.action):undefined)??(active==="contact"&&row.contact_request_ref?"طلب تواصل "+String(row.contact_request_ref):undefined)??row.reason??(active==="payments"?"عملية دفع":active==="jobs"?"وظيفة": "سجل"))}</strong><span>{formatValue(active==="contact"&&row.admin_review_status!==undefined?"admin_review_status":row.status!==undefined?"status":row.verification_status!==undefined?"verification_status":row.role!==undefined?"role":"",active==="contact"?(row.admin_review_status??row.status):(row.status??row.verification_status??row.role??""))}</span></div>{active==="categories"&&<div className="admin-category-kind"><span>{row.parent_id===null||row.parent_id===undefined?"تصنيف رئيسي":"مهنة فرعية"}</span>{row.parent_id!==null&&row.parent_id!==undefined&&<span>التصنيف الرئيسي: {String(rows.find(parent=>String(parent.id)===String(row.parent_id))?.name_ar??"غير موجود")}</span>}</div>}<dl>{Object.entries(row).filter(([key])=>!["id","title","organization_name","display_name","name_ar","action","reason","slug","parent_id","sort_order","metadata"].includes(key)&&!key.endsWith("_id")).slice(0,16).map(([key,value])=><div key={key}><dt>{labels[key]??key.replace(/_/g," ")}</dt><dd>{formatValue(key,value)}</dd></div>)}</dl>
+          {active==="contact"&&row.admin_review_status==="pending"&&row.status==="locked"&&<div className="admin-payment-review">
+            <p><strong>طلب تواصل مستقل — {String(row.contact_request_ref??"")}</strong></p>
+            <label className="auth-field"><span>سبب الرفض (مطلوب عند الرفض)</span><textarea rows={2} value={contactReviewNotes[String(row.id)]??""} onChange={event=>setContactReviewNotes(old=>({...old,[String(row.id)]:event.target.value}))} placeholder="سبب رفض هذا الطلب فقط"/></label>
+            <div className="admin-actions"><button className="primary-button" disabled={busy} onClick={()=>void reviewContactUnlock(String(row.id),true)}><CheckCircle2 size={16}/> قبول طلب التواصل المحدد</button><button className="secondary-button" disabled={busy} onClick={()=>void reviewContactUnlock(String(row.id),false)}><XCircle size={16}/> رفض هذا الطلب فقط</button></div>
+          </div>}
           {active==="payments"&&row.provider==="manual"&&(row.status==="pending"||row.status==="under_review")&&<div className="admin-payment-review">
             <label className="auth-field"><span>سبب الرفض (عند الرفض)</span><textarea rows={2} value={note} onChange={event=>setNote(event.target.value)} placeholder="اختياري عند القبول، مطلوب عند الرفض"/></label>
-            <div className="admin-actions"><button className="primary-button" disabled={busy} onClick={()=>void reviewManualPayment(String(row.id),true)}><CheckCircle2 size={16}/> قبول الدفع وتفعيل الخدمة</button><button className="secondary-button" disabled={busy} onClick={()=>void reviewManualPayment(String(row.id),false)}><XCircle size={16}/> رفض الطلب</button></div>
+            <div className="admin-actions"><button className="primary-button" disabled={busy} onClick={()=>void reviewManualPayment(String(row.id),true)}><CheckCircle2 size={16}/>{row.purpose==="contact_unlock"?"قبول الحوالة لهذا الطلب فقط":"قبول الدفع وتفعيل الخدمة"}</button><button className="secondary-button" disabled={busy} onClick={()=>void reviewManualPayment(String(row.id),false)}><XCircle size={16}/> رفض عملية الدفع المحددة</button></div>
           </div>}
           {active==="jobs"&&<div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void viewJobPayments(String(row.id))}>عرض عمليات الدفع المرتبطة</button></div>}
           {active==="jobs"&&row.status==="published"&&<div className="admin-actions"><button className="secondary-button" disabled={busy} onClick={()=>void updateJobStatus(String(row.id),"paused")}>إيقاف مؤقت</button><button className="secondary-button" disabled={busy} onClick={()=>void updateJobStatus(String(row.id),"closed")}>إغلاق الوظيفة</button></div>}

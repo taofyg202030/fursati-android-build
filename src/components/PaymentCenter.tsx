@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { Printer, RefreshCw, WalletCards } from "lucide-react";
+import { ChevronDown, ChevronUp, Printer, RefreshCw, WalletCards } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
 
@@ -35,6 +35,7 @@ export default function PaymentCenter({ session }: { session: Session }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [showPaymentRequests, setShowPaymentRequests] = useState(false);
 
   const loadPayments = useCallback(async () => {
     if (!supabase) return;
@@ -75,7 +76,7 @@ export default function PaymentCenter({ session }: { session: Session }) {
     payment.status === "verified" && Boolean(payment.receipt_number) && Boolean(payment.verified_at)
   );
   const confirmedIds = new Set(confirmedReceipts.map((payment) => payment.id));
-  const paymentRequests = payments.filter((payment) => !confirmedIds.has(payment.id) && payment.status.toLowerCase() !== "failed");
+  const paymentRequests = payments.filter((payment) => !confirmedIds.has(payment.id));
 
   const renderPaymentCard = (payment: PaymentRow, isConfirmedReceipt: boolean) => (
     <article className="receipt-card" id={isConfirmedReceipt ? `receipt-${payment.id}` : undefined} key={payment.id}>
@@ -113,9 +114,19 @@ export default function PaymentCenter({ session }: { session: Session }) {
     {confirmedReceipts.length === 0
       ? <div className="empty-state">لا توجد إيصالات مؤكدة حتى الآن.</div>
       : confirmedReceipts.map((payment) => renderPaymentCard(payment, true))}
-    <div className="payment-history-heading"><h4>طلبات الدفع وحالتها</h4><span>{paymentRequests.length} طلب</span></div>
+    <div className="payment-history-heading"><h4>طلبات الدفع غير المؤكدة</h4><span>{paymentRequests.length} طلب</span></div>
     {paymentRequests.length === 0
-      ? <div className="empty-state">لا توجد طلبات دفع معلّقة أو غير مكتملة.</div>
-      : paymentRequests.map((payment) => renderPaymentCard(payment, false))}
+      ? <div className="empty-state">لا توجد طلبات دفع غير مؤكدة.</div>
+      : <>
+        <button
+          type="button"
+          className="text-button"
+          aria-expanded={showPaymentRequests}
+          onClick={() => setShowPaymentRequests((visible) => !visible)}
+        >
+          {showPaymentRequests ? <><ChevronUp size={16}/> إخفاء طلبات الدفع غير المؤكدة</> : <><ChevronDown size={16}/> إظهار طلبات الدفع غير المؤكدة ({paymentRequests.length})</>}
+        </button>
+        {showPaymentRequests && paymentRequests.map((payment) => renderPaymentCard(payment, false))}
+      </>}
   </section>;
 }
