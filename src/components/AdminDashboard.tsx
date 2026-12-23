@@ -35,7 +35,7 @@ const labels: Record<string,string> = {
   submitted_at:"تاريخ الإرسال", updated_at:"تاريخ آخر تحديث", amount_yer:"المبلغ (ريال)",
   purpose:"الغرض", provider:"وسيلة الدفع", provider_reference:"مرجع التحويل",
   wallet_name:"المحفظة", wallet_account_number:"رقم حساب التحويل",
-  payer_id:"صاحب عملية الدفع", employer_id:"صاحب الوظيفة", job_id:"رقم الوظيفة",
+  payer_id:"صاحب عملية الدفع", account_serial:"الرقم التسلسلي لصاحب الحساب", payer_email:"بريد صاحب الدفع", payer_phone_number:"هاتف صاحب الدفع", employer_id:"صاحب الوظيفة", job_id:"رقم الوظيفة",
   seeker_request_id:"رقم طلب العمل", contact_unlock_id:"رقم طلب التواصل",
   employer_search_session_id:"رقم جلسة البحث", covers_other_share:"يشمل حصة الطرف الآخر",
   verified_at:"تاريخ تأكيد الدفع", receipt_number:"رقم الإيصال",
@@ -257,7 +257,30 @@ export default function AdminDashboard() {
             const parentOrder=parentName(a).localeCompare(parentName(b),"ar");
             return parentOrder||Number(a.sort_order??0)-Number(b.sort_order??0);
           }):sourceRows;
-          setRows(nameFields.length?await addProfileNames(sourceRows,nameFields):orderedRows);
+          if(key==="payments"){
+            const namedRows=await addProfileNames(sourceRows,nameFields);
+            const payerIds=Array.from(new Set(sourceRows.map(row=>row.payer_id)
+              .filter((value):value is string=>typeof value==="string"&&value.length>0)));
+            const serialByUser=new Map<string,string>();
+            const contactByUser=new Map<string,{email:string|null;phone:string|null}>();
+            if(payerIds.length){
+              const [serialResult,profileResult]=await Promise.all([
+                supabase.from("private_account_identifiers").select("user_id,account_serial").in("user_id",payerIds),
+                supabase.from("profiles").select("id,email,phone_number").in("id",payerIds)
+              ]);
+              if(serialResult.error)throw serialResult.error;
+              if(profileResult.error)throw profileResult.error;
+              for(const item of serialResult.data??[])serialByUser.set(item.user_id,String(item.account_serial));
+              for(const item of profileResult.data??[])contactByUser.set(item.id,{email:item.email,phone:item.phone_number});
+            }
+            setRows(namedRows.map(row=>{
+              const payerId=typeof row.payer_id==="string"?row.payer_id:"";
+              const contact=contactByUser.get(payerId);
+              return {...row,account_serial:serialByUser.get(payerId)??"غير متوفر",payer_email:contact?.email??"—",payer_phone_number:contact?.phone??"—"};
+            }));
+          }else{
+            setRows(nameFields.length?await addProfileNames(sourceRows,nameFields):orderedRows);
+          }
       }
       setActive(key);
     }catch(cause){setError(toArabicError(cause,"تعذر تحميل بيانات هذا القسم."));}
