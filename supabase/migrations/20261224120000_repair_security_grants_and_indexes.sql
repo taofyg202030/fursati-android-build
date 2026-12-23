@@ -3,7 +3,8 @@
 BEGIN;
 
 -- is_admin() is referenced by authenticated RLS policies throughout the schema.
--- Keep it unavailable to anon/PUBLIC while allowing authenticated policy evaluation.
+-- Allow anon and authenticated roles to evaluate RLS policies that reference it;
+-- anon has no authenticated uid, so the function returns false for public sessions.
 GRANT EXECUTE ON FUNCTION public.is_admin() TO anon, authenticated;
 
 -- Recreate equivalent indexes under distinct names so the application retains
