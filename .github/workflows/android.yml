@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, work/fursati-production-review-20261224]
   workflow_dispatch:
 
 permissions:
