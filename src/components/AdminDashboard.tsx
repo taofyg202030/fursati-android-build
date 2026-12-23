@@ -144,13 +144,14 @@ export default function AdminDashboard() {
   },[]);
   const loadSummary=useCallback(async()=>{
     if(!supabase)return;
-    const [u,v,j,c]=await Promise.all([
+    const [u,v,pv,j,c]=await Promise.all([
       supabase.from("profiles").select("id",{count:"exact",head:true}),
       supabase.from("employer_profiles").select("user_id",{count:"exact",head:true}).eq("verification_status","pending"),
+      supabase.from("profiles").select("id",{count:"exact",head:true}).eq("role","job_seeker").eq("verification_status","pending"),
       supabase.from("jobs").select("id",{count:"exact",head:true}).eq("status","published"),
       supabase.from("contact_unlocks").select("id",{count:"exact",head:true})
     ]);
-    for(const x of [u,v,j,c])if(x.error)throw x.error;
+    for(const x of [u,v,pv,j,c])if(x.error)throw x.error;
     let revenue=0;
     for(let from=0;;from+=1000){
       const {data,error}=await supabase.from("payment_transactions").select("amount_yer")
@@ -159,7 +160,7 @@ export default function AdminDashboard() {
       revenue+=(data??[]).reduce((sum,item)=>sum+Number(item.amount_yer||0),0);
       if((data??[]).length<1000)break;
     }
-    setSummary({users:u.count??0,pending:v.count??0,jobs:j.count??0,contacts:c.count??0,revenue});
+    setSummary({users:u.count??0,pending:(v.count??0)+(pv.count??0),jobs:j.count??0,contacts:c.count??0,revenue});
   },[]);
   const addProfileNames=useCallback(async(source:DataRow[],fields:string[])=>{
     if(!supabase||source.length===0)return source;
@@ -420,7 +421,7 @@ export default function AdminDashboard() {
       <div className="admin-v2-stats">
         <div><strong>{summary.users.toLocaleString("ar-YE")}</strong><span>المستخدمون</span></div>
         <div><strong>{summary.revenue.toLocaleString("ar-YE")} ريال</strong><span>إجمالي الإيرادات المؤكدة</span></div>
-        <div><strong>{summary.pending.toLocaleString("ar-YE")}</strong><span>وثائق بانتظار المراجعة</span></div>
+        <div><strong>{summary.pending.toLocaleString("ar-YE")}</strong><span>توثيقات بانتظار المراجعة</span></div>
         <div><strong>{summary.jobs.toLocaleString("ar-YE")}</strong><span>وظائف منشورة</span></div>
         <div><strong>{summary.contacts.toLocaleString("ar-YE")}</strong><span>طلبات التواصل</span></div>
       </div>
