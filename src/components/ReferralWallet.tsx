@@ -7,10 +7,10 @@ type Commission = { amount_yer: number; status: "pending" | "approved" | "paid" 
 type Payout = { amount_yer: number; period_month: string; paid_at: string; payment_reference: string | null };
 type Wallet = {
   referral_code: string; referred_count: number; qualified_count: number;
-  pending_yer: number; approved_yer: number; paid_yer: number; reversed_yer: number;
+  earned_yer: number; pending_yer: number; approved_yer: number; paid_yer: number; reversed_yer: number;
   commissions: Commission[]; payouts: Payout[];
 };
-const emptyWallet: Wallet = { referral_code: "", referred_count: 0, qualified_count: 0, pending_yer: 0, approved_yer: 0, paid_yer: 0, reversed_yer: 0, commissions: [], payouts: [] };
+const emptyWallet: Wallet = { referral_code: "", referred_count: 0, qualified_count: 0, earned_yer: 0, pending_yer: 0, approved_yer: 0, paid_yer: 0, reversed_yer: 0, commissions: [], payouts: [] };
 const money = (value: number) => Number(value || 0).toLocaleString("ar-YE") + " ريال";
 const monthLabel = (value: string) => value ? new Date(value.slice(0, 7) + "-01T00:00:00").toLocaleDateString("ar-YE", { year: "numeric", month: "long" }) : "—";
 const statusLabel: Record<string, string> = { pending: "قيد المراجعة", approved: "معتمد للصرف", paid: "تم الصرف", reversed: "ملغى / معكوس" };
@@ -55,6 +55,7 @@ export default function ReferralWallet() {
     <div className="referral-wallet-stats">
       <article><strong>{Number(wallet.referred_count).toLocaleString("ar-YE")}</strong><span>حساباً انضم عبر رابطك</span></article>
       <article><strong>{Number(wallet.qualified_count).toLocaleString("ar-YE")}</strong><span>عمولات عن نشر مؤكد</span></article>
+      <article><strong>{money(wallet.earned_yer)}</strong><span>إجمالي العمولات المكتسبة</span></article>
       <article><strong>{money(wallet.pending_yer)}</strong><span>قيد مراجعة الإدارة</span></article>
       <article className="is-approved"><strong>{money(wallet.approved_yer)}</strong><span>المبلغ المعتمد للصرف</span></article>
       <article><strong>{money(wallet.paid_yer)}</strong><span>إجمالي ما تم صرفه</span></article>
