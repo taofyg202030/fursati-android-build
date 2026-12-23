@@ -100,6 +100,7 @@ export default function AdminDashboard() {
   const [allowed,setAllowed]=useState(false),[checked,setChecked]=useState(false),[adminUserId,setAdminUserId]=useState("");
   const [active,setActive]=useState<SectionKey|null>(null);
   const [rows,setRows]=useState<DataRow[]>([]),[verification,setVerification]=useState<RequestRow[]>([]);
+  const [paymentPage,setPaymentPage]=useState(0),[paymentCount,setPaymentCount]=useState(0);
   const [contactMessages,setContactMessages]=useState<DataRow[]>([]),[revenueTotal,setRevenueTotal]=useState(0);
   const [categoryDrafts,setCategoryDrafts]=useState<Record<string,string>>({});
   const [summary,setSummary]=useState({users:0,pending:0,jobs:0,contacts:0,revenue:0});
@@ -153,7 +154,7 @@ export default function AdminDashboard() {
       return enriched;
     });
   },[]);
-  const loadSection=useCallback(async(key:SectionKey)=>{
+  const loadSection=useCallback(async(key:SectionKey,page=0)=>{
     if(!supabase)return;
     setBusy(true);setError("");setRows([]);setVerification([]);setContactMessages([]);setRevenueTotal(0);setSelected(null);
     try{
@@ -219,9 +220,11 @@ export default function AdminDashboard() {
           categories:{table:"job_categories",select:"id, name_ar, slug, parent_id, is_active, sort_order, profession_fields",sort:"sort_order"},
         };
         const spec=specs[key as Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact">];
-        let query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:false}).limit(100);
-        if(key==="categories")query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:true}).limit(200);
-        const {data,error:e}=await query;if(e)throw e;
+        let query=supabase.from(spec.table).select(spec.select,key==="payments"?{count:"exact"}:undefined).order(spec.sort,{ascending:false});
+        if(key==="payments")query=query.range(page*100,page*100+99);
+        else query=query.limit(key==="categories"?200:100);
+        const {data,error:e,count}=await query;if(e)throw e;
+        if(key==="payments"){setPaymentPage(page);setPaymentCount(count??0);}
         const sourceRows=(data??[]) as unknown as DataRow[];
         const nameFields=key==="jobs"?["employer_id"]:key==="payments"?["payer_id"]:
           key==="reports"?["reporter_id","target_user_id","reviewed_by"]:key==="audit"?["actor_id"]:[];
@@ -367,8 +370,9 @@ export default function AdminDashboard() {
         </div>}
       </>:<>
         {active==="revenue"&&<div className="admin-v2-revenue-total"><strong>{revenueTotal.toLocaleString("ar-YE")} ريال</strong><span>إجمالي الإيرادات المؤكدة</span></div>}
-        <div className="admin-count">عدد السجلات المعروضة: <strong>{rows.length}</strong>{rows.length===100?" — تم عرض أحدث 100 سجل":""}</div>
-        {rows.length===0?<div className="empty-state">لا توجد بيانات في هذا القسم حالياً.</div>:<div className="admin-v2-records">{rows.map((row,index)=><article className="admin-v2-record" key={String(row.id??index)}><div className="admin-v2-record-title"><strong>{String(row.title??row.organization_name??row.display_name??row.profession_name??row.name_ar??(row.action?formatValue("action",row.action):undefined)??row.reason??(active==="payments"?"عملية دفع":active==="jobs"?"وظيفة": "سجل"))}</strong><span>{formatValue(row.status!==undefined?"status":row.verification_status!==undefined?"verification_status":row.role!==undefined?"role":"",row.status??row.verification_status??row.role??"")}</span></div><dl>{Object.entries(row).filter(([key])=>!["id","title","organization_name","display_name","name_ar","action","reason","slug","parent_id","sort_order","metadata"].includes(key)&&!key.endsWith("_id")).slice(0,12).map(([key,value])=><div key={key}><dt>{labels[key]??key.replace(/_/g," ")}</dt><dd>{formatValue(key,value)}</dd></div>)}</dl>
+        <div className="admin-count">{active==="payments"?"عمليات الدفع":"عدد السجلات المعروضة"}: <strong>{active==="payments"?paymentCount:rows.length}</strong>{active==="payments"?` — الصفحة ${paymentPage+1} من ${Math.max(1,Math.ceil(paymentCount/100))}`:rows.length===100?" — تم عرض أحدث 100 سجل":""}</div>
+        {active==="payments"&&<div className="admin-actions" aria-label="التنقل بين صفحات المدفوعات"><button className="secondary-button" disabled={busy||paymentPage===0} onClick={()=>void loadSection("payments",paymentPage-1)}>الدفعات الأحدث</button><button className="secondary-button" disabled={busy||(paymentPage+1)*100>=paymentCount} onClick={()=>void loadSection("payments",paymentPage+1)}>الدفعات الأقدم</button></div>}
+        {rows.length===0?<div className="empty-state">لا توجد بيانات في هذا القسم حالياً.</div>:<div className="admin-v2-records">{rows.map((row,index)=><article className="admin-v2-record" key={String(row.id??index)}><div className="admin-v2-record-title"><strong>{String(row.title??row.organization_name??row.display_name??row.profession_name??row.name_ar??(row.action?formatValue("action",row.action):undefined)??row.reason??(active==="payments"?"عملية دفع":active==="jobs"?"وظيفة": "سجل"))}</strong><span>{formatValue(row.status!==undefined?"status":row.verification_status!==undefined?"verification_status":row.role!==undefined?"role":"",row.status??row.verification_status??row.role??"")}</span></div><dl>{Object.entries(row).filter(([key])=>!["id","title","organization_name","display_name","name_ar","action","reason","slug","parent_id","sort_order","metadata"].includes(key)&&(!key.endsWith("_id")||(active==="payments"&&["job_id","seeker_request_id","contact_unlock_id","employer_search_session_id"].includes(key)))).slice(0,16).map(([key,value])=><div key={key}><dt>{labels[key]??key.replace(/_/g," ")}</dt><dd>{formatValue(key,value)}</dd></div>)}</dl>
           {active==="payments"&&row.provider==="manual"&&(row.status==="pending"||row.status==="under_review")&&<div className="admin-payment-review">
             <label className="auth-field"><span>سبب الرفض (عند الرفض)</span><textarea rows={2} value={note} onChange={event=>setNote(event.target.value)} placeholder="اختياري عند القبول، مطلوب عند الرفض"/></label>
             <div className="admin-actions"><button className="primary-button" disabled={busy} onClick={()=>void reviewManualPayment(String(row.id),true)}><CheckCircle2 size={16}/> قبول الدفع وتفعيل الخدمة</button><button className="secondary-button" disabled={busy} onClick={()=>void reviewManualPayment(String(row.id),false)}><XCircle size={16}/> رفض الطلب</button></div>
