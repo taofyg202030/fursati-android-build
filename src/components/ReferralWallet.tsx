@@ -59,7 +59,7 @@ export default function ReferralWallet() {
       <article className="is-approved"><strong>{money(wallet.approved_yer)}</strong><span>المبلغ المعتمد للصرف</span></article>
       <article><strong>{money(wallet.paid_yer)}</strong><span>إجمالي ما تم صرفه</span></article>
     </div>
-    <p className="referral-wallet-note">لا تُحتسب عمولة التسجيل وحده. تُضاف 50 ريالاً مرة واحدة فقط بعد تأكيد أول رسوم نشر وظيفة أو طلب باحث عن عمل. لا تنتقل عمولات المدعوين إلى صاحب الرابط الأعلى.</p>
+    <p className="referral-wallet-note">لا تُحتسب عمولة التسجيل وحده. تُضاف 50 ريالاً مرة واحدة فقط بعد تأكيد أول رسوم نشر وظيفة أو طلب باحث عن عمل أو بحث مدفوع عن موظفين لصاحب المؤسسة. لا تنتقل عمولات المدعوين إلى صاحب الرابط الأعلى.</p>
     <div className="referral-history">
       <h4>سجل العمولات</h4>
       {busy ? <p className="profile-hint">جارٍ تحميل السجل…</p> : wallet.commissions.length === 0 ? <p className="empty-state">لم تُسجّل عمولات بعد. شارك رابطك مع أصدقائك.</p> : wallet.commissions.map((item, index) => <article key={item.qualified_at + "-" + index}>
