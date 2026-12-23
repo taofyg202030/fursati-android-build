@@ -23,7 +23,7 @@ export default function ReferralWallet() {
   const referralLink = useMemo(() => {
     const configuredUrl = import.meta.env.VITE_PUBLIC_APP_URL?.trim();
     const publicBase = configuredUrl || (window.location.protocol === "https:" ? window.location.origin : "");
-    return wallet.referral_code && publicBase ? publicBase.replace(/\\/$/, "") + "/?ref=" + encodeURIComponent(wallet.referral_code) : "";
+    return wallet.referral_code && publicBase ? publicBase.replace(/\/+$/, "") + "/?ref=" + encodeURIComponent(wallet.referral_code) : "";
   }, [wallet.referral_code]);
   const load = useCallback(async () => {
     if (!supabase) { setError("الاتصال بقاعدة البيانات غير متاح."); setBusy(false); return; }
