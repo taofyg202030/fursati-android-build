@@ -7,7 +7,7 @@ import {
   Wallet, XCircle
 } from "lucide-react";
 
-type SectionKey = "users" | "verification" | "jobs" | "requests" | "payments" | "revenue" | "reports" | "audit" | "categories" | "contact";
+type SectionKey = "users" | "account_verification" | "verification" | "publication_review" | "jobs" | "requests" | "payments" | "revenue" | "reports" | "audit" | "categories" | "contact";
 type DataRow = Record<string, unknown>;
 type RequestRow = {
   user_id: string; organization_name: string; organization_type: string | null;
@@ -17,7 +17,9 @@ type RequestRow = {
 };
 const sections: {id:SectionKey;label:string;icon:typeof Users;description:string}[] = [
   {id:"users",label:"المستخدمون",icon:Users,description:"حسابات المستخدمين وحالاتها"},
-  {id:"verification",label:"مراجعة التوثيق",icon:ShieldCheck,description:"طلبات المؤسسات المنتظرة للمراجعة"},
+  {id:"account_verification",label:"توثيق حسابات الأشخاص",icon:Users,description:"مراجعة بيانات حساب الباحث عند التسجيل"},
+  {id:"verification",label:"توثيق المؤسسات",icon:ShieldCheck,description:"مراجعة مستندات المؤسسات"},
+  {id:"publication_review",label:"الموافقة على النشر",icon:ClipboardList,description:"طلبات ووظائف مدفوعة بانتظار موافقة الإدارة"},
   {id:"jobs",label:"الوظائف",icon:BriefcaseBusiness,description:"الوظائف المنشورة وحالاتها"},
   {id:"requests",label:"الطلبات",icon:ClipboardList,description:"طلبات التقديم وطلبات الباحثين عن عمل"},
   {id:"payments",label:"المدفوعات",icon:Wallet,description:"طلبات الدفع والإيصالات وحالات التحقق"},
@@ -123,6 +125,7 @@ export default function AdminDashboard() {
   const [allowed,setAllowed]=useState(false),[checked,setChecked]=useState(false),[,setAdminUserId]=useState("");
   const [active,setActive]=useState<SectionKey|null>(null);
   const [rows,setRows]=useState<DataRow[]>([]),[verification,setVerification]=useState<RequestRow[]>([]);
+  const [accountReviews,setAccountReviews]=useState<DataRow[]>([]),[publicationReviews,setPublicationReviews]=useState<DataRow[]>([]);
   const [showUnpaidPayments,setShowUnpaidPayments]=useState(false);
   const [contactMessages,setContactMessages]=useState<DataRow[]>([]),[revenueTotal,setRevenueTotal]=useState(0);
   const [categoryDrafts,setCategoryDrafts]=useState<Record<string,string>>({});
@@ -179,10 +182,16 @@ export default function AdminDashboard() {
   },[]);
   const loadSection=useCallback(async(key:SectionKey)=>{
     if(!supabase)return;
-    setBusy(true);setError("");setRows([]);setVerification([]);setContactMessages([]);setRevenueTotal(0);setSelected(null);
+    setBusy(true);setError("");setRows([]);setVerification([]);setAccountReviews([]);setPublicationReviews([]);setContactMessages([]);setRevenueTotal(0);setSelected(null);
     try{
       const ok=await checkAdmin();if(!ok)throw new Error("هذه الصفحة مخصصة للمسؤول فقط.");
-      if(key==="verification"){
+      if(key==="account_verification"){
+        const {data,error:e}=await supabase.rpc("admin_list_pending_job_seeker_profiles");
+        if(e)throw e;setAccountReviews((data??[]) as DataRow[]);
+      }else if(key==="publication_review"){
+        const {data,error:e}=await supabase.rpc("admin_list_paid_publication_reviews");
+        if(e)throw e;setPublicationReviews(await addProfileNames((data??[]) as DataRow[],["user_id"]));
+      }else if(key==="verification"){
         const {data,error:e}=await supabase.from("employer_profiles").select("user_id, organization_name, organization_type, description, identity_document_path, work_card_path, commercial_register_path, submitted_at, profiles!employer_profiles_user_id_fkey(display_name, city, email, phone_number)").eq("verification_status","pending").order("submitted_at",{ascending:true});
         if(e)throw e;setVerification((data??[]) as unknown as RequestRow[]);
       }else if(key==="requests"){
@@ -368,6 +377,30 @@ export default function AdminDashboard() {
     else{setNotice("تم تحديث حالة التصنيف.");await loadSection("categories");}
     setBusy(false);
   };
+  const reviewAccount=async(userId:string,decision:"verified"|"rejected")=>{
+    if(!supabase)return;
+    if(decision==="rejected"&&note.trim().length<3){setError("اكتب ملاحظة واضحة عند رفض توثيق الحساب.");return;}
+    setBusy(true);setError("");setNotice("");
+    try{
+      const {error:e}=await supabase.rpc("review_job_seeker_profile",{p_user_id:userId,p_decision:decision,p_note:note.trim()||null});
+      if(e)throw e;
+      setNote("");setNotice(decision==="verified"?"تم توثيق حساب الشخص وإشعاره.":"تم رفض توثيق الحساب وإشعار صاحبه.");
+      await loadSection("account_verification");
+    }catch(cause){setError(toArabicError(cause,"تعذر حفظ قرار توثيق الحساب."));}
+    finally{setBusy(false);}
+  };
+  const reviewPublication=async(itemType:string,itemId:string,decision:"approved"|"rejected")=>{
+    if(!supabase)return;
+    if(decision==="rejected"&&note.trim().length<3){setError("اكتب سبب رفض النشر بوضوح.");return;}
+    setBusy(true);setError("");setNotice("");
+    try{
+      const {error:e}=await supabase.rpc("review_paid_publication",{p_item_type:itemType,p_item_id:itemId,p_decision:decision,p_note:note.trim()||null});
+      if(e)throw e;
+      setNote("");setNotice(decision==="approved"?"تمت الموافقة على النشر وإشعار صاحبه.":"تم رفض النشر وإشعار صاحبه.");
+      await loadSection("publication_review");
+    }catch(cause){setError(toArabicError(cause,"تعذر حفظ قرار النشر."));}
+    finally{setBusy(false);}
+  };
   const review=async(decision:"verified"|"rejected")=>{
     if(!supabase||!selected)return;
     if(decision==="rejected"&&note.trim().length<3){setError("اكتب سبب الرفض أو النواقص بوضوح.");return;}
@@ -395,7 +428,24 @@ export default function AdminDashboard() {
     </>:<>
       <div className="admin-v2-section-head"><button onClick={()=>{setActive(null);setSelected(null);setError("");setNotice("");}}><ArrowRight size={17}/> رجوع للوحة الإدارة</button><h3>{activeSection?.label}</h3><p>{activeSection?.description}</p></div>
       {active==="contact"&&<div className="empty-state">تم نقل رسائل المستخدمين والزوار إلى تبويب «المحادثات» في القائمة الرئيسية.</div>}
-      {active==="verification"?<>
+      {active==="account_verification"?<>
+        <div className="admin-count">حسابات أشخاص بانتظار مراجعة بياناتها: <strong>{accountReviews.length}</strong></div>
+        {accountReviews.length===0?<div className="empty-state">لا توجد حسابات أشخاص بانتظار التوثيق حالياً.</div>:<div className="admin-v2-records">{accountReviews.map(row=><article className="admin-v2-record" key={String(row.user_id)}>
+          <div className="admin-v2-record-title"><strong>{String(row.display_name||"اسم غير متوفر")}</strong><span>بانتظار التوثيق</span></div>
+          <dl>{[["phone_number","الهاتف"],["email","البريد الإلكتروني"],["city","المدينة"],["created_at","تاريخ التسجيل"],["profession","المهنة"],["age","العمر"],["experience_years","سنوات الخبرة"],["previous_work","الخبرة السابقة"],["bio","النبذة المهنية"],["skills","المهارات"],["work_shift","فترة العمل"],["employment_type","نوع العمل"]].map(([key,label])=><div key={key}><dt>{label}</dt><dd>{formatValue(key,row[key])}</dd></div>)}</dl>
+          <label className="auth-field"><span>ملاحظة المراجعة (إلزامية عند الرفض)</span><textarea rows={2} value={note} onChange={event=>setNote(event.target.value)} placeholder="ملاحظة لصاحب الحساب"/></label>
+          <div className="admin-actions"><button className="primary-button" disabled={busy} onClick={()=>void reviewAccount(String(row.user_id),"verified")}><CheckCircle2 size={16}/> توثيق الحساب</button><button className="secondary-button" disabled={busy} onClick={()=>void reviewAccount(String(row.user_id),"rejected")}><XCircle size={16}/> رفض التوثيق</button></div>
+        </article>)}</div>}
+      </>:active==="publication_review"?<>
+        <div className="admin-count">طلبات نشر مدفوعة بانتظار الموافقة: <strong>{publicationReviews.length}</strong></div>
+        {publicationReviews.length===0?<div className="empty-state">لا توجد طلبات نشر مدفوعة بانتظار المراجعة.</div>:<div className="admin-v2-records">{publicationReviews.map(row=><article className="admin-v2-record" key={String(row.item_type)+String(row.item_id)}>
+          <div className="admin-v2-record-title"><strong>{String(row.title||"طلب نشر")}</strong><span>{row.item_type==="job"?"وظيفة":"طلب باحث عن عمل"}</span></div>
+          <dl><div><dt>صاحب الطلب</dt><dd>{String(row.organization_name||row.user_id_name||"—")}</dd></div><div><dt>المدينة</dt><dd>{String(row.city||"—")}</dd></div><div><dt>الوصف</dt><dd>{String(row.description||"—")}</dd></div><div><dt>تاريخ الطلب</dt><dd>{formatValue("created_at",row.created_at)}</dd></div><div><dt>تأكيد الدفع</dt><dd>{formatValue("verified_at",row.payment_verified_at)}</dd></div><div><dt>الحساب موثق</dt><dd>{row.account_verified?"نعم":"لا"}</dd></div></dl>
+          <label className="auth-field"><span>ملاحظة (إلزامية عند الرفض)</span><textarea rows={2} value={note} onChange={event=>setNote(event.target.value)} placeholder="سبب الرفض أو ملاحظات المراجعة"/></label>
+          <div className="admin-actions"><button className="primary-button" disabled={busy||row.account_verified!==true} onClick={()=>void reviewPublication(String(row.item_type),String(row.item_id),"approved")}><CheckCircle2 size={16}/> الموافقة على النشر</button><button className="secondary-button" disabled={busy} onClick={()=>void reviewPublication(String(row.item_type),String(row.item_id),"rejected")}><XCircle size={16}/> رفض النشر</button></div>
+          {row.account_verified!==true&&<p className="profile-hint">لا يمكن الموافقة قبل توثيق حساب صاحب الطلب أو المؤسسة.</p>}
+        </article>)}</div>}
+      </>:active==="verification"?<>
         <div className="admin-count">طلبات قيد المراجعة: <strong>{verification.length}</strong></div>
         {verification.length===0?<div className="empty-state">لا توجد طلبات توثيق معلّقة حالياً.</div>:verification.map(row=><button className="verification-row" key={row.user_id} onClick={()=>{setSelected(row);setLinks({});setNote("");}}>
           <strong>{row.organization_name}</strong><span>المسؤول: {row.profiles?.display_name||"بدون اسم"}</span><span>المدينة: {row.profiles?.city||"—"}</span><small>{row.submitted_at?new Date(row.submitted_at).toLocaleString("ar-YE"):"وقت الإرسال غير متوفر"}</small>
