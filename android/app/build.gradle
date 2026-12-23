@@ -1,10 +1,10 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace "app.fursati.alamal"
+    namespace "app.fursati.alamal.test"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "app.fursati.alamal.test"
+        applicationId "app.fursati.alamal"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
