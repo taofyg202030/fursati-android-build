@@ -259,7 +259,7 @@ export default function AdminDashboard() {
           }
         }
       }else{
-        const specs:Record<Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact">,{table:string;select:string;sort:string}> = {
+        const specs:Record<Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact"|"referrals">,{table:string;select:string;sort:string}> = {
           users:{table:"profiles",select:"id, display_name, role, city, email, phone_number, is_active, created_at",sort:"created_at"},
           jobs:{table:"jobs",select:"id, title, city, status, employment_type, employer_id, created_at",sort:"created_at"},
           payments:{table:"payment_transactions",select:"id, payer_id, purpose, amount_yer, provider, provider_reference, wallet_name, wallet_account_number, receipt_number, review_note, status, verified_at, contact_unlock_id, created_at",sort:"created_at"},
