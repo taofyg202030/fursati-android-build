@@ -3,6 +3,8 @@ name: Android APK
 on:
   push:
     branches: [main, work/fursati-production-review-20261224]
+  pull_request:
+    branches: [feature/manual-wallet-payment-review]
   workflow_dispatch:
 
 permissions:
