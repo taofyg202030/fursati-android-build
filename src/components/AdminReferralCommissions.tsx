@@ -68,6 +68,19 @@ export default function AdminReferralCommissions() {
     setBusy(false);
   };
 
+  const reverse = async (row: ReferralRow) => {
+    if (!supabase || !row.commission_id) return;
+    const reason = notes[row.commission_id] || "";
+    if (reason.trim().length < 3) { setError("اكتب سبب استبعاد العمولة قبل تسجيل القرار."); return; }
+    setBusy(true); setError(""); setNotice("");
+    const { error: requestError } = await supabase.rpc("admin_reverse_referral_commission", {
+      p_commission_id: row.commission_id, p_note: reason.trim()
+    });
+    if (requestError) setError(toArabicError(requestError, "تعذر استبعاد العمولة."));
+    else { setNotice("تم استبعاد العمولة المحددة."); setNotes(old => ({ ...old, [row.commission_id!]: "" })); await load(); }
+    setBusy(false);
+  };
+
   const payMonth = async (group: MonthGroup) => {
     if (!supabase) return;
     setBusy(true); setError(""); setNotice("");
@@ -129,9 +142,12 @@ export default function AdminReferralCommissions() {
           <div><dt>تاريخ الصرف</dt><dd>{row.paid_at ? new Date(row.paid_at).toLocaleString("ar-YE") : "—"}</dd></div>
           <div><dt>مرجع الصرف</dt><dd>{row.payment_reference || "—"}</dd></div>
         </dl>
-        {row.commission_status === "pending" && row.commission_id && <div className="admin-payment-review">
-          <label className="auth-field"><span>ملاحظة داخلية (اختيارية)</span><input value={notes[row.commission_id] || ""} onChange={event => setNotes(old => ({ ...old, [row.commission_id!]: event.target.value }))} placeholder="ملاحظة المراجعة"/></label>
-          <button className="primary-button" disabled={busy} onClick={() => void approve(row)}><CheckCircle2 size={16}/> اعتماد عمولة هذا الشخص</button>
+        {(row.commission_status === "pending" || row.commission_status === "approved") && row.commission_id && <div className="admin-payment-review">
+          <label className="auth-field"><span>سبب الاستبعاد (إلزامي عند الاستبعاد)</span><input value={notes[row.commission_id] || ""} onChange={event => setNotes(old => ({ ...old, [row.commission_id!]: event.target.value }))} placeholder="سبب الاستبعاد أو ملاحظة المراجعة"/></label>
+          <div className="admin-actions">
+            {row.commission_status === "pending" && <button className="primary-button" disabled={busy} onClick={() => void approve(row)}><CheckCircle2 size={16}/> اعتماد عمولة هذا الشخص</button>}
+            <button className="secondary-button" disabled={busy} onClick={() => void reverse(row)}>استبعاد العمولة</button>
+          </div>
         </div>}
       </article>)}
     </div>}
