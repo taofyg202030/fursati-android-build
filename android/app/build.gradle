@@ -4,7 +4,7 @@ android {
     namespace "app.fursati.alamal"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "app.fursati.alamal"
+        applicationId "app.fursati.alamal.test"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
@@ -16,8 +16,22 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            def ksFile = findProperty("FURSATI_RELEASE_STORE_FILE")
+            if (!ksFile) {
+                throw new GradleException("Missing FURSATI_RELEASE_STORE_FILE")
+            }
+            storeFile file(ksFile)
+            storePassword findProperty("FURSATI_RELEASE_STORE_PASSWORD")
+            keyAlias findProperty("FURSATI_RELEASE_KEY_ALIAS")
+            keyPassword findProperty("FURSATI_RELEASE_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
-import AdminSupportMessages from "./AdminSupportMessages";
-import AdminGuestSupport from "./AdminGuestSupport";
 import {
   ArrowRight, BriefcaseBusiness, CheckCircle2, ClipboardList, FileText,
   Flag, FolderTree, Mail, RefreshCw, ScrollText, ShieldCheck, Users,
@@ -37,7 +35,6 @@ const labels: Record<string,string> = {
   submitted_at:"تاريخ الإرسال", updated_at:"تاريخ آخر تحديث", amount_yer:"المبلغ (ريال)",
   purpose:"الغرض", provider:"وسيلة الدفع", provider_reference:"مرجع التحويل",
   wallet_name:"المحفظة", wallet_account_number:"رقم حساب التحويل",
-  reviewed_by:"المسؤول الذي راجع الدفع", reviewed_at:"تاريخ المراجعة",
   payer_id:"صاحب عملية الدفع", employer_id:"صاحب الوظيفة", job_id:"رقم الوظيفة",
   seeker_request_id:"رقم طلب العمل", contact_unlock_id:"رقم طلب التواصل",
   employer_search_session_id:"رقم جلسة البحث", covers_other_share:"يشمل حصة الطرف الآخر",
@@ -60,6 +57,31 @@ const labels: Record<string,string> = {
   parent_id:"التصنيف الرئيسي", slug:"الرابط المختصر", sort_order:"ترتيب التصنيف",
   profession_fields:"متطلبات المهنة", resolved_at:"تاريخ المعالجة"
 };
+const formatProfessionFields = (value:unknown):string => {
+  let parsed = value;
+  if (typeof parsed === "string") {
+    try { parsed = JSON.parse(parsed); }
+    catch { return String(value).trim() || "—"; }
+  }
+  if (!Array.isArray(parsed)) {
+    if (parsed && typeof parsed === "object") parsed = [parsed];
+    else return "—";
+  }
+  return (parsed as unknown[]).map(item => {
+    if (Array.isArray(item)) {
+      const values = item.filter(v => typeof v === "string" || typeof v === "number").map(String);
+      return values.find(v => /[\u0600-\u06FF]/.test(v)) ?? values[values.length - 1] ?? "";
+    }
+    if (item && typeof item === "object") {
+      const field = item as Record<string, unknown>;
+      const keys = ["label", "label_ar", "name_ar", "title_ar", "field_label", "arabic_label", "placeholder", "name", "title"];
+      const label = keys.map(key => field[key]).find(v => (typeof v === "string" && /[\u0600-\u06FF]/.test(v)) || (typeof v === "number"));
+      return label == null ? "حقل إضافي" : String(label);
+    }
+    return String(item ?? "");
+  }).filter(Boolean).join("، ") || "—";
+};
+
 const formatValue = (key:string,value:unknown) => {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "boolean") return value ? "نعم" : "لا";
@@ -92,14 +114,16 @@ const formatValue = (key:string,value:unknown) => {
     const purposes:Record<string,string> = {contact_unlock:"فتح أو تجديد التواصل",job_publish:"نشر وظيفة",job_promote:"ترويج وظيفة",seeker_request_publish:"نشر طلب عمل",registration:"رسوم التسجيل",employer_search:"نشر بحث عن موظفين"};
     return purposes[String(value)] ?? String(value);
   }
-  if (Array.isArray(value)) return key === "profession_fields" ? value.map(item => Array.isArray(item) ? String(item[1] ?? item[0] ?? "") : String(item)).filter(Boolean).join("، ") : value.map(String).join("، ");
+  if (key === "profession_fields") return formatProfessionFields(value);
+  if (Array.isArray(value)) return value.map(String).join("، ");
   if (typeof value === "object") return key === "metadata" ? "تفاصيل إضافية محفوظة في سجل التدقيق" : "تفاصيل محفوظة";
   return String(value);
 };
 export default function AdminDashboard() {
-  const [allowed,setAllowed]=useState(false),[checked,setChecked]=useState(false),[adminUserId,setAdminUserId]=useState("");
+  const [allowed,setAllowed]=useState(false),[checked,setChecked]=useState(false),[,setAdminUserId]=useState("");
   const [active,setActive]=useState<SectionKey|null>(null);
   const [rows,setRows]=useState<DataRow[]>([]),[verification,setVerification]=useState<RequestRow[]>([]);
+  const [showUnpaidPayments,setShowUnpaidPayments]=useState(false);
   const [contactMessages,setContactMessages]=useState<DataRow[]>([]),[revenueTotal,setRevenueTotal]=useState(0);
   const [categoryDrafts,setCategoryDrafts]=useState<Record<string,string>>({});
   const [summary,setSummary]=useState({users:0,pending:0,jobs:0,contacts:0,revenue:0});
@@ -211,21 +235,29 @@ export default function AdminDashboard() {
         }
       }else{
         const specs:Record<Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact">,{table:string;select:string;sort:string}> = {
-          users:{table:"profiles",select:"id, display_name, role, city, email, phone_number, is_active, registration_paid, created_at",sort:"created_at"},
+          users:{table:"profiles",select:"id, display_name, role, city, email, phone_number, is_active, created_at",sort:"created_at"},
           jobs:{table:"jobs",select:"id, title, city, status, employment_type, employer_id, created_at",sort:"created_at"},
-          payments:{table:"payment_transactions",select:"id, payer_id, purpose, amount_yer, provider, provider_reference, wallet_name, wallet_account_number, receipt_number, review_note, reviewed_by, reviewed_at, status, verified_at, created_at",sort:"created_at"},
+          payments:{table:"payment_transactions",select:"id, payer_id, purpose, amount_yer, provider, provider_reference, wallet_name, wallet_account_number, receipt_number, review_note, status, verified_at, created_at",sort:"created_at"},
           reports:{table:"reports",select:"id, reporter_id, target_user_id, job_id, reason, details, status, reviewed_by, created_at, resolved_at",sort:"created_at"},
           audit:{table:"audit_logs",select:"id, actor_id, action, entity_type, entity_id, metadata, created_at",sort:"created_at"},
           categories:{table:"job_categories",select:"id, name_ar, slug, parent_id, is_active, sort_order, profession_fields",sort:"sort_order"},
         };
         const spec=specs[key as Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact">];
-        let query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:false}).limit(100);
+        let query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:false}).limit(key==="payments"?500:100);
         if(key==="categories")query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:true}).limit(200);
         const {data,error:e}=await query;if(e)throw e;
         const sourceRows=(data??[]) as unknown as DataRow[];
         const nameFields=key==="jobs"?["employer_id"]:key==="payments"?["payer_id"]:
           key==="reports"?["reporter_id","target_user_id","reviewed_by"]:key==="audit"?["actor_id"]:[];
-        setRows(nameFields.length?await addProfileNames(sourceRows,nameFields):sourceRows);
+        const orderedRows=key==="categories"?[...sourceRows].sort((a,b)=>{
+            const aChild=a.parent_id!==null&&a.parent_id!==undefined;
+            const bChild=b.parent_id!==null&&b.parent_id!==undefined;
+            if(aChild!==bChild)return aChild?1:-1;
+            const parentName=(row:DataRow)=>String(sourceRows.find(parent=>String(parent.id)===String(row.parent_id))?.name_ar??"");
+            const parentOrder=parentName(a).localeCompare(parentName(b),"ar");
+            return parentOrder||Number(a.sort_order??0)-Number(b.sort_order??0);
+          }):sourceRows;
+          setRows(nameFields.length?await addProfileNames(sourceRows,nameFields):orderedRows);
       }
       setActive(key);
     }catch(cause){setError(toArabicError(cause,"تعذر تحميل بيانات هذا القسم."));}
@@ -238,6 +270,14 @@ export default function AdminDashboard() {
     finally{setBusy(false);}
   },[checkAdmin,loadSummary]);
   useEffect(()=>{void loadHome();},[loadHome]);
+  const visibleRows=active==="payments"&&!showUnpaidPayments
+    ?rows.filter(row=>{
+      const status=String(row.status??"").toLowerCase();
+      const provider=String(row.provider??"").toLowerCase();
+      const unpaid=["awaiting_payment","pending_payment","not_paid","unpaid","not_submitted"];
+      return !unpaid.includes(status)&&!(status==="pending"&&provider!=="manual");
+    })
+    :rows;
 
   const openDocument=async(path:string|null,label:string)=>{
     if(!supabase||!path)return;
@@ -273,10 +313,10 @@ export default function AdminDashboard() {
     try{
       const ok=await checkAdmin();if(!ok)throw new Error("هذه الصفحة مخصصة للمسؤول فقط.");
       const {data,error:e}=await supabase.from("payment_transactions")
-        .select("id,payer_id,purpose,amount_yer,provider,provider_reference,wallet_name,wallet_account_number,receipt_number,review_note,reviewed_by,reviewed_at,status,verified_at,created_at,job_id")
+        .select("id,payer_id,purpose,amount_yer,provider,provider_reference,wallet_name,wallet_account_number,receipt_number,review_note,status,verified_at,created_at,job_id")
         .eq("job_id",jobId).order("created_at",{ascending:false});
       if(e)throw e;
-      setRows(await addProfileNames((data??[]) as DataRow[],["payer_id","reviewed_by"]));
+      setRows(await addProfileNames((data??[]) as DataRow[],["payer_id"]));
       setActive("payments");
       if(!(data??[]).length)setNotice("لا توجد عمليات دفع مرتبطة بهذه الوظيفة حتى الآن.");
     }catch(cause){setError(toArabicError(cause,"تعذر تحميل عمليات الدفع المرتبطة بالوظيفة."));}
@@ -354,7 +394,7 @@ export default function AdminDashboard() {
       <div className="admin-v2-menu">{sections.map(item=>{const Icon=item.icon;return <button key={item.id} onClick={()=>void loadSection(item.id)}><span className="admin-v2-icon"><Icon size={21}/></span><span className="admin-v2-menu-copy"><strong>{item.label}</strong><small>{item.description}</small></span><ArrowRight size={17}/></button>;})}</div>
     </>:<>
       <div className="admin-v2-section-head"><button onClick={()=>{setActive(null);setSelected(null);setError("");setNotice("");}}><ArrowRight size={17}/> رجوع للوحة الإدارة</button><h3>{activeSection?.label}</h3><p>{activeSection?.description}</p></div>
-      {active==="contact"&&<><AdminSupportMessages isAdmin={true} userId={adminUserId}/><div className="admin-count">محادثات الزوار غير المسجلين</div><AdminGuestSupport/></>}
+      {active==="contact"&&<div className="empty-state">تم نقل رسائل المستخدمين والزوار إلى تبويب «المحادثات» في القائمة الرئيسية.</div>}
       {active==="verification"?<>
         <div className="admin-count">طلبات قيد المراجعة: <strong>{verification.length}</strong></div>
         {verification.length===0?<div className="empty-state">لا توجد طلبات توثيق معلّقة حالياً.</div>:verification.map(row=><button className="verification-row" key={row.user_id} onClick={()=>{setSelected(row);setLinks({});setNote("");}}>
@@ -367,8 +407,8 @@ export default function AdminDashboard() {
         </div>}
       </>:<>
         {active==="revenue"&&<div className="admin-v2-revenue-total"><strong>{revenueTotal.toLocaleString("ar-YE")} ريال</strong><span>إجمالي الإيرادات المؤكدة</span></div>}
-        <div className="admin-count">عدد السجلات المعروضة: <strong>{rows.length}</strong>{rows.length===100?" — تم عرض أحدث 100 سجل":""}</div>
-        {rows.length===0?<div className="empty-state">لا توجد بيانات في هذا القسم حالياً.</div>:<div className="admin-v2-records">{rows.map((row,index)=><article className="admin-v2-record" key={String(row.id??index)}><div className="admin-v2-record-title"><strong>{String(row.title??row.organization_name??row.display_name??row.profession_name??row.name_ar??(row.action?formatValue("action",row.action):undefined)??row.reason??(active==="payments"?"عملية دفع":active==="jobs"?"وظيفة": "سجل"))}</strong><span>{formatValue(row.status!==undefined?"status":row.verification_status!==undefined?"verification_status":row.role!==undefined?"role":"",row.status??row.verification_status??row.role??"")}</span></div><dl>{Object.entries(row).filter(([key])=>!["id","title","organization_name","display_name","name_ar","action","reason","slug","parent_id","sort_order","metadata"].includes(key)&&!key.endsWith("_id")).slice(0,12).map(([key,value])=><div key={key}><dt>{labels[key]??key.replace(/_/g," ")}</dt><dd>{formatValue(key,value)}</dd></div>)}</dl>
+        <div className="admin-count">عدد السجلات المعروضة: <strong>{visibleRows.length}</strong>{active==="payments"?" — الحد الأقصى 500 عملية":rows.length===100?" — تم عرض أحدث 100 سجل":""}</div>
+        {visibleRows.length===0?<div className="empty-state">لا توجد بيانات في هذا القسم حالياً.</div>:<div className="admin-v2-records">{visibleRows.map((row,index)=><article className="admin-v2-record" key={String(row.id??index)}><div className="admin-v2-record-title"><strong>{String(row.title??row.organization_name??row.display_name??row.profession_name??row.name_ar??(row.action?formatValue("action",row.action):undefined)??row.reason??(active==="payments"?"عملية دفع":active==="jobs"?"وظيفة": "سجل"))}</strong><span>{formatValue(row.status!==undefined?"status":row.verification_status!==undefined?"verification_status":row.role!==undefined?"role":"",row.status??row.verification_status??row.role??"")}</span></div>{active==="categories"&&<div className="admin-category-kind"><span>{row.parent_id===null||row.parent_id===undefined?"تصنيف رئيسي":"مهنة فرعية"}</span>{row.parent_id!==null&&row.parent_id!==undefined&&<span>التصنيف الرئيسي: {String(rows.find(parent=>String(parent.id)===String(row.parent_id))?.name_ar??"غير موجود")}</span>}</div>}<dl>{Object.entries(row).filter(([key])=>!["id","title","organization_name","display_name","name_ar","action","reason","slug","parent_id","sort_order","metadata"].includes(key)&&!key.endsWith("_id")).slice(0,12).map(([key,value])=><div key={key}><dt>{labels[key]??key.replace(/_/g," ")}</dt><dd>{formatValue(key,value)}</dd></div>)}</dl>
           {active==="payments"&&row.provider==="manual"&&(row.status==="pending"||row.status==="under_review")&&<div className="admin-payment-review">
             <label className="auth-field"><span>سبب الرفض (عند الرفض)</span><textarea rows={2} value={note} onChange={event=>setNote(event.target.value)} placeholder="اختياري عند القبول، مطلوب عند الرفض"/></label>
             <div className="admin-actions"><button className="primary-button" disabled={busy} onClick={()=>void reviewManualPayment(String(row.id),true)}><CheckCircle2 size={16}/> قبول الدفع وتفعيل الخدمة</button><button className="secondary-button" disabled={busy} onClick={()=>void reviewManualPayment(String(row.id),false)}><XCircle size={16}/> رفض الطلب</button></div>
@@ -378,9 +418,10 @@ export default function AdminDashboard() {
           {active==="requests"&&row.record_type==="طلب باحث عن عمل"&&row.status==="published"&&<div className="admin-actions"><button className="secondary-button" disabled={busy} onClick={()=>void closeSeekerRequest(String(row.id))}>إغلاق طلب العمل</button></div>}
           {active==="requests"&&row.record_type==="طلب تقديم على وظيفة"&&row.status!=="rejected"&&row.status!=="withdrawn"&&row.status!=="accepted"&&<div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"reviewing")}>قيد المراجعة</button><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"shortlisted")}>ترشيح</button><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"accepted")}>قبول</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"rejected")}>رفض</button></div>}
           {active==="reports"&&row.status!=="resolved"&&row.status!=="dismissed"&&<div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void updateReportStatus(String(row.id),"reviewing")}>بدء المراجعة</button><button className="text-button" disabled={busy} onClick={()=>void updateReportStatus(String(row.id),"resolved")}>حل البلاغ</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateReportStatus(String(row.id),"dismissed")}>إغلاق دون إجراء</button></div>}
-          {active==="categories"&&Array.isArray(row.profession_fields)&&row.profession_fields.length>0&&<p><strong>البيانات المطلوبة:</strong> {formatValue("profession_fields",row.profession_fields)}</p>}
+          {active==="categories"&&row.profession_fields!=null&&formatProfessionFields(row.profession_fields)!=="—"&&<p><strong>البيانات المطلوبة:</strong> {formatProfessionFields(row.profession_fields)}</p>}
           {active==="categories"&&<div className="admin-category-actions"><input className="admin-category-name-input" aria-label="اسم التصنيف" value={categoryDrafts[String(row.id)]??String(row.name_ar??"")} onChange={event=>setCategoryDrafts(old=>({...old,[String(row.id)]:event.target.value}))}/><div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void updateCategoryName(String(row.id),String(row.name_ar??""))}>حفظ الاسم</button><button className="text-button" disabled={busy} onClick={()=>void toggleCategory(String(row.id),Boolean(row.is_active))}>{row.is_active?"إيقاف التصنيف":"تفعيل التصنيف"}</button></div></div>}
         </article>)}</div>}
+        {active==="payments"&&<div className="admin-actions" style={{marginTop:16}}><button className="secondary-button" disabled={busy} onClick={()=>setShowUnpaidPayments(value=>!value)}>{showUnpaidPayments?"إخفاء العمليات غير المدفوعة":"إظهار العمليات غير المدفوعة"}</button></div>}
         {active==="contact"&&contactMessages.length>0&&<section className="admin-v2-contact-messages"><h4>أحدث رسائل المحادثات</h4>{contactMessages.map(message=><article key={String(message.id)}><strong>المرسل: {String(message.sender_id_name??message.sender_id)}</strong><p>{String(message.body??(message.message_type==="image"?"مرفق صورة":"مرفق صوتي"))}</p><small>{formatValue("created_at",message.created_at)}</small></article>)}</section>}
       </>}
     </>}

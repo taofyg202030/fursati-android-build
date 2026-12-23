@@ -17,6 +17,8 @@ import SeekerRequestsBoard from "./components/SeekerRequestsBoard";
 import EmployerDirectory from "./components/EmployerDirectory";
 import FeaturedJobsTicker from "./components/FeaturedJobsTicker";
 import FounderSupport from "./components/FounderSupport";
+import AdminSupportMessages from "./components/AdminSupportMessages";
+import AdminGuestSupport from "./components/AdminGuestSupport";
 import { Bell, BriefcaseBusiness, Building2, ChevronLeft, CircleUserRound, ClipboardList, Home, Search, Sparkles, MessageCircle } from "lucide-react";
 import "./style.css";
 
@@ -45,6 +47,7 @@ export default function App() {
   const [displayName, setDisplayName] = useState("");
   const [otp, setOtp] = useState("");
   const [authPassword, setAuthPassword] = useState("");
+  const [confirmAuthPassword, setConfirmAuthPassword] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const authRequestLock = useRef(false);
@@ -123,6 +126,10 @@ export default function App() {
       setAuthError("أنشئ كلمة مرور من 8 أحرف على الأقل لاستخدامها عند تسجيل الدخول لاحقاً.");
       return;
     }
+    if (authMode === "signup" && authPassword !== confirmAuthPassword) {
+      setAuthError("كلمتا المرور غير متطابقتين.");
+      return;
+    }
     if (authMode === "login") {
       if (!authPassword) { setAuthError("أدخل كلمة المرور لتسجيل الدخول."); return; }
       authRequestLock.current = true;
@@ -144,19 +151,40 @@ export default function App() {
     authRequestLock.current = true;
     setAuthBusy(true);
     try {
-      const options = {
-        shouldCreateUser: authMode === "signup",
-        data: {
-          display_name: displayName.trim(),
-          account_type: role === "صاحب عمل" ? "employer" : "job_seeker"
+      if (isEmail) {
+        const options = {
+          shouldCreateUser: true,
+          data: {
+            display_name: displayName.trim(),
+            account_type: role === "صاحب عمل" ? "employer" : "job_seeker"
+          }
+        };
+        const result = await supabase.auth.signInWithOtp({ email: identifier, options });
+        if (result.error) throw result.error;
+        setOtpSent(true);
+        setAuthMessage("أرسلنا رمز التحقق إلى بريدك. افحص الوارد والرسائل غير المرغوب فيها.");
+      } else {
+        const result = await supabase.auth.signUp({
+          phone: identifier,
+          password: authPassword,
+          options: {
+            data: {
+              display_name: displayName.trim(),
+              account_type: role === "صاحب عمل" ? "employer" : "job_seeker"
+            }
+          }
+        });
+        if (result.error) throw result.error;
+        if (!result.data.session) {
+          throw new Error("لم يتم تسجيل الدخول مباشرة. تحقق من تعطيل Confirm phone وتفعيل مزود الهاتف في Supabase.");
         }
-      };
-      const result = isEmail
-        ? await supabase.auth.signInWithOtp({ email: identifier, options })
-        : await supabase.auth.signInWithOtp({ phone: identifier, options });
-      if (result.error) throw result.error;
-      setOtpSent(true);
-      setAuthMessage(isEmail ? "أرسلنا رمز التحقق إلى بريدك. افحص الوارد والرسائل غير المرغوب فيها." : "أرسلنا رمز SMS إلى هاتفك.");
+        setOtpSent(false);
+        setOtp("");
+        setAuthPassword("");
+        setConfirmAuthPassword("");
+        setAuthMessage("تم إنشاء حسابك برقم الهاتف وكلمة المرور. يمكنك استخدامهما لتسجيل الدخول لاحقاً.");
+        setTab("account");
+      }
     } catch (error) {
       setAuthError(toArabicError(error, "تعذر إرسال رمز التحقق. تحقق من الإعدادات وحاول مجدداً."));
     } finally {
@@ -246,7 +274,7 @@ export default function App() {
       {tab === "search" && <><div className="profession-workspace"><div className="profession-workspace-heading"><span className="section-kicker">المهنة المختارة</span><h2>{selectedProfession || "كل الوظائف"}</h2><p>تصفح منشورات الشركات الباحثة عن موظفين والوظائف المنشورة، وطلبات الباحثين عن عمل المرتبطة بهذه المهنة. النشر متاح حسب نوع الحساب وصلاحياته.</p><button className="text-button" onClick={() => { setSelectedProfession(""); setSearchTerm(""); setTab("home"); }}>العودة إلى المجالات</button></div><JobsBoard session={session} view="search" initialQuery={searchTerm} initialJobId={sharedJobId} selectedProfessionName={selectedProfession} onRequireAuth={() => setTab("account")} onOpenEmployerDirectory={id => { setPendingEmployerId(id); setTab("companies"); }}/><SeekerRequestsBoard session={session} initialQuery={searchTerm} initialProfessionName={selectedProfession} onRequireAuth={() => setTab("account")}/></div></>}
       {tab === "companies" && <EmployerDirectory session={session} onRequireAuth={() => setTab("account")} onOpenChat={id => { setPendingConversationId(id); setTab("messages"); }} initialEmployerId={pendingEmployerId}/>}
       {tab === "requests" && <ApplicationsPanel session={session}/>}
-      {tab === "messages" && <><FounderSupport session={session}/>{session&&<ChatPanel session={session} initialConversationId={pendingConversationId}/>}</> }
+      {tab === "messages" && <>{isAdmin && session ? <><AdminSupportMessages isAdmin={true} userId={session.user.id}/><AdminGuestSupport/></> : <><FounderSupport session={session}/>{session&&<><AdminSupportMessages isAdmin={false} userId={session.user.id}/><ChatPanel session={session} initialConversationId={pendingConversationId}/></>}</>}</>}
       {tab === "alerts" && <NotificationsPanel session={session}/>}
       {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>تسجيل آمن: رمز عند إنشاء الحساب، وكلمة مرور عند تسجيل الدخول.</p></div>
       <div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> التواصل المجاني مع منشئ التطبيق <span>فتح</span></button></div>
@@ -256,13 +284,14 @@ export default function App() {
           {!recoveryMode && authMode === "signup" && <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>}
           {!recoveryMode && authMode === "signup" && <label className="auth-field"><span>الاسم الظاهر</span><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="اكتب اسمك" autoComplete="name"/></label>}
           {!recoveryMode && <label className="auth-field"><span>كلمة المرور {authMode === "signup" ? "(8 أحرف على الأقل)" : ""}</span><input type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder={authMode === "signup" ? "أنشئ كلمة مرور للحساب" : "أدخل كلمة المرور"} autoComplete={authMode === "signup" ? "new-password" : "current-password"} dir="ltr"/></label>}
+          {!recoveryMode && authMode === "signup" && <label className="auth-field"><span>تأكيد كلمة المرور</span><input type="password" value={confirmAuthPassword} onChange={e => setConfirmAuthPassword(e.target.value)} placeholder="أعد كتابة كلمة المرور" autoComplete="new-password" dir="ltr"/></label>}
           <label className="auth-field"><span>البريد الإلكتروني أو الهاتف</span><input value={authIdentifier} onChange={e => {setAuthIdentifier(e.target.value);setOtpSent(false);}} placeholder="name@example.com أو +9677XXXXXXXX" autoComplete="username" dir="ltr"/></label>
           {!recoveryMode && otpSent && <label className="auth-field"><span>رمز التحقق</span><input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, "").slice(0,8))} placeholder="000000" inputMode="numeric" autoComplete="one-time-code" dir="ltr"/></label>}
           {authError && <p className="auth-error" role="alert">{authError}</p>}
           {authMessage && <p className="auth-success" role="status">{authMessage}</p>}
-          {recoveryMode ? <><button className="primary-button auth-submit" disabled={authBusy} onClick={sendPasswordRecovery}>{authBusy ? "جارٍ الإرسال..." : "إرسال رابط الاستعادة"}</button><button className="text-button" onClick={() => { setRecoveryMode(false); setAuthError(""); setAuthMessage(""); }}>العودة إلى تسجيل الدخول</button></> : !otpSent ? <button className="primary-button auth-submit" disabled={authBusy} onClick={sendOtp}>{authBusy ? (authMode === "login" ? "جارٍ تسجيل الدخول..." : "جارٍ إرسال الرمز...") : (authMode === "login" ? "تسجيل الدخول" : "إنشاء الحساب وإرسال رمز التأكيد")}</button> : <div className="auth-actions"><button className="primary-button" disabled={authBusy} onClick={verifyOtp}>{authBusy ? "جارٍ التحقق..." : "تأكيد الرمز"}</button><button className="text-button" disabled={authBusy} onClick={sendOtp}>إعادة إرسال الرمز</button></div>}
+          {recoveryMode ? <><button className="primary-button auth-submit" disabled={authBusy} onClick={sendPasswordRecovery}>{authBusy ? "جارٍ الإرسال..." : "إرسال رابط الاستعادة"}</button><button className="text-button" onClick={() => { setRecoveryMode(false); setAuthError(""); setAuthMessage(""); }}>العودة إلى تسجيل الدخول</button></> : !otpSent ? <button className="primary-button auth-submit" disabled={authBusy} onClick={sendOtp}>{authBusy ? (authMode === "login" ? "جارٍ تسجيل الدخول..." : (authIdentifier.includes("@") ? "جارٍ إرسال رمز التأكيد..." : "جارٍ إنشاء الحساب...")) : (authMode === "login" ? "تسجيل الدخول" : (authIdentifier.includes("@") ? "إنشاء الحساب وإرسال رمز التأكيد" : "إنشاء الحساب والدخول مباشرة"))}</button> : <div className="auth-actions"><button className="primary-button" disabled={authBusy} onClick={verifyOtp}>{authBusy ? "جارٍ التحقق..." : "تأكيد الرمز"}</button><button className="text-button" disabled={authBusy} onClick={sendOtp}>إعادة إرسال الرمز</button></div>}
           {!recoveryMode && authMode === "login" && <button className="text-button" onClick={() => { setRecoveryMode(true); setOtpSent(false); setAuthError(""); setAuthMessage(""); }}>نسيت كلمة المرور؟</button>}
-          {!recoveryMode && <p className="auth-footnote">{authMode === "signup" ? "سيُرسل رمز تأكيد عند إنشاء الحساب فقط. احفظ كلمة المرور لتسجيل الدخول لاحقاً دون رمز." : "تسجيل الدخول يتم بالبريد أو الهاتف وكلمة المرور دون إرسال رمز تحقق."}</p>}
+          {!recoveryMode && <p className="auth-footnote">{authMode === "signup" ? (authIdentifier.includes("@") ? "سيُرسل رمز تأكيد إلى بريدك الإلكتروني. احفظ كلمة المرور لتسجيل الدخول لاحقاً." : "أنشئ كلمة مرور وأكدها. سيتم إنشاء حسابك برقم الهاتف والدخول مباشرة دون رمز SMS. احفظ كلمة المرور لتسجيل الدخول لاحقاً.") : "تسجيل الدخول يتم بالبريد أو الهاتف وكلمة المرور دون إرسال رمز تحقق."}</p>}
         </div>
       </>}
       </>}
