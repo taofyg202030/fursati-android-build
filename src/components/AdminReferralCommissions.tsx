@@ -50,7 +50,7 @@ export default function AdminReferralCommissions() {
       };
       if (row.commission_status === "pending") group.pending++;
       if (row.commission_status === "approved") { group.approved++; group.approvedAmount += Number(row.amount_yer || 0); }
-      if (row.commission_status === "paid") { group.paid++; group.paidAmount += Number(row.amount_yer || 0); }
+      if (row.paid_at) { group.paid++; group.paidAmount += Number(row.amount_yer || 0); }
       if (row.commission_status === "reversed") group.reversed++;
       map.set(key, group);
     }
