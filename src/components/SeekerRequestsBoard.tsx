@@ -332,7 +332,7 @@ const [experienceFilter, setExperienceFilter] = useState("");
 
             ? "تم تأكيد دفعة فتح التواصل. يجري تحديث حالة موافقة الطرفين والرصيد المتبقي."
 
-            : payment.receipt_number ? "تم تأكيد رسوم النشر وإصدار الإيصال " + payment.receipt_number + ". ظهر طلبك في قائمة المهنة." : "تم تأكيد الدفع ونشر طلبك في قائمة المهنة.");
+            : payment.receipt_number ? "تم تأكيد رسوم النشر وإصدار الإيصال " + payment.receipt_number + ". طلبك بانتظار مراجعة الإدارة والموافقة على النشر." : "تم تأكيد رسوم النشر؛ طلبك بانتظار مراجعة الإدارة والموافقة على النشر.");
 
           await load();
 
@@ -837,11 +837,11 @@ const [experienceFilter, setExperienceFilter] = useState("");
 
       <div className="job-form-heading"><h3>{checkout.purpose === "contact_unlock" ? "إتمام دفع رسوم فتح التواصل" : "إتمام دفع رسوم نشر طلب العمل"}</h3><button className="icon-button" onClick={() => setCheckout(null)} aria-label="إغلاق صفحة الدفع والعودة للمسودة"><X size={18}/></button></div>
 
-      <p className="profile-hint">ادفع من محفظة جيب عبر صفحة إيصالات الآمنة. {checkout.purpose === "contact_unlock" ? "لن تظهر بيانات الاتصال ولن تُفتح المحادثة إلا بعد موافقة الطرفين وتأكيد الرسوم." : "سيظل طلب العمل مسودة حتى يصل تأكيد الدفع الموثق."}</p>
+      <p className="profile-hint">ادفع من محفظة جيب عبر صفحة إيصالات الآمنة. {checkout.purpose === "contact_unlock" ? "لن تظهر بيانات الاتصال ولن تُفتح المحادثة إلا بعد موافقة الطرفين وتأكيد الرسوم." : "سيظل طلب العمل مسودة حتى تأكيد الرسوم وموافقة الإدارة على النشر."}</p>
 
       <strong>{checkout.purpose === "contact_unlock" ? "رسوم فتح التواصل" : "رسوم نشر طلب العمل"}</strong><p>المبلغ: <b>{checkout.amount_yer} ريال يمني</b></p>
 
-      <p className="checkout-status"><ShieldCheck size={17}/>{checkout.receipt_status === "verified" ? "تم تأكيد الدفع ونشر الطلب" : checkout.receipt_status === "failed" ? "تعذر تأكيد الدفع" : checkout.receipt_status === "under_review" ? "مرجع التحويل قيد المراجعة" : "بانتظار تأكيد الدفع"}</p>
+      <p className="checkout-status"><ShieldCheck size={17}/>{checkout.receipt_status === "verified" ? "تم تأكيد الدفع؛ الطلب بانتظار موافقة الإدارة على النشر" : checkout.receipt_status === "failed" ? "تعذر تأكيد الدفع" : checkout.receipt_status === "under_review" ? "مرجع التحويل قيد المراجعة" : "بانتظار تأكيد الدفع"}</p>
 
       {checkout.pay_url ? <>
 
@@ -921,7 +921,7 @@ const [experienceFilter, setExperienceFilter] = useState("");
 
       const payment = draftPayments[row.id];
 
-      const paymentLabel = payment?.status === "verified" ? "تم تأكيد الدفع؛ جارٍ تحديث حالة النشر." :
+      const paymentLabel = payment?.status === "verified" ? "تم تأكيد الدفع؛ طلبك بانتظار مراجعة الإدارة والموافقة على النشر." :
 
         payment?.status === "under_review" ? "مرجع الدفع قيد المراجعة." :
 
@@ -935,7 +935,7 @@ const [experienceFilter, setExperienceFilter] = useState("");
 
         <strong>طلب عمل محفوظ كمسودة: {row.profession_name}</strong>
 
-        <p>{paymentLabel} لن يظهر الطلب في القوائم العامة إلا بعد تأكيد الدفع الموثق.</p>
+        <p>{paymentLabel} لن يظهر الطلب في القوائم العامة إلا بعد تأكيد الدفع وموافقة الإدارة على النشر.</p>
 
         {payment?.status !== "verified" && <button className="primary-button" disabled={busy} onClick={() => void resumeDraftPayment(row.id)}>{payment?.status === "pending" || payment?.status === "under_review" ? "فتح عملية الدفع الحالية" : "استكمال دفع 200 ريال ونشر الطلب"}</button>}
 
