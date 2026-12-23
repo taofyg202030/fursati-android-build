@@ -274,6 +274,9 @@ Deno.serve(async (req) => {
     const { data: unlock, error } = await admin.from("contact_unlocks").select("*")
       .eq("id", contactUnlockId).maybeSingle();
     if (error || !unlock) return json({ error: "Contact request not found." }, 404);
+    if (unlock.status !== "locked" || unlock.admin_review_status === "rejected") {
+      return json({ error: "هذا الطلب مغلق أو مرفوض من الإدارة، ولا يمكن إنشاء دفعة جديدة له." }, 409);
+    }
     if (unlock.requester_id !== user.id && unlock.target_user_id !== user.id) {
       return json({ error: "You are not a participant in this contact request." }, 403);
     }
