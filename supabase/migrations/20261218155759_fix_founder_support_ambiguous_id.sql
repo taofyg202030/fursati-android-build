@@ -34,10 +34,6 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  IF auth.uid() IS NULL OR NOT public.is_admin() THEN
-    RAISE EXCEPTION 'Administrator access required';
-  END IF;
-
   IF NOT EXISTS (
     SELECT 1
     FROM public.founder_guest_support_conversations c

@@ -1,12 +1,11 @@
 -- Replace new free employer-directory contacts with paid, approval-based requests.
 -- Existing free_direct conversations remain intact.
+ALTER TABLE public.contact_unlocks
+DROP CONSTRAINT IF EXISTS contact_unlocks_contact_mode_check;
 
 ALTER TABLE public.contact_unlocks
-  DROP CONSTRAINT IF EXISTS contact_unlocks_contact_mode_check;
-
-ALTER TABLE public.contact_unlocks
-  ADD CONSTRAINT contact_unlocks_contact_mode_check
-  CHECK (contact_mode IN ('paid', 'free_direct', 'directory_paid'));
+ADD CONSTRAINT contact_unlocks_contact_mode_check
+CHECK (contact_mode IN ('paid', 'free_direct', 'directory_paid'));
 
 CREATE OR REPLACE FUNCTION public.validate_contact_unlock_request()
 RETURNS trigger

@@ -1,5 +1,4 @@
--- Notify a published job seeker when a verified employer requests an interview.
--- Contact details are returned only when the other participant explicitly enables each privacy field.
+
 CREATE OR REPLACE FUNCTION public.request_seeker_interview(p_request_id uuid)
 RETURNS uuid
 LANGUAGE plpgsql

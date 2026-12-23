@@ -203,8 +203,6 @@ BEGIN
     hashtextextended(v_requester_id::text || ':' || p_employer_id::text, 0)
   );
 
-  -- Reuse an existing available conversation for this pair. In particular,
-  -- do not create a second free conversation to bypass an exhausted paid chat.
   SELECT c.id INTO v_conversation_id
   FROM public.contact_unlocks cu
   JOIN public.conversations c ON c.contact_unlock_id = cu.id

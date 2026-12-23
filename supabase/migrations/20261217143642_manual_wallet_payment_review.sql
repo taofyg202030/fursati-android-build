@@ -1,12 +1,10 @@
 -- Manual wallet payments: isolated from the existing Esaalat flow.
 ALTER TABLE public.payment_transactions
   ADD COLUMN IF NOT EXISTS wallet_name text,
-  ADD COLUMN IF NOT EXISTS wallet_account_number text,
-  ADD COLUMN IF NOT EXISTS reviewed_by uuid REFERENCES public.profiles(id),
-  ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
+  ADD COLUMN IF NOT EXISTS wallet_account_number text;
 
 CREATE UNIQUE INDEX IF NOT EXISTS payment_transactions_provider_reference_uidx
-  ON public.payment_transactions (provider_reference)
+  ON public.payment_transactions (provider, provider_reference)
   WHERE provider_reference IS NOT NULL;
 
 -- Permit the authenticated owner to create a manual publication/search payment.
@@ -18,14 +16,20 @@ BEGIN
   v_def := replace(v_def,
     'NEW.provider<>' || quote_literal('esaalat') || ' OR NOT v_service_role',
     'NEW.provider NOT IN (' || quote_literal('esaalat') || ',' || quote_literal('manual') || ') OR (NOT v_service_role AND NOT (NEW.provider = ' || quote_literal('manual') || ' AND auth.uid() = NEW.payer_id))');
+  IF position('NEW.provider NOT IN (' || quote_literal('esaalat') || ',' || quote_literal('manual') || ')' in v_def) = 0 THEN
+    RAISE EXCEPTION 'Could not safely update validate_payment_transaction provider guard';
+  END IF;
   EXECUTE v_def;
 
   SELECT pg_get_functiondef('public.guard_employer_search_payment()'::regprocedure) INTO v_def;
   v_def := replace(v_def,
     'NEW.provider <> ' || quote_literal('esaalat') || ' OR COALESCE(auth.role(),'''') <> ' || quote_literal('service_role'),
     'NEW.provider NOT IN (' || quote_literal('esaalat') || ',' || quote_literal('manual') || ') OR (COALESCE(auth.role(),'''') <> ' || quote_literal('service_role') || ' AND NOT (NEW.provider = ' || quote_literal('manual') || ' AND auth.uid() = NEW.payer_id))');
+  IF position('NEW.provider NOT IN (' || quote_literal('esaalat') || ',' || quote_literal('manual') || ')' in v_def) = 0 THEN
+    RAISE EXCEPTION 'Could not safely update guard_employer_search_payment provider guard';
+  END IF;
   EXECUTE v_def;
-END
+END;
 $migration$;
 
 -- Clone the existing Esaalat finalizer so publication/contact/renewal side effects
@@ -34,16 +38,19 @@ DO $migration$
 DECLARE v_def text;
 BEGIN
   SELECT pg_get_functiondef('public.finalize_esaalat_payment(uuid,text,text,timestamptz)'::regprocedure) INTO v_def;
+  IF position('provider = ' || quote_literal('esaalat') in v_def) = 0
+     OR position('status = ' || quote_literal('verified') || ',' in v_def) = 0 THEN
+    RAISE EXCEPTION 'Unexpected Esaalat finalizer definition; refusing to clone';
+  END IF;
   v_def := replace(v_def, 'public.finalize_esaalat_payment', 'public.finalize_manual_wallet_payment');
   v_def := replace(v_def, 'provider = ' || quote_literal('esaalat'), 'provider = ' || quote_literal('manual'));
   v_def := replace(v_def,
     'status = ' || quote_literal('verified') || ',',
     'status = ' || quote_literal('verified') || ',
       verified_by = auth.uid(),
-      reviewed_by = auth.uid(),
-      reviewed_at = p_verified_at,');
+  ');
   EXECUTE v_def;
-END
+END;
 $migration$;
 
 REVOKE ALL ON FUNCTION public.finalize_manual_wallet_payment(uuid,text,text,timestamptz) FROM PUBLIC, anon, authenticated;
@@ -173,12 +180,12 @@ BEGIN
       RAISE EXCEPTION 'تعذر اعتماد الدفع؛ لم يتم تفعيل الخدمة';
     END IF;
     UPDATE public.payment_transactions
-      SET verified_by=auth.uid(), reviewed_by=auth.uid(), reviewed_at=now(),
+      SET verified_by=auth.uid(),
           review_note=NULL, updated_at=now()
       WHERE id=p_payment_id;
   ELSE
     UPDATE public.payment_transactions
-      SET status='failed', reviewed_by=auth.uid(), reviewed_at=now(),
+      SET status='failed',
           review_note=NULLIF(trim(COALESCE(p_note,'')),''), updated_at=now()
       WHERE id=p_payment_id;
     INSERT INTO public.notifications(user_id,title,body,kind,related_id)
