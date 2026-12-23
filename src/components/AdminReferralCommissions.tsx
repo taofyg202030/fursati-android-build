@@ -102,7 +102,7 @@ export default function AdminReferralCommissions() {
   const paid = rows.filter(row => row.commission_status === "paid").reduce((sum, row) => sum + Number(row.amount_yer || 0), 0);
 
   return <section className="admin-referrals">
-    <div className="admin-referrals-toolbar"><p>تُحتسب 50 ريالاً مرة واحدة بعد أول نشر مدفوع ومؤكد لكل حساب مُحال مباشرة. لا توجد عمولات متسلسلة.</p><button className="text-button" disabled={busy} onClick={() => void load()}><RefreshCw size={16}/> تحديث</button></div>
+    <div className="admin-referrals-toolbar"><p>تُحتسب 50 ريالاً مرة واحدة بعد أول نشر وظيفة أو طلب باحث عن عمل أو بحث مدفوع عن موظفين لصاحب المؤسسة، بعد تأكيد الدفع. لا توجد عمولات متسلسلة.</p><button className="text-button" disabled={busy} onClick={() => void load()}><RefreshCw size={16}/> تحديث</button></div>
     {error && <p className="auth-error" role="alert">{error}</p>}
     {notice && <p className="auth-success" role="status">{notice}</p>}
     <div className="admin-referral-stats">
