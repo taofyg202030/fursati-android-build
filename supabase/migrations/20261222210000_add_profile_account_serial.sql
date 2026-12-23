@@ -54,23 +54,18 @@ AFTER INSERT ON public.profiles
 FOR EACH ROW
 EXECUTE FUNCTION public.create_private_account_serial();
 
--- Only administrators may read serials. No client may insert, update or delete.
+-- Serial identifiers are internal-only: no end-user or admin client may read them.
+-- SECURITY DEFINER database routines can still use them internally when required.
 ALTER TABLE public.private_account_identifiers ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "admins read private account identifiers"
   ON public.private_account_identifiers;
 
-CREATE POLICY "admins read private account identifiers"
-ON public.private_account_identifiers
-FOR SELECT
-TO authenticated
-USING (public.is_admin());
-
 REVOKE ALL ON public.private_account_identifiers
   FROM PUBLIC, anon, authenticated;
 
-GRANT SELECT ON public.private_account_identifiers
-  TO authenticated;
+REVOKE ALL ON SEQUENCE public.private_account_serial_seq
+  FROM PUBLIC, anon, authenticated;
 
 REVOKE ALL ON SEQUENCE public.private_account_serial_seq
   FROM PUBLIC, anon, authenticated;
