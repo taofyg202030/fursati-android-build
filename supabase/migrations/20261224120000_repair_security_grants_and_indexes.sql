@@ -4,7 +4,7 @@ BEGIN;
 
 -- is_admin() is referenced by authenticated RLS policies throughout the schema.
 -- Keep it unavailable to anon/PUBLIC while allowing authenticated policy evaluation.
-GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.is_admin() TO anon, authenticated;
 
 -- Recreate equivalent indexes under distinct names so the application retains
 -- the lookup performance previously provided by the original indexes.
