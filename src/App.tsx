@@ -37,7 +37,7 @@ const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
 export default function App() {
   const [tab, setTab] = useState<Tab>("home");
   const [sharedJobId] = useState(() => new URLSearchParams(window.location.search).get("job") ?? "");
-  const [referralCode] = useState(() => (new URLSearchParams(window.location.search).get("ref") ?? "").trim().toUpperCase());
+  const [referralCode, setReferralCode] = useState(() => (new URLSearchParams(window.location.search).get("ref") ?? "").trim().toUpperCase());
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedProfession, setSelectedProfession] = useState("");
   const [role, setRole] = useState<"باحث عن عمل" | "صاحب عمل">("باحث عن عمل");
@@ -286,7 +286,8 @@ export default function App() {
         <div className="auth-card">
           <div className="auth-mode"><button className={authMode === "signup" ? "selected" : ""} onClick={() => {setAuthMode("signup");setOtpSent(false);setAuthError("");}}>إنشاء حساب</button><button className={authMode === "login" ? "selected" : ""} onClick={() => {setAuthMode("login");setOtpSent(false);setAuthError("");}}>تسجيل الدخول</button></div>
           {!recoveryMode && authMode === "signup" && <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>}
-          {!recoveryMode && authMode === "signup" && <label className="auth-field"><span>الاسم الظاهر</span><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="اكتب اسمك" autoComplete="name"/></label>}
+          {!recoveryMode && authMode === "signup" && <label className="auth-field"><span>رمز الدعوة (اختياري)</span><input value={referralCode} onChange={e => setReferralCode(e.target.value.trim().toUpperCase())} placeholder="أدخل رمز الدعوة إن وجد" dir="ltr" autoCapitalize="characters"/></label>}
+           {!recoveryMode && authMode === "signup" && <label className="auth-field"><span>الاسم الظاهر</span><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="اكتب اسمك" autoComplete="name"/></label>}
           {!recoveryMode && <label className="auth-field"><span>كلمة المرور {authMode === "signup" ? "(8 أحرف على الأقل)" : ""}</span><input type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder={authMode === "signup" ? "أنشئ كلمة مرور للحساب" : "أدخل كلمة المرور"} autoComplete={authMode === "signup" ? "new-password" : "current-password"} dir="ltr"/></label>}
           {!recoveryMode && authMode === "signup" && <label className="auth-field"><span>تأكيد كلمة المرور</span><input type="password" value={confirmAuthPassword} onChange={e => setConfirmAuthPassword(e.target.value)} placeholder="أعد كتابة كلمة المرور" autoComplete="new-password" dir="ltr"/></label>}
           <label className="auth-field"><span>البريد الإلكتروني أو الهاتف</span><input value={authIdentifier} onChange={e => {setAuthIdentifier(e.target.value);setOtpSent(false);}} placeholder="name@example.com أو +9677XXXXXXXX" autoComplete="username" dir="ltr"/></label>
