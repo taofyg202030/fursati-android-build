@@ -215,7 +215,7 @@ export default function AdminDashboard() {
         const specs:Record<Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact">,{table:string;select:string;sort:string}> = {
           users:{table:"profiles",select:"id, display_name, role, city, email, phone_number, is_active, registration_paid, created_at",sort:"created_at"},
           jobs:{table:"jobs",select:"id, title, city, status, employment_type, employer_id, created_at",sort:"created_at"},
-          payments:{table:"payment_transactions",select:"id, payer_id, purpose, amount_yer, provider, provider_reference, wallet_name, wallet_account_number, receipt_number, review_note, reviewed_by, reviewed_at, status, verified_at, created_at",sort:"created_at"},
+          payments:{table:"payment_transactions",select:"id, payer_id, purpose, amount_yer, provider, provider_reference, wallet_name, wallet_account_number, receipt_number, review_note, reviewed_by, reviewed_at, status, verified_at, created_at, job_id, seeker_request_id, contact_unlock_id, employer_search_session_id",sort:"created_at"},
           reports:{table:"reports",select:"id, reporter_id, target_user_id, job_id, reason, details, status, reviewed_by, created_at, resolved_at",sort:"created_at"},
           audit:{table:"audit_logs",select:"id, actor_id, action, entity_type, entity_id, metadata, created_at",sort:"created_at"},
           categories:{table:"job_categories",select:"id, name_ar, slug, parent_id, is_active, sort_order, profession_fields",sort:"sort_order"},
