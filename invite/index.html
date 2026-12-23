@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>دعوة فرصتي للعمل</title>
+<style>body{font-family:system-ui,sans-serif;background:#f1f7f3;color:#183d2d;margin:0;padding:24px}main{max-width:480px;margin:8vh auto;background:white;padding:24px;border-radius:20px;box-shadow:0 4px 20px #0001}button,a{display:block;box-sizing:border-box;width:100%;padding:14px;border:0;border-radius:12px;background:#16774c;color:white;font-size:16px;text-align:center;text-decoration:none;margin-top:12px}code{display:block;direction:ltr;text-align:center;background:#edf5ef;padding:14px;border-radius:8px;font-size:20px}small{color:#52665a}</style></head>
+<body><main><h1>💼 فرصتي للعمل</h1><p>دعوة للانضمام إلى منصة فرصتي للعمل.</p>
+<section id="invite" hidden><p>رمز دعوتك:</p><code id="code"></code><button id="copy">نسخ رمز الدعوة</button><p>عند إنشاء حساب جديد، أدخل هذا الرمز في خانة «رمز الدعوة» قبل التسجيل.</p></section>
+<p id="missing" hidden>لم يُرفق رمز دعوة صالح في الرابط. افتح الرابط الذي وصلك من صاحب الدعوة.</p>
+<p id="download" hidden><a id="downloadLink">تحميل التطبيق</a></p>
+<p id="notice"><small>احتفظ بالرمز حتى تتمكن من إدخاله عند إنشاء حسابك في التطبيق.</small></p><p id="feedback" role="status"></p></main>
+<script>
+const ref=(new URLSearchParams(location.search).get('ref')||'').trim().toUpperCase();
+const valid=/^[A-Z0-9_-]{1,64}$/.test(ref);
+if(valid){document.getElementById('invite').hidden=false;document.getElementById('code').textContent=ref;}else{document.getElementById('missing').hidden=false;}
+document.getElementById('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(ref);document.getElementById('feedback').textContent='تم نسخ الرمز.';}catch{document.getElementById('feedback').textContent='تعذر النسخ. انسخ الرمز الظاهر يدوياً.';}});
+</script></body></html>
