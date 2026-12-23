@@ -4,7 +4,7 @@ android {
     namespace "app.fursati.alamal.test"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "app.fursati.alamal"
+        applicationId "app.fursati.alamal.test"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
