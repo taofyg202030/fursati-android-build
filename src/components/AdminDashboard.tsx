@@ -101,6 +101,7 @@ export default function AdminDashboard() {
   const [active,setActive]=useState<SectionKey|null>(null);
   const [rows,setRows]=useState<DataRow[]>([]),[verification,setVerification]=useState<RequestRow[]>([]);
   const [paymentPage,setPaymentPage]=useState(0),[paymentCount,setPaymentCount]=useState(0);
+  const [paymentNotes,setPaymentNotes]=useState<Record<string,string>>({});
   const [contactMessages,setContactMessages]=useState<DataRow[]>([]),[revenueTotal,setRevenueTotal]=useState(0);
   const [categoryDrafts,setCategoryDrafts]=useState<Record<string,string>>({});
   const [summary,setSummary]=useState({users:0,pending:0,jobs:0,contacts:0,revenue:0});
@@ -287,14 +288,15 @@ export default function AdminDashboard() {
   };
   const reviewManualPayment=async(id:string,approve:boolean)=>{
     if(!supabase)return;
-    if(!approve&&note.trim().length<3){setError("اكتب سبب رفض التحويل قبل تسجيل القرار.");return;}
+    const rejectionNote=(paymentNotes[id]??"").trim();
+    if(!approve&&rejectionNote.length<3){setError("اكتب سبب رفض التحويل قبل تسجيل القرار.");return;}
     setBusy(true);setError("");setNotice("");
     try{
       const {error:e}=await supabase.rpc("review_manual_wallet_payment",{
-        p_payment_id:id,p_approve:approve,p_note:approve?null:note.trim()
+        p_payment_id:id,p_approve:approve,p_note:approve?null:rejectionNote
       });
       if(e)throw e;
-      setNote("");
+      setPaymentNotes(old=>({...old,[id]:""}));
       setNotice(approve?"تم اعتماد الدفع وتفعيل الخدمة المرتبطة به.":"تم رفض طلب الدفع وإشعار صاحبه.");
       await loadSection("payments");
       await loadSummary();
@@ -374,7 +376,7 @@ export default function AdminDashboard() {
         {active==="payments"&&<div className="admin-actions" aria-label="التنقل بين صفحات المدفوعات"><button className="secondary-button" disabled={busy||paymentPage===0} onClick={()=>void loadSection("payments",paymentPage-1)}>الدفعات الأحدث</button><button className="secondary-button" disabled={busy||(paymentPage+1)*100>=paymentCount} onClick={()=>void loadSection("payments",paymentPage+1)}>الدفعات الأقدم</button></div>}
         {rows.length===0?<div className="empty-state">لا توجد بيانات في هذا القسم حالياً.</div>:<div className="admin-v2-records">{rows.map((row,index)=><article className="admin-v2-record" key={String(row.id??index)}><div className="admin-v2-record-title"><strong>{String(row.title??row.organization_name??row.display_name??row.profession_name??row.name_ar??(row.action?formatValue("action",row.action):undefined)??row.reason??(active==="payments"?"عملية دفع":active==="jobs"?"وظيفة": "سجل"))}</strong><span>{formatValue(row.status!==undefined?"status":row.verification_status!==undefined?"verification_status":row.role!==undefined?"role":"",row.status??row.verification_status??row.role??"")}</span></div><dl>{Object.entries(row).filter(([key])=>!["id","title","organization_name","display_name","name_ar","action","reason","slug","parent_id","sort_order","metadata"].includes(key)&&(!key.endsWith("_id")||(active==="payments"&&["job_id","seeker_request_id","contact_unlock_id","employer_search_session_id"].includes(key)))).slice(0,16).map(([key,value])=><div key={key}><dt>{labels[key]??key.replace(/_/g," ")}</dt><dd>{formatValue(key,value)}</dd></div>)}</dl>
           {active==="payments"&&row.provider==="manual"&&(row.status==="pending"||row.status==="under_review")&&<div className="admin-payment-review">
-            <label className="auth-field"><span>سبب الرفض (عند الرفض)</span><textarea rows={2} value={note} onChange={event=>setNote(event.target.value)} placeholder="اختياري عند القبول، مطلوب عند الرفض"/></label>
+            <label className="auth-field"><span>سبب الرفض (عند الرفض)</span><textarea rows={2} value={paymentNotes[String(row.id)]??""} onChange={event=>setPaymentNotes(old=>({...old,[String(row.id)]:event.target.value}))} placeholder="مطلوب عند الرفض، ويخص هذه العملية فقط"/></label>
             <div className="admin-actions"><button className="primary-button" disabled={busy} onClick={()=>void reviewManualPayment(String(row.id),true)}><CheckCircle2 size={16}/> قبول الدفع وتفعيل الخدمة</button><button className="secondary-button" disabled={busy} onClick={()=>void reviewManualPayment(String(row.id),false)}><XCircle size={16}/> رفض الطلب</button></div>
           </div>}
           {active==="jobs"&&<div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void viewJobPayments(String(row.id))}>عرض عمليات الدفع المرتبطة</button></div>}
