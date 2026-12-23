@@ -3,9 +3,9 @@ name: Android APK build
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/esaalat-payment-integration, feature/free-browse-paid-publish-contact, build/production-latest-2026-12-09, feature/seeker-directory-public-fields]
+    branches: [main, feature/esaalat-payment-integration, feature/free-browse-paid-publish-contact, build/production-latest-2026-12-09, feature/seeker-directory-public-fields, work/fursati-production-review-20261224]
   pull_request:
-    branches: [main, feature/esaalat-payment-integration, feature/free-browse-paid-publish-contact, fix/esaalat-security-hardening, build/production-latest-2026-12-09]
+    branches: [main, feature/esaalat-payment-integration, feature/free-browse-paid-publish-contact, fix/esaalat-security-hardening, build/production-latest-2026-12-09, feature/manual-wallet-payment-review]
 
 permissions:
   contents: read
