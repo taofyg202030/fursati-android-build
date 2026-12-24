@@ -199,7 +199,7 @@ export default function AdminDashboard() {
         setRows(await addProfileNames(requestRows,["applicant_id","user_id"]));
       }else if(key==="revenue"){
         const {data,error:e}=await supabase.from("payment_transactions")
-          .select("id,payer_id,purpose,amount_yer,provider,provider_reference,receipt_number,status,verified_at,created_at")
+          .select("id,payer_id,purpose,amount_yer,provider,provider_reference,wallet_name,wallet_account_number,wallet_beneficiary_name,receipt_number,status,verified_at,created_at")
           .eq("status","verified").order("verified_at",{ascending:false}).limit(500);
         if(e)throw e;
         const paidRows=await addProfileNames((data??[]) as unknown as DataRow[],["payer_id"]);
@@ -237,7 +237,7 @@ export default function AdminDashboard() {
         const specs:Record<Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact">,{table:string;select:string;sort:string}> = {
           users:{table:"profiles",select:"id, display_name, role, city, email, phone_number, is_active, created_at",sort:"created_at"},
           jobs:{table:"jobs",select:"id, title, city, status, employment_type, employer_id, created_at",sort:"created_at"},
-          payments:{table:"payment_transactions",select:"id, payer_id, purpose, amount_yer, provider, provider_reference, wallet_name, wallet_account_number, receipt_number, review_note, status, verified_at, created_at",sort:"created_at"},
+          payments:{table:"payment_transactions",select:"id, payer_id, purpose, amount_yer, provider, provider_reference, wallet_name, wallet_account_number, wallet_beneficiary_name, receipt_number, review_note, status, verified_at, created_at",sort:"created_at"},
           reports:{table:"reports",select:"id, reporter_id, target_user_id, job_id, reason, details, status, reviewed_by, created_at, resolved_at",sort:"created_at"},
           audit:{table:"audit_logs",select:"id, actor_id, action, entity_type, entity_id, metadata, created_at",sort:"created_at"},
           categories:{table:"job_categories",select:"id, name_ar, slug, parent_id, is_active, sort_order, profession_fields",sort:"sort_order"},
@@ -313,7 +313,7 @@ export default function AdminDashboard() {
     try{
       const ok=await checkAdmin();if(!ok)throw new Error("هذه الصفحة مخصصة للمسؤول فقط.");
       const {data,error:e}=await supabase.from("payment_transactions")
-        .select("id,payer_id,purpose,amount_yer,provider,provider_reference,wallet_name,wallet_account_number,receipt_number,review_note,status,verified_at,created_at,job_id")
+        .select("id,payer_id,purpose,amount_yer,provider,provider_reference,wallet_name,wallet_account_number,wallet_beneficiary_name,receipt_number,review_note,status,verified_at,created_at,job_id")
         .eq("job_id",jobId).order("created_at",{ascending:false});
       if(e)throw e;
       setRows(await addProfileNames((data??[]) as DataRow[],["payer_id"]));

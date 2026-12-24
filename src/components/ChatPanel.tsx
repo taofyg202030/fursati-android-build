@@ -3,7 +3,7 @@ import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
 import ManualWalletPaymentDialog, { type ManualWalletPaymentRequest } from "./ManualWalletPaymentDialog";
-import { MessageCircle, RefreshCw, Send, LockKeyhole, ImagePlus, Mic, Square } from "lucide-react";
+import { MessageCircle, RefreshCw, Send, LockKeyhole } from "lucide-react";
 
 type Conversation = {
   id: string;
@@ -36,9 +36,6 @@ type Conversation = {
 };
 type Message = {
   id: string; conversation_id: string; sender_id: string; body: string; created_at: string;
-  message_type?: "text" | "image" | "audio";
-  media_path?: string | null;
-  media_mime_type?: string | null;
   read_at?: string | null;
 };
 type RenewalCheckout = {
@@ -76,10 +73,8 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selected, setSelected] = useState<string>("");
   const [messages, setMessages] = useState<Message[]>([]);
-  const [mediaUrls, setMediaUrls] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
   const [paymentNotice, setPaymentNotice] = useState("");
   const [seekerDetails, setSeekerDetails] = useState<UnlockedSeekerDetails | null>(null);
@@ -87,9 +82,9 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
   const [renewalCheckout, setRenewalCheckout] = useState<RenewalCheckout | null>(null);
   const [renewalReference, setRenewalReference] = useState("");
   const [manualRequest, setManualRequest] = useState<ManualWalletPaymentRequest | null>(null);
-  const imageInput = useRef<HTMLInputElement>(null);
-  const recorder = useRef<MediaRecorder | null>(null);
-  const audioChunks = useRef<Blob[]>([]);
+  const selectedRef = useRef(selected);
+  const [hasMoreMessages, setHasMoreMessages] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
 
   const loadConversations = useCallback(async () => {
     if (!supabase || !session) { setConversations([]); return; }
@@ -133,7 +128,7 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
         : { data: [], error: null };
       if (paymentUnlockError) throw paymentUnlockError;
       const [{ data: recentMessages, error: recentMessagesError }, { data: unreadRows, error: unreadError }] = await Promise.all([
-        supabase.from("messages").select("conversation_id,body,created_at,message_type")
+        supabase.from("messages").select("conversation_id,body,created_at")
           .in("conversation_id", ids).order("created_at", { ascending: false }).limit(300),
         supabase.rpc("get_conversation_unread_counts", { p_conversation_ids: ids })
       ]);
@@ -141,7 +136,7 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
       if (unreadError) throw unreadError;
         const unreadCountRows = (unreadRows ?? []) as unknown as { conversation_id: string; unread_count: number }[];
         const unreadMap = new Map<string, number>(unreadCountRows.map(item => [item.conversation_id, Number(item.unread_count) || 0]));
-      const latestMessageMap = new Map<string, { body: string; created_at: string; message_type: string }>();
+      const latestMessageMap = new Map<string, { body: string; created_at: string }>();
       for (const message of recentMessages ?? []) {
         if (!latestMessageMap.has(message.conversation_id)) latestMessageMap.set(message.conversation_id, message);
       }
@@ -155,7 +150,7 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
         const latestMessage = latestMessageMap.get(row.id);
         return { ...row, contact_unlock: unlock, other_name: profile?.display_name || "مستخدم",
           other_avatar: profile?.avatar_url || "", job_title: unlock?.contact_mode === "directory_paid" ? "تواصل من دليل المؤسسات" : unlock?.contact_mode === "free_direct" ? "تواصل مباشر مع المؤسسة" : unlock ? jobMap.get(unlock.related_job_id) || "طلب عمل" : "محادثة",
-          last_message: latestMessage ? (latestMessage.message_type === "image" ? "صورة" : latestMessage.message_type === "audio" ? "رسالة صوتية" : latestMessage.body) : "",
+          last_message: latestMessage?.body ?? "",
           last_message_at: latestMessage?.created_at ?? "", unread_count: unreadMap.get(row.id) ?? 0,
           payment_unlock_id: renewal?.payment_unlock_id ?? null, renewal_status: renewal?.status ?? null,
           renewal_requester_paid: renewalPayment?.requester_paid ?? false,
@@ -169,54 +164,90 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
   }, [session, initialConversationId]);
 
   const loadMessages = useCallback(async () => {
-    if (!supabase || !selected) { setMessages([]); setMediaUrls({}); return; }
+    if (!supabase || !selected) { setMessages([]); setHasMoreMessages(false); return; }
     const { error: readError } = await supabase.rpc("mark_conversation_messages_read", {
       p_conversation_id: selected
     });
     if (readError) { setError(toArabicError(readError, "تعذر تحديث حالة قراءة الرسائل.")); return; }
     setConversations(current => current.map(item => item.id === selected ? { ...item, unread_count: 0 } : item));
     const { data, error } = await supabase.from("messages")
-      .select("id,conversation_id,sender_id,body,created_at,message_type,media_path,media_mime_type,read_at")
-      .eq("conversation_id", selected).order("created_at", { ascending: true }).limit(300);
+      .select("id,conversation_id,sender_id,body,created_at,read_at")
+      .eq("conversation_id", selected)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(50);
     if (error) { setError(toArabicError(error, "تعذر تنفيذ العملية.")); return; }
     const rows = (data ?? []) as Message[];
-    setMessages(rows);
-    const mediaRows = rows.filter(item => item.media_path);
-    const signed = await Promise.all(mediaRows.map(async item => {
-      const { data: result, error: signError } = await supabase!.storage.from("chat-media").createSignedUrl(item.media_path!, 3600);
-      if (signError || !result?.signedUrl) return null;
-      return [item.id, result.signedUrl] as const;
-    }));
-    setMediaUrls(Object.fromEntries(signed.filter((item): item is readonly [string, string] => !!item)));
+    setHasMoreMessages(rows.length === 50);
+    setMessages(rows.reverse());
   }, [selected]);
+
+  const loadOlderMessages = useCallback(async () => {
+    if (!supabase || !selected || !messages.length || !hasMoreMessages || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const oldest = messages[0];
+      const { data, error } = await supabase.from("messages")
+        .select("id,conversation_id,sender_id,body,created_at,read_at")
+        .eq("conversation_id", selected)
+        .or(`created_at.lt.${oldest.created_at},and(created_at.eq.${oldest.created_at},id.lt.${oldest.id})`)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(50);
+      if (error) throw error;
+      const older = ((data ?? []) as Message[]).reverse();
+      setMessages(current => [...older, ...current]);
+      setHasMoreMessages((data ?? []).length === 50);
+    } catch (cause) {
+      setError(toArabicError(cause, "تعذر تحميل الرسائل الأقدم."));
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [selected, messages, hasMoreMessages, loadingOlder]);
 
   useEffect(() => { void loadConversations(); }, [loadConversations]);
   useEffect(() => { void loadMessages(); }, [loadMessages]);
+  useEffect(() => { selectedRef.current = selected; }, [selected]);
 
   useEffect(() => {
     const client = supabase;
     if (!client || !session) return;
-    const channel = client.channel(`conversation-members-${session.user.id}`)
-      .on("postgres_changes", {
-        event: "INSERT", schema: "public", table: "conversation_members",
-        filter: `user_id=eq.${session.user.id}`
-      }, () => { void loadConversations(); })
-      .subscribe();
-    return () => { void client.removeChannel(channel); };
+    let disposed = false;
+    let channel: ReturnType<typeof client.channel> | null = null;
+    void (async () => {
+      await client.realtime.setAuth();
+      if (disposed) return;
+      channel = client.channel(`user:${session.user.id}:chat`, { config: { private: true } })
+        .on("broadcast", { event: "conversation_added" }, () => {
+          void loadConversations();
+        })
+        .on("broadcast", { event: "message_created" }, ({ payload }) => {
+          const message = payload as Message;
+          if (!message?.id || !message.conversation_id) return;
+          if (selectedRef.current === message.conversation_id) {
+            setMessages(current => current.some(item => item.id === message.id) ? current : [
+              ...current,
+              { ...message, read_at: message.sender_id === session.user.id ? null : new Date().toISOString() }
+            ]);
+            if (message.sender_id !== session.user.id) {
+              void client.rpc("mark_conversation_messages_read", { p_conversation_id: message.conversation_id });
+            }
+          }
+          setConversations(current => current.map(item => item.id === message.conversation_id ? {
+            ...item,
+            last_message: message.body,
+            last_message_at: message.created_at,
+            unread_count: selectedRef.current === message.conversation_id || message.sender_id === session.user.id
+              ? item.unread_count ?? 0 : (item.unread_count ?? 0) + 1
+          } : item));
+        })
+        .subscribe();
+    })();
+    return () => {
+      disposed = true;
+      if (channel) void client.removeChannel(channel);
+    };
   }, [session, loadConversations]);
-
-  useEffect(() => {
-    const client = supabase;
-    if (!client || !selected) return;
-    const channel = client.channel(`chat-messages-${selected}`)
-      .on("postgres_changes", {
-        event: "INSERT", schema: "public", table: "messages",
-        filter: `conversation_id=eq.${selected}`
-      }, () => { void loadMessages(); void loadConversations(); })
-      .subscribe();
-    return () => { void client.removeChannel(channel); };
-  }, [selected, loadMessages, loadConversations]);
-  useEffect(() => () => { if (recorder.current?.state === "recording") recorder.current.stop(); }, []);
 
   const sendText = async () => {
     if (!supabase || !session || !selected || !draft.trim()) return;
@@ -224,7 +255,7 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
     try {
       const { data: inserted, error } = await supabase.from("messages").insert({
         conversation_id: selected, sender_id: session.user.id, body: draft.trim(), message_type: "text"
-      }).select("id").maybeSingle();
+      }).select("id,conversation_id,sender_id,body,created_at,read_at").maybeSingle();
       if (error) throw error;
       if (!inserted) {
         await loadConversations();
@@ -232,9 +263,12 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
         setError("اكتمل رصيد المحادثة. لم تُرسل هذه الرسالة؛ استخدم خيارات التجديد الظاهرة للطرفين.");
         return;
       }
+      const message = inserted as Message;
+      setMessages(current => current.some(item => item.id === message.id) ? current : [...current, message]);
+      setConversations(current => current.map(item => item.id === selected ? {
+        ...item, last_message: message.body, last_message_at: message.created_at
+      } : item));
       setDraft("");
-      await loadMessages();
-      await loadConversations();
     } catch (cause) { setError(toArabicError(cause, "تعذر إرسال الرسالة.")); }
     finally { setBusy(false); }
   };
@@ -317,79 +351,6 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
     } finally { setBusy(false); }
   };
 
-  const uploadMedia = async (file: File | Blob, kind: "image" | "audio") => {
-    if (!supabase || !session || !selected) return;
-    const maxBytes = kind === "image" ? 8 * 1024 * 1024 : 15 * 1024 * 1024;
-    if (file.size > maxBytes) throw new Error(kind === "image" ? "حجم الصورة يتجاوز 8 ميجابايت." : "حجم التسجيل الصوتي يتجاوز 15 ميجابايت.");
-    const mime = (file.type || (kind === "audio" ? "audio/webm" : "image/jpeg")).split(";")[0].trim();
-    const allowedImageTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-    const allowedAudioTypes = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/aac", "audio/wav"];
-    if (kind === "image" && !allowedImageTypes.includes(mime)) {
-      throw new Error("صيغة الصورة غير مدعومة. استخدم JPG أو PNG أو WEBP أو GIF.");
-    }
-    if (kind === "audio" && !allowedAudioTypes.includes(mime)) {
-      throw new Error("صيغة التسجيل الصوتي غير مدعومة على الخادم.");
-    }
-    const extension = mime.split("/")[1]?.split(";")[0]?.replace(/[^a-z0-9]/gi, "") || (kind === "audio" ? "webm" : "jpg");
-    const path = `${selected}/${session.user.id}/${crypto.randomUUID()}.${extension}`;
-    setBusy(true); setError("");
-    try {
-      const { error: uploadError } = await supabase.storage.from("chat-media").upload(path, file, {
-        contentType: mime, upsert: false, cacheControl: "3600"
-      });
-      if (uploadError) throw uploadError;
-      const { error: messageError } = await supabase.from("messages").insert({
-        conversation_id: selected, sender_id: session.user.id,
-        body: kind === "image" ? "أرسل صورة" : "أرسل رسالة صوتية",
-        message_type: kind, media_path: path, media_mime_type: mime, media_size_bytes: file.size
-      });
-      if (messageError) {
-        await supabase.storage.from("chat-media").remove([path]);
-        throw messageError;
-      }
-      await loadMessages();
-    } finally { setBusy(false); }
-  };
-
-  const chooseImage = async (file?: File) => {
-    if (!file) return;
-    try { await uploadMedia(file, "image"); }
-    catch (cause) { setError(toArabicError(cause, "تعذر إرسال الصورة.")); }
-  };
-
-  const startRecording = async () => {
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      setError("التسجيل الصوتي غير مدعوم في هذا الجهاز أو المتصفح."); return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const preferred = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find(type => MediaRecorder.isTypeSupported(type));
-      const mediaRecorder = new MediaRecorder(stream, preferred ? { mimeType: preferred } : undefined);
-      audioChunks.current = [];
-      mediaRecorder.ondataavailable = event => { if (event.data.size) audioChunks.current.push(event.data); };
-      mediaRecorder.onstop = async () => {
-        stream.getTracks().forEach(track => track.stop());
-        const blob = new Blob(audioChunks.current, { type: mediaRecorder.mimeType || "audio/webm" });
-        if (blob.size) {
-          try { await uploadMedia(blob, "audio"); }
-          catch (cause) { setError(toArabicError(cause, "تعذر إرسال التسجيل الصوتي.")); }
-        }
-      };
-      recorder.current = mediaRecorder;
-      mediaRecorder.start();
-      setRecording(true); setError("");
-    } catch (cause) { setError(toArabicError(cause, "تعذر الوصول إلى الميكروفون. تحقق من الإذن.")); }
-  };
-
-  const stopRecording = () => {
-    if (recorder.current?.state === "recording") {
-      recorder.current.stop();
-      setRecording(false);
-    }
-  };
-
-  if (!session) return <div className="empty-panel"><MessageCircle size={34}/><h2>المحادثات</h2><p>سجّل الدخول لعرض محادثاتك.</p></div>;
-
   const active = conversations.find(item => item.id === selected);
   const isFreeDirect = active?.contact_unlock?.contact_mode === "free_direct";
   const canSend = !!active?.is_open && (isFreeDirect || (!!active.contact_unlock?.requester_paid &&
@@ -427,6 +388,8 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
     })();
     return () => { cancelled = true; };
   }, [active?.contact_unlock_id, canSend, isFreeDirect, session]);
+
+  if (!session) return <div className="empty-panel"><MessageCircle size={34}/><h2>المحادثات</h2><p>سجّل الدخول لعرض محادثاتك.</p></div>;
 
   return <><section className="chat-panel">
     <div className="jobs-board-heading"><div><span className="section-kicker">التواصل الآمن</span><h2>محادثاتي</h2></div>
@@ -509,24 +472,17 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
                 <p className="chat-private-phone-note">رقم الهاتف لا يُعرض تلقائياً؛ يرسله صاحبه داخل المحادثة إذا أراد.</p>
               </> : <p className="profile-hint">لا توجد تفاصيل إضافية متاحة لهذا الحساب.</p>}
           </section>}
-          <div className="chat-messages">{messages.length ? messages.map(message => <div key={message.id} className={message.sender_id === session.user.id ? "chat-bubble mine" : "chat-bubble"}>
-            {message.message_type === "image" && mediaUrls[message.id] ? <a href={mediaUrls[message.id]} target="_blank" rel="noreferrer"><img className="chat-image" src={mediaUrls[message.id]} alt="صورة مرسلة"/></a> :
-              message.message_type === "audio" && mediaUrls[message.id] ? <audio className="chat-audio" controls preload="metadata" src={mediaUrls[message.id]}/> :
-              <p>{message.body}</p>}
+          <div className="chat-messages">
+            {hasMoreMessages && <button type="button" className="text-button" disabled={loadingOlder} onClick={() => void loadOlderMessages()}>{loadingOlder ? "جارٍ تحميل الرسائل..." : "تحميل الرسائل الأقدم"}</button>}{messages.length ? messages.map(message => <div key={message.id} className={message.sender_id === session.user.id ? "chat-bubble mine" : "chat-bubble"}>
+            <p>{message.body}</p>
             <small>{new Date(message.created_at).toLocaleTimeString("ar-YE", { hour: "2-digit", minute: "2-digit" })}{message.sender_id === session.user.id ? (message.read_at ? " · تمت القراءة" : " · تم الإرسال") : ""}</small>
           </div>) : <p className="empty-state">ابدأ المحادثة برسالة واضحة ومحترمة.</p>}</div>
           <div className="chat-compose">
-            <textarea value={draft} onChange={event => setDraft(event.target.value)} disabled={!canSend || busy || recording}
+            <textarea value={draft} onChange={event => setDraft(event.target.value)} disabled={!canSend || busy}
               placeholder={canSend ? "اكتب رسالتك..." : "التواصل غير متاح بعد"} rows={2}/>
             <div className="chat-tools">
-              <button type="button" className="chat-tool-button" title="إرسال صورة" disabled={!canSend || busy || recording} onClick={() => imageInput.current?.click()}><ImagePlus size={18}/></button>
-              <input ref={imageInput} className="visually-hidden" type="file" accept="image/*" disabled={!canSend || busy} onChange={event => { void chooseImage(event.target.files?.[0]); event.currentTarget.value = ""; }}/>
-              {recording ?
-                <button type="button" className="chat-tool-button recording" title="إيقاف وإرسال التسجيل" onClick={stopRecording}><Square size={17}/></button> :
-                <button type="button" className="chat-tool-button" title="تسجيل رسالة صوتية" disabled={!canSend || busy} onClick={() => void startRecording()}><Mic size={18}/></button>}
-              <button className="primary-button" disabled={!canSend || busy || !draft.trim() || recording} onClick={() => void sendText()}><Send size={16}/> إرسال</button>
+              <button className="primary-button" disabled={!canSend || busy || !draft.trim()} onClick={() => void sendText()}><Send size={16}/> إرسال</button>
             </div>
-            {recording && <small className="recording-hint">جارٍ التسجيل… اضغط زر الإيقاف لإرسال الصوت.</small>}
           </div>
         </div>}
       </div>}

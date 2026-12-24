@@ -76,7 +76,7 @@ export default function ManualWalletPaymentDialog({
         <div className="manual-wallet-guide">
           <h4>بيانات التحويل</h4>
           <p>المحفظة: <strong>{selected.label}</strong></p>
-          {wallet==="other"&&<p>اسم المستفيد: <strong>{selected.beneficiary}</strong></p>}
+          <p>اسم المستفيد: <strong>{selected.beneficiary}</strong></p>
           <p>{wallet==="jeeb"?"رقم المحفظة:":wallet==="alkuraimi"?"رقم الحساب:":"رقم التحويل:"} <strong dir="ltr">{selected.account}</strong></p>
           <p>المبلغ: <strong>{amount.toLocaleString("ar-YE")} ريال يمني</strong> (حسب قيمة الخدمة المطلوبة).</p>
           <button type="button" className="text-button" onClick={()=>void copyAccount()}><Copy size={15}/>{copied?<><Check size={15}/> تم النسخ</>:wallet==="jeeb"?"نسخ رقم المحفظة":wallet==="alkuraimi"?"نسخ رقم الحساب":"نسخ رقم التحويل"}</button>
