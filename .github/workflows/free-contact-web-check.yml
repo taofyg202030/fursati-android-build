@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - feature/manual-wallet-payment-review
+      - feature/scale-readiness-2m
+  pull_request:
+    branches:
+      - feature/manual-wallet-payment-review
   workflow_dispatch:
 
 permissions:
