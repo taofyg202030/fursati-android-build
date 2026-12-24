@@ -386,6 +386,15 @@ begin
   end if;
   if p_period_end >= current_date then raise exception 'لا يمكن صرف فترة لم تنته بعد'; end if;
 
+  if not exists (
+    select 1 from public.referral_payout_profiles rpp
+    where rpp.referrer_id=p_referrer_id
+      and char_length(btrim(rpp.full_name)) >= 3
+      and char_length(btrim(rpp.wallet_account_number)) >= 5
+  ) then
+    raise exception 'يجب استكمال بيانات الاسم والمحفظة قبل صرف الأرباح';
+  end if;
+
   if exists(
     select 1 from public.referral_commissions c
     where c.referrer_id=p_referrer_id
