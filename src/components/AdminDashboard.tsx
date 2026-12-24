@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { toArabicError } from "../lib/errorMessages";
+import AdminReferralsPanel from "./AdminReferralsPanel";
 import {
   ArrowRight, BriefcaseBusiness, CheckCircle2, ClipboardList, FileText,
   Flag, FolderTree, Mail, RefreshCw, ScrollText, ShieldCheck, Users,
-  Wallet, XCircle
+  Wallet, XCircle, Link2
 } from "lucide-react";
 
-type SectionKey = "users" | "verification" | "jobs" | "requests" | "payments" | "revenue" | "reports" | "audit" | "categories" | "contact";
+type SectionKey = "users" | "verification" | "jobs" | "requests" | "payments" | "revenue" | "referrals" | "reports" | "audit" | "categories" | "contact";
 type DataRow = Record<string, unknown>;
 type RequestRow = {
   user_id: string; organization_name: string; organization_type: string | null;
@@ -22,6 +23,7 @@ const sections: {id:SectionKey;label:string;icon:typeof Users;description:string
   {id:"requests",label:"الطلبات",icon:ClipboardList,description:"طلبات التقديم وطلبات الباحثين عن عمل"},
   {id:"payments",label:"المدفوعات",icon:Wallet,description:"طلبات الدفع والإيصالات وحالات التحقق"},
   {id:"revenue",label:"الإيرادات",icon:Wallet,description:"الإيرادات المؤكدة من عمليات الدفع الفعلية"},
+  {id:"referrals",label:"الإحالات والعمولات",icon:Link2,description:"أصحاب روابط الإحالة وأعداد المنضمين والعمولات والصرف"},
   {id:"reports",label:"البلاغات",icon:Flag,description:"بلاغات المستخدمين والوظائف"},
   {id:"audit",label:"سجل التدقيق",icon:ScrollText,description:"سجل العمليات الإدارية والنظامية"},
   {id:"categories",label:"التصنيفات المهنية",icon:FolderTree,description:"المهن والتصنيفات المنشورة"},
@@ -182,7 +184,9 @@ export default function AdminDashboard() {
     setBusy(true);setError("");setRows([]);setVerification([]);setContactMessages([]);setRevenueTotal(0);setSelected(null);
     try{
       const ok=await checkAdmin();if(!ok)throw new Error("هذه الصفحة مخصصة للمسؤول فقط.");
-      if(key==="verification"){
+      if(key==="referrals"){
+        setActive(key);
+      }else if(key==="verification"){
         const {data,error:e}=await supabase.from("employer_profiles").select("user_id, organization_name, organization_type, description, identity_document_path, work_card_path, commercial_register_path, submitted_at, profiles!employer_profiles_user_id_fkey(display_name, city, email, phone_number)").eq("verification_status","pending").order("submitted_at",{ascending:true});
         if(e)throw e;setVerification((data??[]) as unknown as RequestRow[]);
       }else if(key==="requests"){
@@ -234,7 +238,7 @@ export default function AdminDashboard() {
           }
         }
       }else{
-        const specs:Record<Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact">,{table:string;select:string;sort:string}> = {
+        const specs:Record<Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact"|"referrals">,{table:string;select:string;sort:string}> = {
           users:{table:"profiles",select:"id, display_name, role, city, email, phone_number, is_active, created_at",sort:"created_at"},
           jobs:{table:"jobs",select:"id, title, city, status, employment_type, employer_id, created_at",sort:"created_at"},
           payments:{table:"payment_transactions",select:"id, payer_id, purpose, amount_yer, provider, provider_reference, wallet_name, wallet_account_number, wallet_beneficiary_name, receipt_number, review_note, status, verified_at, created_at",sort:"created_at"},
@@ -242,7 +246,7 @@ export default function AdminDashboard() {
           audit:{table:"audit_logs",select:"id, actor_id, action, entity_type, entity_id, metadata, created_at",sort:"created_at"},
           categories:{table:"job_categories",select:"id, name_ar, slug, parent_id, is_active, sort_order, profession_fields",sort:"sort_order"},
         };
-        const spec=specs[key as Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact">];
+        const spec=specs[key as Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact"|"referrals">];
         let query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:false}).limit(key==="payments"?500:100);
         if(key==="categories")query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:true}).limit(200);
         const {data,error:e}=await query;if(e)throw e;
@@ -395,7 +399,7 @@ export default function AdminDashboard() {
     </>:<>
       <div className="admin-v2-section-head"><button onClick={()=>{setActive(null);setSelected(null);setError("");setNotice("");}}><ArrowRight size={17}/> رجوع للوحة الإدارة</button><h3>{activeSection?.label}</h3><p>{activeSection?.description}</p></div>
       {active==="contact"&&<div className="empty-state">تم نقل رسائل المستخدمين والزوار إلى تبويب «المحادثات» في القائمة الرئيسية.</div>}
-      {active==="verification"?<>
+      {active==="referrals"?<AdminReferralsPanel/>:active==="verification"?<>
         <div className="admin-count">طلبات قيد المراجعة: <strong>{verification.length}</strong></div>
         {verification.length===0?<div className="empty-state">لا توجد طلبات توثيق معلّقة حالياً.</div>:verification.map(row=><button className="verification-row" key={row.user_id} onClick={()=>{setSelected(row);setLinks({});setNote("");}}>
           <strong>{row.organization_name}</strong><span>المسؤول: {row.profiles?.display_name||"بدون اسم"}</span><span>المدينة: {row.profiles?.city||"—"}</span><small>{row.submitted_at?new Date(row.submitted_at).toLocaleString("ar-YE"):"وقت الإرسال غير متوفر"}</small>
