@@ -34,7 +34,7 @@ const labels: Record<string,string> = {
   description:"الوصف", employment_type:"نوع العمل", created_at:"تاريخ الإنشاء",
   submitted_at:"تاريخ الإرسال", updated_at:"تاريخ آخر تحديث", amount_yer:"المبلغ (ريال)",
   purpose:"الغرض", provider:"وسيلة الدفع", provider_reference:"مرجع التحويل",
-  wallet_name:"المحفظة", wallet_account_number:"رقم حساب التحويل",
+  wallet_name:"المحفظة", wallet_account_number:"رقم حساب التحويل", wallet_beneficiary_name:"اسم المستفيد",
   payer_id:"صاحب عملية الدفع", employer_id:"صاحب الوظيفة", job_id:"رقم الوظيفة",
   seeker_request_id:"رقم طلب العمل", contact_unlock_id:"رقم طلب التواصل",
   employer_search_session_id:"رقم جلسة البحث", covers_other_share:"يشمل حصة الطرف الآخر",
