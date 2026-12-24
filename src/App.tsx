@@ -9,6 +9,7 @@ import ApplicationsPanel from "./components/ApplicationsPanel";
 import ChatPanel from "./components/ChatPanel";
 import NotificationsPanel from "./components/NotificationsPanel";
 import PaymentCenter from "./components/PaymentCenter";
+import ReferralDashboard from "./components/ReferralDashboard";
 import AccountSecuritySettings from "./components/AccountSecuritySettings";
 import PreferencesSettings from "./components/PreferencesSettings";
 import OccupationCategories from "./components/OccupationCategories";
@@ -36,6 +37,7 @@ const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
 export default function App() {
   const [tab, setTab] = useState<Tab>("home");
   const [sharedJobId] = useState(() => new URLSearchParams(window.location.search).get("job") ?? "");
+  const [referralCodeFromUrl] = useState(() => (new URLSearchParams(window.location.search).get("ref") ?? "").trim().toUpperCase());
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedProfession, setSelectedProfession] = useState("");
   const [role, setRole] = useState<"باحث عن عمل" | "صاحب عمل">("باحث عن عمل");
@@ -156,7 +158,8 @@ export default function App() {
           shouldCreateUser: true,
           data: {
             display_name: displayName.trim(),
-            account_type: role === "صاحب عمل" ? "employer" : "job_seeker"
+            account_type: role === "صاحب عمل" ? "employer" : "job_seeker",
+            referral_code: referralCodeFromUrl || null
           }
         };
         const result = await supabase.auth.signInWithOtp({ email: identifier, options });
@@ -170,7 +173,8 @@ export default function App() {
           options: {
             data: {
               display_name: displayName.trim(),
-              account_type: role === "صاحب عمل" ? "employer" : "job_seeker"
+              account_type: role === "صاحب عمل" ? "employer" : "job_seeker",
+            referral_code: referralCodeFromUrl || null
             }
           }
         });
@@ -278,7 +282,7 @@ export default function App() {
       {tab === "alerts" && <NotificationsPanel session={session}/>}
       {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>تسجيل آمن: رمز عند إنشاء الحساب، وكلمة مرور عند تسجيل الدخول.</p></div>
       <div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> التواصل المجاني مع منشئ التطبيق <span>فتح</span></button></div>
-      {session ? <><div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> المحادثات والرسائل <span>فتح</span></button></div><PaymentCenter session={session}/><ProfileEditor session={session} onSignOut={signOut}/><AccountSecuritySettings onSignOut={signOut}/><PreferencesSettings session={session}/></> : <>
+      {session ? <><div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> المحادثات والرسائل <span>فتح</span></button></div><PaymentCenter session={session}/><ReferralDashboard session={session}/><ProfileEditor session={session} onSignOut={signOut}/><AccountSecuritySettings onSignOut={signOut}/><PreferencesSettings session={session}/></> : <>
         <div className="auth-card">
           <div className="auth-mode"><button className={authMode === "signup" ? "selected" : ""} onClick={() => {setAuthMode("signup");setOtpSent(false);setAuthError("");}}>إنشاء حساب</button><button className={authMode === "login" ? "selected" : ""} onClick={() => {setAuthMode("login");setOtpSent(false);setAuthError("");}}>تسجيل الدخول</button></div>
           {!recoveryMode && authMode === "signup" && <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>}
