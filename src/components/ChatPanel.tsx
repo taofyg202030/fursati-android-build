@@ -347,8 +347,6 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
     } finally { setBusy(false); }
   };
 
-  if (!session) return <div className="empty-panel"><MessageCircle size={34}/><h2>المحادثات</h2><p>سجّل الدخول لعرض محادثاتك.</p></div>;
-
   const active = conversations.find(item => item.id === selected);
   const isFreeDirect = active?.contact_unlock?.contact_mode === "free_direct";
   const canSend = !!active?.is_open && (isFreeDirect || (!!active.contact_unlock?.requester_paid &&
@@ -386,6 +384,8 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
     })();
     return () => { cancelled = true; };
   }, [active?.contact_unlock_id, canSend, isFreeDirect, session]);
+
+  if (!session) return <div className="empty-panel"><MessageCircle size={34}/><h2>المحادثات</h2><p>سجّل الدخول لعرض محادثاتك.</p></div>;
 
   return <><section className="chat-panel">
     <div className="jobs-board-heading"><div><span className="section-kicker">التواصل الآمن</span><h2>محادثاتي</h2></div>
