@@ -172,7 +172,10 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
     setConversations(current => current.map(item => item.id === selected ? { ...item, unread_count: 0 } : item));
     const { data, error } = await supabase.from("messages")
       .select("id,conversation_id,sender_id,body,created_at,read_at")
-      .eq("conversation_id", selected).order("created_at", { ascending: false }).limit(50);
+      .eq("conversation_id", selected)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(50);
     if (error) { setError(toArabicError(error, "تعذر تنفيذ العملية.")); return; }
     const rows = (data ?? []) as Message[];
     setHasMoreMessages(rows.length === 50);
@@ -187,8 +190,9 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
       const { data, error } = await supabase.from("messages")
         .select("id,conversation_id,sender_id,body,created_at,read_at")
         .eq("conversation_id", selected)
-        .lt("created_at", oldest.created_at)
+        .or(`created_at.lt.${oldest.created_at},and(created_at.eq.${oldest.created_at},id.lt.${oldest.id})`)
         .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
         .limit(50);
       if (error) throw error;
       const older = ((data ?? []) as Message[]).reverse();
