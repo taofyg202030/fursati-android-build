@@ -246,7 +246,7 @@ export default function AdminDashboard() {
           audit:{table:"audit_logs",select:"id, actor_id, action, entity_type, entity_id, metadata, created_at",sort:"created_at"},
           categories:{table:"job_categories",select:"id, name_ar, slug, parent_id, is_active, sort_order, profession_fields",sort:"sort_order"},
         };
-        const spec=specs[key as Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact">];
+        const spec=specs[key as Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact"|"referrals">];
         let query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:false}).limit(key==="payments"?500:100);
         if(key==="categories")query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:true}).limit(200);
         const {data,error:e}=await query;if(e)throw e;
