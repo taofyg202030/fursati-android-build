@@ -42,6 +42,7 @@ export default function ManualWalletPaymentDialog({
   const submit=async()=>{
     if(!supabase)return;
     if(reference.trim().length<4){setError("أدخل مرجع التحويل كما يظهر في المحفظة.");return;}
+    if(reference.trim()===selected.account){setError("مرجع العملية لا يمكن أن يكون رقم حساب الاستقبال. أدخل رقم المرجع الصادر بعد تنفيذ التحويل.");return;}
     setBusy(true);setError("");
     try{
       const {data,error:rpcError}=await supabase.rpc("submit_manual_wallet_payment",{
@@ -71,12 +72,29 @@ export default function ManualWalletPaymentDialog({
       </div>}
       {method==="esaalat"&&<div><p>سيتم فتح مسار الدفع الآمن الحالي عبر إيصالات.</p><button className="primary-button" onClick={onEsaalat}>متابعة إلى إيصالات</button><button className="text-button" onClick={()=>setMethod(null)}>رجوع</button></div>}
       {method==="manual"&&<div className="payment-wallet-panel">
-        <label className="auth-field"><span>اختر المحفظة التي ستحوّل منها</span><select value={wallet} onChange={event=>{setWallet(event.target.value as keyof typeof wallets);setCopied(false);}}><option value="jeeb">جيب</option><option value="alkuraimi">الكريمي</option><option value="other">محفظة أخرى</option></select></label>
-        <p>اسم المستفيد: <strong>{selected.beneficiary}</strong></p>
-        <p>رقم الحساب: <strong dir="ltr">{selected.account}</strong></p>
-        <button type="button" className="text-button" onClick={()=>void copyAccount()}><Copy size={15}/>{copied?<><Check size={15}/> تم النسخ</>:"نسخ رقم الحساب"}</button>
-        <p className="profile-hint">حوّل المبلغ المحدد فقط، ثم أدخل مرجع العملية الصادر من المحفظة. لا تستخدم كود إيصالات بدلاً من مرجع التحويل.</p>
-        <label className="auth-field"><span>مرجع التحويل</span><input value={reference} onChange={event=>setReference(event.target.value)} dir="ltr" maxLength={128} placeholder="أدخل مرجع الحوالة"/></label>
+        <label className="auth-field"><span>اختر المحفظة التي ستحوّل منها</span><select value={wallet} onChange={event=>{setWallet(event.target.value as keyof typeof wallets);setCopied(false);setReference("");setError("");}}><option value="alkuraimi">الكريمي</option><option value="jeeb">جيب</option><option value="other">محافظ أخرى</option></select></label>
+        <div className="manual-wallet-guide">
+          <h4>بيانات التحويل</h4>
+          <p>المحفظة: <strong>{selected.label}</strong></p>
+          {wallet==="other"&&<p>اسم المستفيد: <strong>{selected.beneficiary}</strong></p>}
+          <p>{wallet==="jeeb"?"رقم المحفظة:":wallet==="alkuraimi"?"رقم الحساب:":"رقم التحويل:"} <strong dir="ltr">{selected.account}</strong></p>
+          <p>المبلغ: <strong>{amount.toLocaleString("ar-YE")} ريال يمني</strong> (حسب قيمة الخدمة المطلوبة).</p>
+          <button type="button" className="text-button" onClick={()=>void copyAccount()}><Copy size={15}/>{copied?<><Check size={15}/> تم النسخ</>:wallet==="jeeb"?"نسخ رقم المحفظة":wallet==="alkuraimi"?"نسخ رقم الحساب":"نسخ رقم التحويل"}</button>
+          <h4>خطوات الدفع</h4>
+          <ol>
+            {wallet==="alkuraimi"?<>
+              <li>افتح تطبيق الكريمي.</li><li>اختر خدمة التحويل.</li><li>أدخل رقم الحساب الموضح أعلاه.</li><li>أدخل المبلغ المطلوب.</li><li>تأكد من بيانات المستفيد قبل التحويل.</li><li>نفّذ التحويل واحتفظ برقم مرجع العملية.</li><li>ارجع إلى تطبيق فرصتي وأدخل رقم المرجع لإرسال طلب تأكيد الدفع.</li>
+            </>:wallet==="jeeb"?<>
+              <li>افتح تطبيق جيب.</li><li>اختر خدمة التحويل.</li><li>أدخل رقم المحفظة الموضح أعلاه.</li><li>أدخل المبلغ المطلوب.</li><li>راجع بيانات المستفيد.</li><li>نفّذ التحويل واحتفظ برقم مرجع العملية.</li><li>ارجع إلى فرصتي وأدخل رقم المرجع لإرسال طلب تأكيد الدفع.</li>
+            </>:<>
+              <li>افتح تطبيق المحفظة التي تستخدمها.</li><li>اختر التحويل إلى محفظة أو رقم هاتف.</li><li>أدخل اسم المستفيد ورقم التحويل الموضحين أعلاه.</li><li>أدخل المبلغ المطلوب.</li><li>تأكد من صحة اسم المستفيد والرقم.</li><li>نفّذ التحويل واحتفظ برقم مرجع العملية.</li><li>ارجع إلى فرصتي وأدخل رقم المرجع لإرسال طلب تأكيد الدفع.</li>
+            </>}
+          </ol>
+          <h4>ماذا يحدث بعد التحويل؟</h4>
+          <ul><li>يظهر إشعار بأن طلب الدفع أُرسل بنجاح وهو قيد المراجعة.</li><li>يراجع مسؤول المنصة بيانات التحويل.</li><li>عند اعتماد الدفع، تُفعّل الخدمة المطلوبة تلقائياً.</li><li>عند رفض الدفع، يظهر سبب الرفض للمستخدم.</li></ul>
+          <p className="profile-hint">تنبيه: لا تشارك الرقم السري للمحفظة أو رمز التحقق مع أي شخص. ولا تعتبر الخدمة مدفوعة حتى يظهر تأكيد اعتماد العملية داخل تطبيق فرصتي.</p>
+        </div>
+        <label className="auth-field"><span>رقم مرجع العملية بعد التحويل</span><input value={reference} onChange={event=>setReference(event.target.value)} dir="ltr" maxLength={128} placeholder="أدخل مرجع العملية كما يظهر في المحفظة"/></label>
         {error&&<p className="auth-error" role="alert">{error}</p>}
         <button className="primary-button" disabled={busy||reference.trim().length<4} onClick={()=>void submit()}>{busy?"جارٍ تسجيل طلب الدفع...":"إرسال طلب الدفع للمراجعة"}</button>
         <p className="profile-hint">لن تُنشر الخدمة أو تُجدد المحادثة حتى يطابق المسؤول التحويل ويقبل الطلب.</p>
