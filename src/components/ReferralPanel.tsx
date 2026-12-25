@@ -55,6 +55,7 @@ export default function ReferralPanel({ userId }: { userId: string }) {
     {error && <p className="auth-error" role="alert">{error}</p>}
     {data && <>
       <div className="referral-link-row"><input readOnly value={data.link.url} dir="ltr" aria-label="رابط الإحالة"/><button onClick={copyLink} aria-label="نسخ الرابط"><Copy size={17}/></button><button onClick={shareLink} aria-label="مشاركة الرابط"><Share2 size={17}/></button></div>
+      {data.registration.referred && data.registration.qualification_code && <div className="referral-qualification-code"><strong>رمز تأكيد إحالتك</strong><span dir="ltr">{data.registration.qualification_code}</span><small>احتفظ به وقدّمه للإدارة عند مراجعة استحقاق العمولة. لا يحتوي على اسمك أو رقم حسابك.</small></div>}
       <div className="referral-stats-grid">
         <div><Users size={18}/><strong>{data.stats.registered ?? 0}</strong><span>المسجلون عبرك</span></div>
         <div><BadgeCheck size={18}/><strong>{data.stats.qualified ?? 0}</strong><span>المؤهلون للعمولة</span></div>
