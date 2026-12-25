@@ -94,7 +94,7 @@ export default {
           SELECT
             (SELECT COUNT(*) FROM referral_accounts WHERE referred_by_owner_id = ?) AS registered,
             (SELECT COUNT(*) FROM referral_commissions WHERE owner_id = ?) AS qualified,
-            (SELECT COALESCE(SUM(amount),0) FROM referral_commissions WHERE owner_id = ? AND status = 'pending') AS pending_amount,
+            (SELECT COALESCE(SUM(amount),0) FROM referral_commissions WHERE owner_id = ? AND status = 'pending' AND payout_id IS NULL) AS pending_amount,
             (SELECT COALESCE(SUM(amount),0) FROM referral_commissions WHERE owner_id = ? AND status = 'paid') AS paid_amount
         `).bind(input.account_id,input.account_id,input.account_id,input.account_id).first();
         return json(row || {});
@@ -128,11 +128,16 @@ export default {
       if (request.method === "POST" && path === "/admin/payouts/request") {
         if (!admin(request, env)) return json({error:"Unauthorized"},401);
         const input = await body<{owner_id:string;amount:number;admin_id:string}>(request);
-        if (!input.owner_id || !Number.isInteger(input.amount) || input.amount <= 0) return json({error:"Invalid payout"},400);
-        const balances = await env.DB.prepare("SELECT COALESCE(SUM(amount),0) AS balance FROM referral_commissions WHERE owner_id=? AND status='pending'").bind(input.owner_id).first<{balance:number}>();
+        if (!input.owner_id || !Number.isInteger(input.amount) || input.amount <= 0 || input.amount % 50 !== 0) return json({error:"Payout must be a positive multiple of 50 YER"},400);
+        const balances = await env.DB.prepare("SELECT COALESCE(SUM(amount),0) AS balance FROM referral_commissions WHERE owner_id=? AND status='pending' AND payout_id IS NULL").bind(input.owner_id).first<{balance:number}>();
         if (!balances || input.amount > balances.balance) return json({error:"Insufficient available balance"},409);
+        const reserved = await env.DB.prepare("SELECT id FROM referral_commissions WHERE owner_id=? AND status='pending' AND payout_id IS NULL ORDER BY created_at LIMIT ?").bind(input.owner_id, input.amount / 50).all<{id:string}>();
+        if ((reserved.results?.length || 0) !== input.amount / 50) return json({error:"Available balance changed; refresh and retry"},409);
         const payoutId=id();
-        await env.DB.prepare("INSERT INTO referral_payouts(id,owner_id,amount) VALUES(?,?,?)").bind(payoutId,input.owner_id,input.amount).run();
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO referral_payouts(id,owner_id,amount) VALUES(?,?,?)").bind(payoutId,input.owner_id,input.amount),
+          ...reserved.results.map(c => env.DB.prepare("UPDATE referral_commissions SET payout_id=? WHERE id=? AND status='pending' AND payout_id IS NULL").bind(payoutId,c.id))
+        ]);
         return json({payout_id:payoutId,status:"pending"},201);
       }
 
@@ -142,8 +147,8 @@ export default {
         if (!input.payout_id || !input.transfer_reference?.trim()) return json({error:"Payout and transfer reference are required"},400);
         const payout = await env.DB.prepare("SELECT id,owner_id,amount,status FROM referral_payouts WHERE id=?").bind(input.payout_id).first<{id:string;owner_id:string;amount:number;status:string}>();
         if (!payout || payout.status !== "pending") return json({error:"Pending payout not found"},404);
-        const commissions = await env.DB.prepare("SELECT id FROM referral_commissions WHERE owner_id=? AND status='pending' ORDER BY created_at LIMIT ?").bind(payout.owner_id, Math.ceil(payout.amount/50)).all<{id:string}>();
-        if ((commissions.results?.length || 0) * 50 !== payout.amount) return json({error:"Payout must match whole 50 YER commissions"},409);
+        const commissions = await env.DB.prepare("SELECT id FROM referral_commissions WHERE owner_id=? AND status='pending' AND payout_id=? ORDER BY created_at").bind(payout.owner_id, payout.id).all<{id:string}>();
+        if ((commissions.results?.length || 0) * 50 !== payout.amount) return json({error:"Reserved commissions do not match payout amount"},409);
         const statements = [
           env.DB.prepare("UPDATE referral_payouts SET status='paid',processed_at=CURRENT_TIMESTAMP,processed_by=?,transfer_reference=? WHERE id=? AND status='pending'").bind(input.admin_id || "admin",input.transfer_reference.trim(),payout.id),
           ...commissions.results.map(c => env.DB.prepare("UPDATE referral_commissions SET status='paid',paid_at=CURRENT_TIMESTAMP,payout_id=? WHERE id=? AND status='pending'").bind(payout.id,c.id)),
