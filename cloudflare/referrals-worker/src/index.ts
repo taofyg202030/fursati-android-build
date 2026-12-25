@@ -113,9 +113,11 @@ export default {
           SELECT
             (SELECT COUNT(*) FROM ind_referral_accounts WHERE referred_by_owner_id = ?) AS registered,
             (SELECT COUNT(*) FROM ind_referral_commissions WHERE owner_id = ?) AS qualified,
-            (SELECT COALESCE(SUM(amount),0) FROM ind_referral_commissions WHERE owner_id = ? AND status = 'pending' AND payout_id IS NULL) AS pending_amount,
+            (SELECT COALESCE(SUM(amount),0) FROM ind_referral_commissions WHERE owner_id = ? AND status = 'pending') AS pending_amount,
+            (SELECT COALESCE(SUM(amount),0) FROM ind_referral_commissions WHERE owner_id = ? AND status = 'pending' AND payout_id IS NULL) AS available_amount,
+            (SELECT COALESCE(SUM(amount),0) FROM ind_referral_commissions WHERE owner_id = ? AND status = 'pending' AND payout_id IS NOT NULL) AS reserved_amount,
             (SELECT COALESCE(SUM(amount),0) FROM ind_referral_commissions WHERE owner_id = ? AND status = 'paid') AS paid_amount
-        `).bind(input.account_id,input.account_id,input.account_id,input.account_id).first();
+        `).bind(input.account_id,input.account_id,input.account_id,input.account_id,input.account_id,input.account_id).first();
         return json(row || {});
       }
 
@@ -139,6 +141,15 @@ export default {
           env.DB.prepare("INSERT INTO ind_referral_audit_log(id, actor, action, target_owner_id) VALUES(?,?,?,?)").bind(id(), input.admin_id || "admin", "qualification_verified", account.referred_by_owner_id)
         ]);
         return json({qualified:true, commission:50});
+      }
+
+      if (request.method === "POST" && path === "/api/payout-profile/get") {
+        const input = await body<{account_id:string;account_secret:string}>(request);
+        const hash = await sha256(input.account_secret || "");
+        const account = await env.DB.prepare("SELECT account_id FROM ind_referral_accounts WHERE account_id = ? AND account_secret_hash = ?").bind(input.account_id,hash).first();
+        if (!account) return json({error:"Unauthorized"},401);
+        const profile = await env.DB.prepare("SELECT full_name,wallet_type,wallet_number,payout_frequency FROM ind_referral_payout_profiles WHERE owner_id=?").bind(input.account_id).first();
+        return json({profile:profile || null});
       }
 
       if (request.method === "POST" && path === "/api/payout-profile") {
