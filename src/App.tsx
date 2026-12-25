@@ -9,6 +9,7 @@ import ApplicationsPanel from "./components/ApplicationsPanel";
 import ChatPanel from "./components/ChatPanel";
 import NotificationsPanel from "./components/NotificationsPanel";
 import PaymentCenter from "./components/PaymentCenter";
+import ReferralPanel from "./components/ReferralPanel";
 import AccountSecuritySettings from "./components/AccountSecuritySettings";
 import PreferencesSettings from "./components/PreferencesSettings";
 import OccupationCategories from "./components/OccupationCategories";
@@ -44,6 +45,7 @@ export default function App() {
   const [authMode, setAuthMode] = useState<"signup" | "login">("signup");
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [authIdentifier, setAuthIdentifier] = useState("");
+  const [referralCodeInput, setReferralCodeInput] = useState(() => new URLSearchParams(window.location.search).get("ref")?.trim().toUpperCase() || localStorage.getItem("fursati_referral_code") || "");
   const [displayName, setDisplayName] = useState("");
   const [otp, setOtp] = useState("");
   const [authPassword, setAuthPassword] = useState("");
@@ -56,6 +58,14 @@ export default function App() {
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [pendingConversationId, setPendingConversationId] = useState("");
   const [pendingEmployerId, setPendingEmployerId] = useState("");
+
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("ref")?.trim().toUpperCase();
+    if (code && /^[A-HJ-NP-Z2-9]{6,16}$/.test(code)) {
+      localStorage.setItem("fursati_referral_code", code);
+      setReferralCodeInput(code);
+    }
+  }, []);
 
   useEffect(() => { if (sharedJobId) setTab("search"); }, [sharedJobId]);
 
@@ -161,9 +171,11 @@ export default function App() {
         };
         const result = await supabase.auth.signInWithOtp({ email: identifier, options });
         if (result.error) throw result.error;
+        localStorage.setItem("fursati_referral_pending_signup", "1");
         setOtpSent(true);
         setAuthMessage("أرسلنا رمز التحقق إلى بريدك. افحص الوارد والرسائل غير المرغوب فيها.");
       } else {
+        localStorage.setItem("fursati_referral_pending_signup", "1");
         const result = await supabase.auth.signUp({
           phone: identifier,
           password: authPassword,
@@ -186,6 +198,7 @@ export default function App() {
         setTab("account");
       }
     } catch (error) {
+      if (authMode === "signup" && !otpSent) localStorage.removeItem("fursati_referral_pending_signup");
       setAuthError(toArabicError(error, "تعذر إرسال رمز التحقق. تحقق من الإعدادات وحاول مجدداً."));
     } finally {
       authRequestLock.current = false;
@@ -213,6 +226,7 @@ export default function App() {
       if (result.error) throw result.error;
       const { error: passwordError } = await supabase.auth.updateUser({ password: authPassword });
       if (passwordError) throw passwordError;
+      if (authMode === "signup") localStorage.setItem("fursati_referral_pending_signup", "1");
       setOtpSent(false);
       setOtp("");
       setAuthPassword("");
@@ -278,14 +292,15 @@ export default function App() {
       {tab === "alerts" && <NotificationsPanel session={session}/>}
       {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>تسجيل آمن: رمز عند إنشاء الحساب، وكلمة مرور عند تسجيل الدخول.</p></div>
       <div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> التواصل المجاني مع منشئ التطبيق <span>فتح</span></button></div>
-      {session ? <><div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> المحادثات والرسائل <span>فتح</span></button></div><PaymentCenter session={session}/><ProfileEditor session={session} onSignOut={signOut}/><AccountSecuritySettings onSignOut={signOut}/><PreferencesSettings session={session}/></> : <>
+      {session ? <><ReferralPanel userId={session.user.id}/><div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> المحادثات والرسائل <span>فتح</span></button></div><PaymentCenter session={session}/><ProfileEditor session={session} onSignOut={signOut}/><AccountSecuritySettings onSignOut={signOut}/><PreferencesSettings session={session}/></> : <>
         <div className="auth-card">
-          <div className="auth-mode"><button className={authMode === "signup" ? "selected" : ""} onClick={() => {setAuthMode("signup");setOtpSent(false);setAuthError("");}}>إنشاء حساب</button><button className={authMode === "login" ? "selected" : ""} onClick={() => {setAuthMode("login");setOtpSent(false);setAuthError("");}}>تسجيل الدخول</button></div>
+          <div className="auth-mode"><button className={authMode === "signup" ? "selected" : ""} onClick={() => {setAuthMode("signup");setOtpSent(false);setAuthError("");}}>إنشاء حساب</button><button className={authMode === "login" ? "selected" : ""} onClick={() => {localStorage.removeItem("fursati_referral_pending_signup");setAuthMode("login");setOtpSent(false);setAuthError("");}}>تسجيل الدخول</button></div>
           {!recoveryMode && authMode === "signup" && <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>}
           {!recoveryMode && authMode === "signup" && <label className="auth-field"><span>الاسم الظاهر</span><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="اكتب اسمك" autoComplete="name"/></label>}
           {!recoveryMode && <label className="auth-field"><span>كلمة المرور {authMode === "signup" ? "(8 أحرف على الأقل)" : ""}</span><input type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder={authMode === "signup" ? "أنشئ كلمة مرور للحساب" : "أدخل كلمة المرور"} autoComplete={authMode === "signup" ? "new-password" : "current-password"} dir="ltr"/></label>}
           {!recoveryMode && authMode === "signup" && <label className="auth-field"><span>تأكيد كلمة المرور</span><input type="password" value={confirmAuthPassword} onChange={e => setConfirmAuthPassword(e.target.value)} placeholder="أعد كتابة كلمة المرور" autoComplete="new-password" dir="ltr"/></label>}
           <label className="auth-field"><span>البريد الإلكتروني أو الهاتف</span><input value={authIdentifier} onChange={e => {setAuthIdentifier(e.target.value);setOtpSent(false);}} placeholder="name@example.com أو +9677XXXXXXXX" autoComplete="username" dir="ltr"/></label>
+          {authMode === "signup" && <label className="auth-field"><span>كود الإحالة (اختياري)</span><input value={referralCodeInput} onChange={e => {const value = e.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, "").slice(0,16);setReferralCodeInput(value);if(value) localStorage.setItem("fursati_referral_code", value);else localStorage.removeItem("fursati_referral_code");}} placeholder="أدخل كود الدعوة إن وجد" dir="ltr" autoCapitalize="characters"/></label>}
           {!recoveryMode && otpSent && <label className="auth-field"><span>رمز التحقق</span><input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, "").slice(0,8))} placeholder="000000" inputMode="numeric" autoComplete="one-time-code" dir="ltr"/></label>}
           {authError && <p className="auth-error" role="alert">{authError}</p>}
           {authMessage && <p className="auth-success" role="status">{authMessage}</p>}

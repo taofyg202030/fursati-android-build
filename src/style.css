@@ -765,3 +765,34 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+
+.referral-panel {
+  margin: 16px 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(20, 55, 38, .05);
+}
+.referral-panel-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; color:var(--brand-green-dark); }
+.referral-panel-heading h2 { margin:5px 0; font-size:19px; }
+.referral-panel-heading p { margin:0; color:#64748b; font-size:13px; line-height:1.7; }
+.referral-link-row { display:flex; gap:7px; margin:16px 0; }
+.referral-link-row input { flex:1; min-width:0; padding:11px; border:1px solid var(--line); border-radius:10px; background:#f8fafc; font-size:12px; }
+.referral-link-row button { display:grid; place-items:center; min-width:42px; border:0; border-radius:10px; background:var(--brand-green-soft); color:var(--brand-green-dark); }
+.referral-stats-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+.referral-stats-grid > div { display:grid; gap:4px; padding:12px; border-radius:12px; background:#f7faf8; color:var(--brand-green-dark); }
+.referral-stats-grid strong { font-size:19px; }
+.referral-stats-grid span { color:#64748b; font-size:12px; }
+.referral-note,.referral-status { color:#64748b; font-size:12px; line-height:1.8; }
+.referral-payout-form { display:grid; gap:10px; margin-top:16px; padding-top:14px; border-top:1px solid var(--line); }
+.referral-payout-form h3 { margin:0 0 4px; font-size:15px; }
+.referral-payout-form label { display:grid; gap:6px; color:#475569; font-size:13px; font-weight:700; }
+.referral-payout-form input,.referral-payout-form select { width:100%; min-height:44px; padding:10px; border:1px solid var(--line); border-radius:10px; background:#fff; color:#0f172a; }
+.referral-refresh { display:flex; align-items:center; gap:7px; margin:12px auto 0; }
+
+
+.referral-qualification-code { display:grid; gap:6px; margin:12px 0; padding:12px; border:1px dashed #b8d9c4; border-radius:12px; background:#f3faf5; }
+.referral-qualification-code span { font-size:20px; font-weight:900; letter-spacing:2px; color:var(--brand-green-dark); }
+.referral-qualification-code small { color:#64748b; line-height:1.7; }
