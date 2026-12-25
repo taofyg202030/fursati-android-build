@@ -220,7 +220,7 @@ export default {
         const input = await body<{account_id:string;account_secret:string;display_name:string}>(request);
         const hash = await sha256(input.account_secret || "");
         const account = await env.DB.prepare("SELECT account_id FROM ind_referral_accounts WHERE account_id = ? AND account_secret_hash = ?").bind(input.account_id, hash).first();
-        const displayName = String(input.display_name || "").trim().replace(/\\s+/g, " ").slice(0, 120);
+        const displayName = String(input.display_name || "").trim().replace(/\s+/g, " ").slice(0, 120);
         if (!account) return json({error:"Unauthorized"},401);
         if (displayName.length < 2) return json({error:"A valid account display name is required"},400);
         await env.DB.prepare("UPDATE ind_referral_accounts SET display_name=?, profile_synced_at=CURRENT_TIMESTAMP WHERE account_id=?").bind(displayName,input.account_id).run();
