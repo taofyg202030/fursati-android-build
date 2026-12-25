@@ -69,6 +69,9 @@ step "نسخ APK إلى التنزيلات"
 if command -v termux-setup-storage >/dev/null 2>&1 && [ ! -d "$HOME/storage/shared" ]; then
   termux-setup-storage || true
 fi
+if [ -d "$HOME/storage/shared" ]; then
+  mkdir -p "$HOME/storage/shared/Download"
+fi
 if [ -d "$HOME/storage/shared/Download" ]; then
   cp -f "$APK" "$HOME/storage/shared/Download/$APK_NAME"
   printf '\n\033[1;32mتم البناء بنجاح\033[0m\nالملف: Download/%s\n' "$APK_NAME"
