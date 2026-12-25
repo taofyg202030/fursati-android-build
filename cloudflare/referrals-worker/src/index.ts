@@ -182,7 +182,7 @@ export default {
         const payout = await env.DB.prepare("SELECT id,owner_id,status FROM ind_referral_payouts WHERE id=?").bind(input.payout_id).first<{id:string;owner_id:string;status:string}>();
         if (!payout || payout.status !== "pending") return json({error:"Pending payout not found"},404);
         await env.DB.batch([
-          env.DB.prepare("UPDATE ind_referral_payouts SET status='rejected',processed_at=CURRENT_TIMESTAMP,processed_by=?,transfer_reference=? WHERE id=? AND status='pending'").bind(input.admin_id || "admin", (input.reason || "Rejected").trim().slice(0,500), payout.id),
+          env.DB.prepare("UPDATE ind_referral_payouts SET status='rejected',processed_at=CURRENT_TIMESTAMP,processed_by=? WHERE id=? AND status='pending'").bind(input.admin_id || "admin", payout.id),
           env.DB.prepare("UPDATE ind_referral_commissions SET payout_id=NULL WHERE payout_id=? AND status='pending'").bind(payout.id),
           env.DB.prepare("INSERT INTO ind_referral_audit_log(id,actor,action,target_owner_id,details_json) VALUES(?,?,?,?,?)").bind(id(),input.admin_id || "admin","payout_rejected",payout.owner_id,JSON.stringify({reason:(input.reason || "").slice(0,500)}))
         ]);
