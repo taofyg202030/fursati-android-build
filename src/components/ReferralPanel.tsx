@@ -17,7 +17,16 @@ export default function ReferralPanel({ userId }: { userId: string }) {
 
   const refresh = useCallback(async () => {
     setBusy(true); setError("");
-    try { setData(await loadReferralData(userId)); }
+    try {
+      const loaded = await loadReferralData(userId);
+      setData(loaded);
+      if (loaded.payout) {
+        setFullName(loaded.payout.full_name);
+        setWalletType(loaded.payout.wallet_type);
+        setWalletNumber(loaded.payout.wallet_number);
+        setFrequency(loaded.payout.payout_frequency);
+      }
+    }
     catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر تحميل بيانات الإحالة."); }
     finally { setBusy(false); }
   }, [userId]);
@@ -59,8 +68,9 @@ export default function ReferralPanel({ userId }: { userId: string }) {
       <div className="referral-stats-grid">
         <div><Users size={18}/><strong>{data.stats.registered ?? 0}</strong><span>المسجلون عبرك</span></div>
         <div><BadgeCheck size={18}/><strong>{data.stats.qualified ?? 0}</strong><span>المؤهلون للعمولة</span></div>
-        <div><Wallet size={18}/><strong>{data.stats.pending_amount ?? 0} ر.ي</strong><span>رصيد مستحق</span></div>
+        <div><Wallet size={18}/><strong>{data.stats.pending_amount ?? 0} ر.ي</strong><span>عمولات غير مصروفة</span></div>
         <div><Wallet size={18}/><strong>{data.stats.paid_amount ?? 0} ر.ي</strong><span>تم صرفه</span></div>
+        <div><Wallet size={18}/><strong>{data.stats.reserved_amount ?? 0} ر.ي</strong><span>قيد إجراء الصرف</span></div>
       </div>
       <p className="referral-note">تُحتسب عمولة 50 ريالاً مرة واحدة فقط بعد اعتماد دفع 200 ريال ونجاح نشر وظيفة أو طلب باحث عن عمل. لا تُحتسب رسوم البحث أو الترويج أو فتح التواصل.</p>
       <div className="referral-payout-form">
