@@ -62,7 +62,7 @@ export default {
         const input = await body<{referral_code?:string}>(request);
         const accountId = crypto.randomUUID();
         const secretBytes = crypto.getRandomValues(new Uint8Array(32));
-        const accountSecret = btoa(String.fromCharCode(...secretBytes)).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/,"");
+        const accountSecret = Array.from(secretBytes, b => b.toString(16).padStart(2, "0")).join("");
         const secretHash = await sha256(accountSecret);
         let ownerId: string | null = null;
         let referralCode: string | null = null;
