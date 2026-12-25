@@ -47,25 +47,118 @@ async function ensureLink(ownerId: string, env: Env) {
 }
 
 function adminPage() {
-  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>إدارة إحالات فرصتي</title><style>
-  *{box-sizing:border-box}body{margin:0;padding:18px;background:#f3f7f4;color:#18392b;font-family:system-ui,Arial}.wrap{max-width:1050px;margin:auto}.card{background:#fff;border:1px solid #dfe9e2;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 4px 16px #12351b08}h1{font-size:22px;margin:5px 0}h2{font-size:17px;margin:0 0 12px}.muted{color:#718177;font-size:12px;line-height:1.7}input,select,button{font:inherit;border-radius:10px;padding:10px;border:1px solid #d9e5dc;min-height:42px}input,select{width:100%;background:#fff}button{background:#087b4c;color:white;border:0;font-weight:700;cursor:pointer}button.alt{background:#edf5ef;color:#175b3b;border:1px solid #d9e8dc}button.danger{background:#a93232}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;min-width:760px}th,td{text-align:right;padding:10px;border-bottom:1px solid #e8eee9;font-size:12px;vertical-align:top}th{background:#f4f8f5}#status{white-space:pre-wrap;color:#9a3d22;font-size:12px}.hidden{display:none}.actions{display:flex;gap:6px;flex-wrap:wrap}.actions button{font-size:11px;padding:7px}.token{direction:ltr;text-align:left}small{color:#78877d}
-  </style></head><body><main class="wrap"><header class="card"><h1>إدارة إحالات فرصتي</h1><p class="muted">لوحة مستقلة. لا تعرض أسماء أو أرقام أو هويات المستخدمين المنضمين عبر الروابط؛ تعرض المجاميع فقط.</p><div class="grid"><input id="token" class="token" type="password" autocomplete="off" placeholder="مفتاح إدارة Worker (ADMIN_API_TOKEN)"><input id="admin" value="مسؤول المنصة" placeholder="اسم المسؤول"><button id="connect">دخول وعرض البيانات</button></div><p id="status"></p></header>
-  <section id="panel" class="hidden">
-  <div class="card"><div class="row"><h2>ملخص أصحاب روابط الإحالة</h2><button class="alt" id="refresh">تحديث</button></div><div class="scroll"><table><thead><tr><th>صاحب الرابط (معرّف داخلي)</th><th>الكود</th><th>المسجلون</th><th>المؤهلون</th><th>المستحق غير المصروف</th><th>المصروف</th><th>بيانات استلام الأرباح</th><th>إجراء</th></tr></thead><tbody id="owners"></tbody></table></div></div>
-  <div class="card"><h2>اعتماد إحالة</h2><p class="muted">أدخل الرمز الخاص الذي يظهر للمستخدم المحال داخل حسابه بعد التسجيل. تحقق يدويًا من دفع 200 ريال ونجاح نشر وظيفة أو طلب باحث عن عمل.</p><div class="grid"><input id="qcode" placeholder="رمز تأكيد الإحالة"><select id="ptype"><option value="job_publish">نشر وظيفة</option><option value="seeker_request_publish">نشر طلب باحث عن عمل</option></select><input id="qamount" type="number" value="200" min="200" max="200"><button id="qualify">اعتماد وإضافة 50 ريالًا</button></div></div>
-  <div class="card"><h2>سجل عمليات الصرف</h2><div class="scroll"><table><thead><tr><th>رقم العملية</th><th>معرّف صاحب الرابط</th><th>المبلغ</th><th>الحالة</th><th>تاريخ الطلب</th><th>مرجع التحويل</th><th>الإجراء</th></tr></thead><tbody id="payouts"></tbody></table></div></div>
-  </section></main><script>
-  const $=id=>document.getElementById(id);let token="";const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const money=n=>Number(n||0).toLocaleString("en-US")+" ر.ي";
-  async function api(path,method="GET",data){const r=await fetch(path,{method,headers:{authorization:"Bearer "+token,...(data?{"content-type":"application/json"}:{})},body:data?JSON.stringify(data):undefined,cache:"no-store"});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||"فشل الطلب");return j}
-  function status(s){$("status").textContent=s||""}
-  async function load(){status("جارٍ تحميل البيانات...");const [a,p]=await Promise.all([api("/admin/summary"),api("/admin/payouts")]);$("owners").innerHTML=(a.items||[]).map(x=>'<tr><td class="token">'+esc(x.owner_id)+'</td><td>'+esc(x.code)+'</td><td>'+esc(x.registered)+'</td><td>'+esc(x.qualified)+'</td><td>'+money(x.due)+'</td><td>'+money(x.paid)+'</td><td>'+esc(x.payout_full_name||"غير مسجل")+'<br>'+esc(({jeeb:"جيب",alkuraimi:"الكريمي",other:"أخرى"})[x.wallet_type]||"")+'<br><span class="token">'+esc(x.wallet_number||"")+'</span><br><small>'+esc(({weekly:"أسبوعي",monthly:"شهري"})[x.payout_frequency]||"")+'</small></td><td><div class="actions"><button data-owner="'+esc(x.owner_id)+'" data-due="'+esc(x.due)+'" class="reserve">إنشاء عملية صرف</button></div></td></tr>').join("")||'<tr><td colspan="8">لا توجد روابط إحالة بعد.</td></tr>';
-  $("payouts").innerHTML=(p.items||[]).map(x=>'<tr><td class="token">'+esc(x.id)+'</td><td class="token">'+esc(x.owner_id)+'</td><td>'+money(x.amount)+'</td><td>'+esc(({pending:"قيد الصرف",paid:"مدفوع",rejected:"مرفوض"})[x.status]||x.status)+'</td><td>'+esc(x.requested_at)+'</td><td>'+esc(x.transfer_reference||"—")+'</td><td>'+(x.status==="pending"?'<div class="actions"><button data-payout="'+esc(x.id)+'" class="mark">تأكيد الإيداع</button><button data-payout="'+esc(x.id)+'" class="danger reject">رفض</button></div>':"—")+'</td></tr>').join("")||'<tr><td colspan="7">لا توجد عمليات صرف.</td></tr>';status("تم تحميل البيانات.");}
-  $("connect").onclick=async()=>{token=$("token").value.trim();if(!token){status("أدخل مفتاح الإدارة.");return}try{await load();$("panel").classList.remove("hidden")}catch(e){status(e.message)}};
-  $("refresh").onclick=()=>load().catch(e=>status(e.message));
-  $("qualify").onclick=async()=>{try{await api("/admin/qualification/verify","POST",{qualification_code:$("qcode").value.trim(),payment_amount:Number($("qamount").value),publication_type:$("ptype").value,payment_verified:true,publication_verified:true,admin_id:$("admin").value.trim()||"admin"});$("qcode").value="";await load();status("تم اعتماد الإحالة وإضافة العمولة.")}catch(e){status(e.message)}};
-  $("owners").onclick=async e=>{const b=e.target.closest(".reserve");if(!b)return;const due=Number(b.dataset.due);const amount=Number(prompt("أدخل مبلغ الصرف المتاح، بزيادة 50 ريالًا لكل عمولة. الحد المتاح: "+due,due));if(!Number.isInteger(amount)||amount<=0)return;try{await api("/admin/payouts/request","POST",{owner_id:b.dataset.owner,amount,admin_id:$("admin").value.trim()||"admin"});await load();status("تم إنشاء عملية صرف وحجز العمولات.")}catch(e){status(e.message)}};
-  $("payouts").onclick=async e=>{const b=e.target.closest("button[data-payout]");if(!b)return;try{if(b.classList.contains("mark")){const ref=prompt("أدخل رقم مرجع التحويل بعد تنفيذ الإيداع:");if(!ref)return;await api("/admin/payouts/mark-paid","POST",{payout_id:b.dataset.payout,transfer_reference:ref,admin_id:$("admin").value.trim()||"admin"});status("تم تسجيل الإيداع كمدفوع.")}else if(b.classList.contains("reject")){const reason=prompt("سبب الرفض (اختياري):")||"";await api("/admin/payouts/reject","POST",{payout_id:b.dataset.payout,reason,admin_id:$("admin").value.trim()||"admin"});status("تم رفض العملية وإرجاع الرصيد المتاح.")}await load()}catch(e){status(e.message)}};
-  </script></body></html>`;
+  const html = `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>إدارة إحالات فرصتي</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:16px;background:#f3f7f4;color:#18392b;font-family:system-ui,Arial}
+.wrap{max-width:900px;margin:auto}.card{background:#fff;border:1px solid #dfe9e2;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 4px 16px #12351b08}
+h1{font-size:22px;margin:5px 0}h2{font-size:17px;margin:0 0 12px}.muted{color:#718177;font-size:12px;line-height:1.7}
+input,select,button{font:inherit;border-radius:10px;padding:10px;border:1px solid #d9e5dc;min-height:42px}
+input,select{width:100%;background:#fff}button{background:#087b4c;color:white;border:0;font-weight:700;cursor:pointer}
+button.alt{background:#edf5ef;color:#175b3b;border:1px solid #d9e8dc}button.danger{background:#a93232}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row>*{flex:1}#status{white-space:pre-wrap;color:#9a3d22;font-size:12px}.hidden{display:none}
+.actions{display:flex;gap:6px;flex-wrap:wrap}.actions button{font-size:11px;padding:7px}
+.token{direction:ltr;text-align:left}.owner-list{display:grid;gap:9px}
+.owner-card{border:1px solid #dfe9e2;border-radius:14px;background:#fff;overflow:hidden}
+.owner-card summary{list-style:none;cursor:pointer;padding:14px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.owner-card summary::-webkit-details-marker{display:none}.owner-title{font-weight:800}.owner-hint{display:block;color:#718177;font-size:11px;margin-top:4px}
+.owner-count{background:#edf5ef;color:#175b3b;border-radius:20px;padding:5px 9px;font-size:11px;white-space:nowrap}
+.owner-details{border-top:1px solid #e8eee9;padding:13px;display:grid;gap:12px}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.metric{background:#f5f8f5;border-radius:11px;padding:10px}.metric span{display:block;color:#718177;font-size:11px;margin-bottom:5px}
+.metric strong{font-size:16px}.link-box{overflow-wrap:anywhere;direction:ltr;text-align:left;background:#f5f8f5;padding:10px;border-radius:10px;font-size:12px}
+.meta{font-size:12px;color:#65756b;line-height:1.8}.status-pill{display:inline-block;padding:5px 9px;border-radius:18px;background:#edf5ef;color:#175b3b;font-size:11px;font-weight:700}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:right;padding:10px;border-bottom:1px solid #e8eee9;font-size:12px;vertical-align:top}th{background:#f4f8f5}
+@media(max-width:520px){body{padding:9px}.owner-card summary{padding:12px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body><main class="wrap">
+<header class="card">
+<h1>إدارة إحالات فرصتي</h1>
+<p class="muted">تظهر هنا بيانات العمولة لكل صاحب رابط. تفاصيل الأشخاص الذين انضموا عبر الروابط غير معروضة.</p>
+<div class="grid">
+<input id="token" class="token" type="password" autocomplete="off" placeholder="مفتاح إدارة Worker (ADMIN_API_TOKEN)">
+<input id="admin" value="مسؤول المنصة" placeholder="اسم المسؤول">
+<button id="connect">دخول وعرض البيانات</button>
+</div><p id="status"></p>
+</header>
+<section id="panel" class="hidden">
+<div class="card">
+<div class="row"><h2>أصحاب روابط الإحالة</h2><button class="alt" id="refresh">تحديث</button></div>
+<div id="owners" class="owner-list"></div>
+</div>
+<div class="card">
+<h2>اعتماد إحالة</h2>
+<p class="muted">أدخل الرمز الخاص الذي يظهر للمستخدم المحال داخل حسابه بعد التسجيل. تحقق من دفع 200 ريال ونجاح نشر وظيفة أو طلب باحث عن عمل.</p>
+<div class="grid">
+<input id="qcode" placeholder="رمز تأكيد الإحالة">
+<select id="ptype"><option value="job_publish">نشر وظيفة</option><option value="seeker_request_publish">نشر طلب باحث عن عمل</option></select>
+<input id="qamount" type="number" value="200" min="200" max="200">
+<button id="qualify">اعتماد وإضافة 50 ريالًا</button>
+</div>
+</div>
+<div class="card">
+<h2>سجل عمليات الصرف</h2>
+<div class="scroll"><table><thead><tr><th>رقم العملية</th><th>صاحب رابط الإحالة</th><th>المبلغ</th><th>الحالة</th><th>تاريخ الطلب</th><th>مرجع التحويل</th><th>الإجراء</th></tr></thead><tbody id="payouts"></tbody></table></div>
+</div>
+</section></main>
+<script>
+const $=id=>document.getElementById(id);let token="";
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=n=>Number(n||0).toLocaleString("en-US")+" ر.ي";
+const payoutLabel=s=>({pending:"قيد المراجعة",paid:"تم الصرف",rejected:"مرفوض"})[s]||"لا يوجد طلب صرف";
+async function api(path,method="GET",data){
+ const r=await fetch(path,{method,headers:{authorization:"Bearer "+token,...(data?{"content-type":"application/json"}:{})},body:data?JSON.stringify(data):undefined,cache:"no-store"});
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||"فشل الطلب");return j;
+}
+function status(s){$("status").textContent=s||""}
+async function load(){
+ status("جارٍ تحميل البيانات...");
+ const [a,p]=await Promise.all([api("/admin/summary"),api("/admin/payouts")]);
+ $("owners").innerHTML=(a.items||[]).map(x=>{
+  const ownerName=x.payout_full_name||"اسم صاحب الحساب غير مسجل";
+  const link=location.origin+"/r/"+x.code;
+  const available=Number(x.available||0);
+  return '<details class="owner-card"><summary><span><span class="owner-title">'+esc(ownerName)+'</span><span class="owner-hint">رابط إحالة: '+esc(x.code)+'</span></span><span class="owner-count">'+esc(x.registered)+' منضم</span></summary>'+
+  '<div class="owner-details">'+
+  '<div><div class="meta">رابط الإحالة الخاص به</div><div class="link-box">'+esc(link)+'</div></div>'+
+  '<div class="metrics">'+
+  '<div class="metric"><span>عدد المنضمين عبر الرابط</span><strong>'+esc(x.registered)+'</strong></div>'+
+  '<div class="metric"><span>المؤهلون للعمولة</span><strong>'+esc(x.qualified)+'</strong></div>'+
+  '<div class="metric"><span>إجمالي العمولة المستحقة</span><strong>'+money(x.due)+'</strong></div>'+
+  '<div class="metric"><span>المتاح لطلب الصرف</span><strong>'+money(available)+'</strong></div>'+
+  '</div>'+
+  '<div class="meta">حالة طلب الصرف: <span class="status-pill">'+esc(payoutLabel(x.latest_payout_status))+'</span></div>'+
+  '<div class="meta">اسم المستفيد: '+esc(x.payout_full_name||"غير مسجل")+' · المحفظة: '+esc(({jeeb:"جيب",alkuraimi:"الكريمي",other:"أخرى"})[x.wallet_type]||"غير محددة")+' · '+esc(x.payout_frequency==="weekly"?"أسبوعي":x.payout_frequency==="monthly"?"شهري":"موعد الصرف غير محدد")+'</div>'+
+  '<div class="actions"><button class="alt copy-link" data-link="'+esc(link)+'">نسخ رابط الإحالة</button><button data-owner="'+esc(x.owner_id)+'" data-due="'+esc(available)+'" class="reserve" '+(available<=0?'disabled':'')+'>إنشاء طلب صرف</button></div>'+
+  '</div></details>';
+ }).join("")||'<p class="muted">لا توجد حسابات إحالة بعد.</p>';
+ $("payouts").innerHTML=(p.items||[]).map(x=>'<tr><td class="token">'+esc(x.id)+'</td><td>'+esc(x.owner_name||"غير مسجل")+'</td><td>'+money(x.amount)+'</td><td>'+esc(payoutLabel(x.status))+'</td><td>'+esc(x.requested_at)+'</td><td>'+esc(x.transfer_reference||"—")+'</td><td>'+(x.status==="pending"?'<div class="actions"><button data-payout="'+esc(x.id)+'" class="mark">تأكيد الإيداع</button><button data-payout="'+esc(x.id)+'" class="danger reject">رفض</button></div>':"—")+'</td></tr>').join("")||'<tr><td colspan="7">لا توجد عمليات صرف.</td></tr>';
+ status("تم تحميل البيانات.");
+}
+$("connect").onclick=async()=>{token=$("token").value.trim();if(!token){status("أدخل مفتاح الإدارة.");return}try{await load();$("panel").classList.remove("hidden")}catch(e){status(e.message)}};
+$("refresh").onclick=()=>load().catch(e=>status(e.message));
+$("qualify").onclick=async()=>{try{await api("/admin/qualification/verify","POST",{qualification_code:$("qcode").value.trim(),payment_amount:Number($("qamount").value),publication_type:$("ptype").value,payment_verified:true,publication_verified:true,admin_id:$("admin").value.trim()||"admin"});$("qcode").value="";await load();status("تم اعتماد الإحالة وإضافة العمولة.")}catch(e){status(e.message)}};
+$("owners").onclick=async e=>{
+ const copy=e.target.closest(".copy-link");if(copy){try{await navigator.clipboard.writeText(copy.dataset.link);status("تم نسخ رابط الإحالة.")}catch{status("تعذر النسخ التلقائي؛ يمكنك نسخ الرابط من البطاقة.")}return}
+ const b=e.target.closest(".reserve");if(!b)return;
+ const due=Number(b.dataset.due);const amount=Number(prompt("أدخل مبلغ الصرف المتاح. الحد المتاح: "+money(due),due));
+ if(!Number.isInteger(amount)||amount<=0)return;
+ try{await api("/admin/payouts/request","POST",{owner_id:b.dataset.owner,amount,admin_id:$("admin").value.trim()||"admin"});await load();status("تم إنشاء طلب الصرف وحجز العمولات.")}catch(e){status(e.message)}
+};
+$("payouts").onclick=async e=>{
+ const b=e.target.closest("button[data-payout]");if(!b)return;
+ try{
+  if(b.classList.contains("mark")){const ref=prompt("أدخل رقم مرجع التحويل بعد تنفيذ الإيداع:");if(!ref)return;await api("/admin/payouts/mark-paid","POST",{payout_id:b.dataset.payout,transfer_reference:ref,admin_id:$("admin").value.trim()||"admin"});status("تم تسجيل الإيداع كمدفوع.")}
+  else if(b.classList.contains("reject")){const reason=prompt("سبب الرفض (اختياري):")||"";await api("/admin/payouts/reject","POST",{payout_id:b.dataset.payout,reason,admin_id:$("admin").value.trim()||"admin"});status("تم رفض العملية وإرجاع الرصيد المتاح.")}
+  await load();
+ }catch(e){status(e.message)}
+};
+</script></body></html>`;
   return new Response(html,{status:200,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"}});
 }
 
@@ -246,7 +339,9 @@ export default {
             (SELECT COUNT(*) FROM ind_referral_accounts a WHERE a.referred_by_owner_id=l.owner_id) AS registered,
             (SELECT COUNT(*) FROM ind_referral_commissions c WHERE c.owner_id=l.owner_id) AS qualified,
             (SELECT COALESCE(SUM(amount),0) FROM ind_referral_commissions c WHERE c.owner_id=l.owner_id AND status='pending') AS due,
+            (SELECT COALESCE(SUM(amount),0) FROM ind_referral_commissions c WHERE c.owner_id=l.owner_id AND status='pending' AND payout_id IS NULL) AS available,
             (SELECT COALESCE(SUM(amount),0) FROM ind_referral_commissions c WHERE c.owner_id=l.owner_id AND status='paid') AS paid,
+            (SELECT status FROM ind_referral_payouts po WHERE po.owner_id=l.owner_id ORDER BY requested_at DESC LIMIT 1) AS latest_payout_status,
             p.full_name AS payout_full_name, p.wallet_type, p.wallet_number, p.payout_frequency
           FROM ind_referral_links l
           LEFT JOIN ind_referral_payout_profiles p ON p.owner_id=l.owner_id
@@ -258,8 +353,11 @@ export default {
       if (request.method === "GET" && path === "/admin/payouts") {
         if (!admin(request, env)) return json({error:"Unauthorized"},401);
         const rows = await env.DB.prepare(`
-          SELECT id, owner_id, amount, status, requested_at, processed_at, processed_by, transfer_reference
-          FROM ind_referral_payouts ORDER BY requested_at DESC LIMIT 500
+          SELECT po.id, po.owner_id, po.amount, po.status, po.requested_at, po.processed_at, po.processed_by, po.transfer_reference,
+            pp.full_name AS owner_name
+          FROM ind_referral_payouts po
+          LEFT JOIN ind_referral_payout_profiles pp ON pp.owner_id=po.owner_id
+          ORDER BY po.requested_at DESC LIMIT 500
         `).all();
         return json({items:rows.results || []});
       }
