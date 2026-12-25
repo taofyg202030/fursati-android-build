@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS ind_referral_links (
 CREATE TABLE IF NOT EXISTS ind_referral_accounts (
   account_id TEXT PRIMARY KEY,
   account_secret_hash TEXT NOT NULL,
+  display_name TEXT,
+  profile_synced_at TEXT,
   referred_by_owner_id TEXT,
   referral_code TEXT,
   qualification_code TEXT UNIQUE,
