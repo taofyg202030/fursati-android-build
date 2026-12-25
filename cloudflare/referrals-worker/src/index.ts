@@ -4,10 +4,16 @@ export interface Env {
   ADMIN_API_TOKEN: string;
 }
 
+const corsHeaders = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "authorization, content-type",
+  "access-control-max-age": "86400"
+};
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
+    headers: { ...corsHeaders, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
   });
 
 const id = () => crypto.randomUUID();
@@ -41,6 +47,7 @@ async function ensureLink(ownerId: string, env: Env) {
 }
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
     const url = new URL(request.url);
     const path = url.pathname;
     try {
@@ -55,7 +62,7 @@ export default {
         if (!row) return json({ error: "Invalid referral code" }, 404);
         const target = new URL(env.APP_URL);
         target.searchParams.set("ref", referralCode);
-        return Response.redirect(target.toString(), 302);
+        return new Response(null, { status: 302, headers: { ...corsHeaders, location: target.toString(), "cache-control": "no-store" } });
       }
 
       if (request.method === "POST" && path === "/api/accounts/register") {
