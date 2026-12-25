@@ -120,7 +120,7 @@ async function load(){
  status("جارٍ تحميل البيانات...");
  const [a,p]=await Promise.all([api("/admin/summary"),api("/admin/payouts")]);
  $("owners").innerHTML=(a.items||[]).map(x=>{
-  const ownerName=x.payout_full_name||"اسم صاحب الحساب غير مسجل";
+  const ownerName=x.payout_full_name||x.owner_display_name||"الاسم غير متوفر";
   const link=location.origin+"/r/"+x.code;
   const available=Number(x.available||0);
   return '<details class="owner-card"><summary><span><span class="owner-title">'+esc(ownerName)+'</span><span class="owner-hint">رابط إحالة: '+esc(x.code)+'</span></span><span class="owner-count">'+esc(x.registered)+' منضم</span></summary>'+
@@ -133,7 +133,7 @@ async function load(){
   '<div class="metric"><span>المتاح لطلب الصرف</span><strong>'+money(available)+'</strong></div>'+
   '</div>'+
   '<div class="meta">حالة طلب الصرف: <span class="status-pill">'+esc(payoutLabel(x.latest_payout_status))+'</span></div>'+
-  '<div class="meta">اسم المستفيد: '+esc(x.payout_full_name||"غير مسجل")+' · المحفظة: '+esc(({jeeb:"جيب",alkuraimi:"الكريمي",other:"أخرى"})[x.wallet_type]||"غير محددة")+' · '+esc(x.payout_frequency==="weekly"?"أسبوعي":x.payout_frequency==="monthly"?"شهري":"موعد الصرف غير محدد")+'</div>'+
+  '<div class="meta">اسم المستفيد: '+esc(x.payout_full_name||x.owner_display_name||"غير متوفر")+' · المحفظة: '+esc(({jeeb:"جيب",alkuraimi:"الكريمي",other:"أخرى"})[x.wallet_type]||"غير محددة")+' · '+esc(x.payout_frequency==="weekly"?"أسبوعي":x.payout_frequency==="monthly"?"شهري":"موعد الصرف غير محدد")+'</div>'+
   '<div class="actions"><button class="alt copy-link" data-link="'+esc(link)+'">نسخ رابط الإحالة</button><button data-owner="'+esc(x.owner_id)+'" data-due="'+esc(available)+'" class="reserve" '+(available<=0?'disabled':'')+'>إنشاء طلب صرف</button></div>'+
   '</div></details>';
  }).join("")||'<p class="muted">لا توجد حسابات إحالة بعد.</p>';
@@ -214,6 +214,17 @@ export default {
         await env.DB.prepare("INSERT INTO ind_referral_accounts(account_id, account_secret_hash, referred_by_owner_id, referral_code, qualification_code) VALUES(?,?,?,?,?)").bind(input.account_id, secretHash, ownerId, referralCode, qualificationCode).run();
         // Credentials are generated and persisted by the app before this request, making retries idempotent.
         return json({registered:true,referred:!!ownerId,qualification_code:qualificationCode,account_id:input.account_id},201);
+      }
+
+      if (request.method === "POST" && path === "/api/profile/sync") {
+        const input = await body<{account_id:string;account_secret:string;display_name:string}>(request);
+        const hash = await sha256(input.account_secret || "");
+        const account = await env.DB.prepare("SELECT account_id FROM ind_referral_accounts WHERE account_id = ? AND account_secret_hash = ?").bind(input.account_id, hash).first();
+        const displayName = String(input.display_name || "").trim().replace(/\\s+/g, " ").slice(0, 120);
+        if (!account) return json({error:"Unauthorized"},401);
+        if (displayName.length < 2) return json({error:"A valid account display name is required"},400);
+        await env.DB.prepare("UPDATE ind_referral_accounts SET display_name=?, profile_synced_at=CURRENT_TIMESTAMP WHERE account_id=?").bind(displayName,input.account_id).run();
+        return json({saved:true});
       }
 
       if (request.method === "POST" && path === "/api/referral/link") {
@@ -342,9 +353,11 @@ export default {
             (SELECT COALESCE(SUM(amount),0) FROM ind_referral_commissions c WHERE c.owner_id=l.owner_id AND status='pending' AND payout_id IS NULL) AS available,
             (SELECT COALESCE(SUM(amount),0) FROM ind_referral_commissions c WHERE c.owner_id=l.owner_id AND status='paid') AS paid,
             (SELECT status FROM ind_referral_payouts po WHERE po.owner_id=l.owner_id ORDER BY requested_at DESC LIMIT 1) AS latest_payout_status,
-            p.full_name AS payout_full_name, p.wallet_type, p.wallet_number, p.payout_frequency
+            p.full_name AS payout_full_name, a.display_name AS owner_display_name,
+            p.wallet_type, p.wallet_number, p.payout_frequency
           FROM ind_referral_links l
           LEFT JOIN ind_referral_payout_profiles p ON p.owner_id=l.owner_id
+          LEFT JOIN ind_referral_accounts a ON a.account_id=l.owner_id
           ORDER BY registered DESC
         `).all();
         return json({items:rows.results || []});
@@ -354,9 +367,10 @@ export default {
         if (!admin(request, env)) return json({error:"Unauthorized"},401);
         const rows = await env.DB.prepare(`
           SELECT po.id, po.owner_id, po.amount, po.status, po.requested_at, po.processed_at, po.processed_by, po.transfer_reference,
-            pp.full_name AS owner_name
+            COALESCE(NULLIF(pp.full_name,''), NULLIF(a.display_name,''), 'الاسم غير متوفر') AS owner_name
           FROM ind_referral_payouts po
           LEFT JOIN ind_referral_payout_profiles pp ON pp.owner_id=po.owner_id
+          LEFT JOIN ind_referral_accounts a ON a.account_id=po.owner_id
           ORDER BY po.requested_at DESC LIMIT 500
         `).all();
         return json({items:rows.results || []});
