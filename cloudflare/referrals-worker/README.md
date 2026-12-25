@@ -28,8 +28,8 @@ The app generates an independent random referral account ID and 256-bit secret, 
 
 A referred account is attributed once, at first registration. Later logins cannot overwrite attribution. Invalid and self-referrals are rejected. Each referred account receives a random private qualification code; the account owner can show this code to the administrator, who verifies the 200 YER payment and successful publication of either `job_publish` or `seeker_request_publish` using that code. The API never returns the referred account ID or identity. Commission creation is idempotent by referred account and creates at most one 50 YER commission.
 
-## Known next integration work
-The current app's sign-in still uses Supabase for its existing core identity. This referral service does not call Supabase, but the app adapter still needs to be implemented and tested so each app account has a stable independent referral account credential. Until that adapter and the protected admin UI are integrated, do not advertise this Worker as a production-complete referral system.
+## Integration status
+The account panel is wired into the signed-in account screen. It creates/loads the independent referral account, displays the personal link and aggregate statistics, and saves payout details. A referral code is captured from `?ref=CODE` or entered during signup. When no public app URL is configured, the referral link shows a landing page with the code and instructions to enter it during signup. The administrator console is not yet integrated into the mobile app; keep `ADMIN_API_TOKEN` server-side and use a separate protected admin interface. The Worker has not yet been deployed or tested against production D1.
 
 ## Deployment
 Use the existing Cloudflare Worker and its D1 binding. Set `APP_URL` to the actual application URL and set `ADMIN_API_TOKEN` as a Worker secret, then deploy. Never paste the secret into source control.
