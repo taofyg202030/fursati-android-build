@@ -160,8 +160,20 @@ export default {
             (SELECT COUNT(*) FROM referral_accounts a WHERE a.referred_by_owner_id=l.owner_id) AS registered,
             (SELECT COUNT(*) FROM referral_commissions c WHERE c.owner_id=l.owner_id) AS qualified,
             (SELECT COALESCE(SUM(amount),0) FROM referral_commissions c WHERE c.owner_id=l.owner_id AND status='pending') AS due,
-            (SELECT COALESCE(SUM(amount),0) FROM referral_commissions c WHERE c.owner_id=l.owner_id AND status='paid') AS paid
-          FROM referral_links l ORDER BY registered DESC
+            (SELECT COALESCE(SUM(amount),0) FROM referral_commissions c WHERE c.owner_id=l.owner_id AND status='paid') AS paid,
+            p.full_name AS payout_full_name, p.wallet_type, p.wallet_number, p.payout_frequency
+          FROM referral_links l
+          LEFT JOIN referral_payout_profiles p ON p.owner_id=l.owner_id
+          ORDER BY registered DESC
+        `).all();
+        return json({items:rows.results || []});
+      }
+
+      if (request.method === "GET" && path === "/admin/payouts") {
+        if (!admin(request, env)) return json({error:"Unauthorized"},401);
+        const rows = await env.DB.prepare(`
+          SELECT id, owner_id, amount, status, requested_at, processed_at, processed_by, transfer_reference
+          FROM referral_payouts ORDER BY requested_at DESC LIMIT 500
         `).all();
         return json({items:rows.results || []});
       }
