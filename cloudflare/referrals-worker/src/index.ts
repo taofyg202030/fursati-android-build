@@ -26,7 +26,7 @@ async function sha256(value: string) {
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
 }
 function admin(request: Request, env: Env) {
-  return request.headers.get("authorization") === `Bearer ${env.ADMIN_API_TOKEN}`;
+  return Boolean(env.ADMIN_API_TOKEN) && request.headers.get("authorization") === `Bearer ${env.ADMIN_API_TOKEN}`;
 }
 async function body<T>(request: Request): Promise<T> {
   return await request.json() as T;
