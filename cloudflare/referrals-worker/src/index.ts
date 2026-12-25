@@ -75,21 +75,22 @@ export default {
           return json({error:"Valid client credentials are required"},400);
         }
         const secretHash = await sha256(input.account_secret);
-        const existing = await env.DB.prepare("SELECT account_secret_hash, referred_by_owner_id FROM ind_referral_accounts WHERE account_id = ?").bind(input.account_id).first<{account_secret_hash:string;referred_by_owner_id:string|null}>();
+        const existing = await env.DB.prepare("SELECT account_secret_hash, referred_by_owner_id, qualification_code FROM ind_referral_accounts WHERE account_id = ?").bind(input.account_id).first<{account_secret_hash:string;referred_by_owner_id:string|null;qualification_code:string|null}>();
         if (existing) {
           if (existing.account_secret_hash !== secretHash) return json({error:"Account credentials conflict"},409);
-          return json({registered:true,referred:!!existing.referred_by_owner_id,account_id:input.account_id},200);
+          return json({registered:true,referred:!!existing.referred_by_owner_id,qualification_code:existing.qualification_code,account_id:input.account_id},200);
         }
         let ownerId: string | null = null;
         let referralCode: string | null = null;
+        let qualificationCode: string | null = null;
         if (input.referral_code) {
           const normalizedCode = input.referral_code.trim().toUpperCase();
           const link = await env.DB.prepare("SELECT owner_id FROM ind_referral_links WHERE code = ? AND is_active = 1").bind(normalizedCode).first<{owner_id:string}>();
-          if (link && link.owner_id !== input.account_id) { ownerId = link.owner_id; referralCode = normalizedCode; }
+          if (link && link.owner_id !== input.account_id) { ownerId = link.owner_id; referralCode = normalizedCode; qualificationCode = code(); }
         }
-        await env.DB.prepare("INSERT INTO ind_referral_accounts(account_id, account_secret_hash, referred_by_owner_id, referral_code) VALUES(?,?,?,?)").bind(input.account_id, secretHash, ownerId, referralCode).run();
+        await env.DB.prepare("INSERT INTO ind_referral_accounts(account_id, account_secret_hash, referred_by_owner_id, referral_code, qualification_code) VALUES(?,?,?,?,?)").bind(input.account_id, secretHash, ownerId, referralCode, qualificationCode).run();
         // Credentials are generated and persisted by the app before this request, making retries idempotent.
-        return json({registered:true,referred:!!ownerId,account_id:input.account_id},201);
+        return json({registered:true,referred:!!ownerId,qualification_code:qualificationCode,account_id:input.account_id},201);
       }
 
       if (request.method === "POST" && path === "/api/referral/link") {
@@ -120,18 +121,17 @@ export default {
 
       if (request.method === "POST" && path === "/admin/qualification/verify") {
         if (!admin(request, env)) return json({error:"Unauthorized"},401);
-        const input = await body<{referral_code:string; payment_amount:number; publication_type:string; payment_verified:boolean; publication_verified:boolean; admin_id:string}>(request);
-        if (!input.referral_code?.trim() || input.payment_amount !== 200 || !["job_publish","seeker_request_publish"].includes(input.publication_type) || input.payment_verified !== true || input.publication_verified !== true) return json({error:"Qualification requires a referral code, verified 200 YER payment and successful publication"},400);
+        const input = await body<{qualification_code:string; payment_amount:number; publication_type:string; payment_verified:boolean; publication_verified:boolean; admin_id:string}>(request);
+        if (!input.qualification_code?.trim() || input.payment_amount !== 200 || !["job_publish","seeker_request_publish"].includes(input.publication_type) || input.payment_verified !== true || input.publication_verified !== true) return json({error:"Qualification requires a private qualification code, verified 200 YER payment and successful publication"},400);
         const account = await env.DB.prepare(`
-          SELECT a.account_id, a.referred_by_owner_id
-          FROM ind_referral_accounts a
-          JOIN ind_referral_links l ON l.owner_id = a.referred_by_owner_id
-          WHERE l.code = ?
-            AND NOT EXISTS (SELECT 1 FROM ind_referral_qualifications q WHERE q.account_id = a.account_id)
-          ORDER BY a.registered_at ASC
+          SELECT account_id, referred_by_owner_id
+          FROM ind_referral_accounts
+          WHERE qualification_code = ?
+            AND referred_by_owner_id IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM ind_referral_qualifications q WHERE q.account_id = ind_referral_accounts.account_id)
           LIMIT 1
-        `).bind(input.referral_code.trim().toUpperCase()).first<{account_id:string;referred_by_owner_id:string}>();
-        if (!account) return json({error:"No unqualified referral accounts remain for this code"},404);
+        `).bind(input.qualification_code.trim().toUpperCase()).first<{account_id:string;referred_by_owner_id:string}>();
+        if (!account) return json({error:"Invalid or already-qualified referral code"},404);
         const commissionId = id();
         await env.DB.batch([
           env.DB.prepare(`INSERT INTO ind_referral_qualifications(account_id, owner_id, payment_verified, publication_verified, payment_amount, publication_type, verified_by, verified_at) VALUES(?,?,1,1,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(account_id) DO NOTHING`).bind(account.account_id, account.referred_by_owner_id, input.payment_amount, input.publication_type, input.admin_id || "admin"),
