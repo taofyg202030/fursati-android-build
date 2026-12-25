@@ -198,6 +198,7 @@ export default function App() {
         setTab("account");
       }
     } catch (error) {
+      if (authMode === "signup" && !otpSent) localStorage.removeItem("fursati_referral_pending_signup");
       setAuthError(toArabicError(error, "تعذر إرسال رمز التحقق. تحقق من الإعدادات وحاول مجدداً."));
     } finally {
       authRequestLock.current = false;
