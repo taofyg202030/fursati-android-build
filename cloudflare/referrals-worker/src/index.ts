@@ -75,6 +75,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
     try {
+      if (request.method === "GET" && path === "/admin") return adminPage();
       if (request.method === "GET" && path === "/health") {
         const result = await env.DB.prepare("SELECT 1 AS ok").first<{ok:number}>();
         return json({ ok: result?.ok === 1, service: "fursati-referrals", database: "connected" });
