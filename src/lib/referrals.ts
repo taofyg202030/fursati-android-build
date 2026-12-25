@@ -56,15 +56,16 @@ export async function loadReferralData(userId: string) {
   const pendingSignup = localStorage.getItem("fursati_referral_pending_signup") === "1";
   const referralCode = pendingSignup ? localStorage.getItem("fursati_referral_code") || undefined : undefined;
   const registration = await request<{ registered: boolean; referred: boolean; qualification_code?: string | null }>("/api/accounts/register", { ...credentials, ...(referralCode ? { referral_code: referralCode } : {}) });
-  const [link, stats] = await Promise.all([
+  const [link, stats, payout] = await Promise.all([
     request<{ code: string; url: string }>("/api/referral/link", credentials),
-    request<{ registered: number; qualified: number; pending_amount: number; paid_amount: number }>("/api/referral/stats", credentials)
+    request<{ registered: number; qualified: number; pending_amount: number; available_amount: number; reserved_amount: number; paid_amount: number }>("/api/referral/stats", credentials),
+    request<{ profile: { full_name: string; wallet_type: string; wallet_number: string; payout_frequency: string } | null }>("/api/payout-profile/get", credentials)
   ]);
   if (pendingSignup) {
     localStorage.removeItem("fursati_referral_pending_signup");
     localStorage.removeItem("fursati_referral_code");
   }
-  return { ...credentials, registration, link, stats };
+  return { ...credentials, registration, link, stats, payout: payout.profile };
 }
 
 export async function saveReferralPayoutProfile(
