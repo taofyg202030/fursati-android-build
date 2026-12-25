@@ -23,7 +23,7 @@ Run `schema.sql` against the existing `fursati-referrals-db`. All statements are
 - `POST /admin/payouts/mark-paid`
 
 ## Important security boundary
-The mobile app must create and retain a random account ID and a cryptographically random account secret for the referral service. Send the secret only over HTTPS. The secret is stored as SHA-256 in D1. Never reuse a Supabase identifier or secret. Admin operations require the Worker secret and must only be called by a protected admin console; do not ship the admin token in the app.
+The app calls `POST /api/accounts/register` once after creating its own app account, sending only an optional `referral_code`. The Worker creates an independent random referral account ID and 256-bit secret and returns them once. Store both securely on-device; never log the secret or send it to analytics. The secret is stored as SHA-256 in D1. Do not derive referral identity from a Supabase ID. Admin operations require the Worker secret and must only be called by a protected admin console; do not ship the admin token in the app.
 
 A referred account is attributed once, at first registration. Later logins cannot overwrite attribution. Self-referrals are rejected. Commission creation is idempotent by referred account. The administrator manually verifies both a 200 YER payment and successful publication of either `job_publish` or `seeker_request_publish`. Each qualified referred account creates exactly one 50 YER commission.
 
