@@ -61,7 +61,11 @@ export async function loadReferralData(userId: string) {
     const { data: profile } = await supabase.from("profiles").select("display_name").eq("id", userId).maybeSingle();
     const displayName = profile?.display_name?.trim();
     if (displayName) {
-      await request<{ saved: boolean }>("/api/profile/sync", { ...credentials, display_name: displayName });
+      try {
+        await request<{ saved: boolean }>("/api/profile/sync", { ...credentials, display_name: displayName });
+      } catch (error) {
+        console.warn("Referral profile-name sync will retry on the next account refresh.", error);
+      }
     }
   }
   const [link, stats, payout] = await Promise.all([
