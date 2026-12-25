@@ -16,8 +16,8 @@ Run `schema.sql` against the existing `fursati-referrals-db`. All statements are
 - `POST /api/accounts/register` (idempotent registration using app-generated `account_id` and 256-bit `account_secret`)
 - `POST /api/referral/link`
 - `POST /api/referral/stats`
-- `POST /api/payout-profile`
-- `POST /admin/qualification/verify` (accepts a referral code, then qualifies the oldest unqualified referred account internally; no referred-user ID is returned or required)
+- `POST /api/payout-profile`\n- `POST /api/payout-profile/get` (owner-only read)
+- `POST /admin/qualification/verify` (accepts the referred user's private qualification code, never an identity or account ID)
 - `GET /admin/summary` (aggregate counts and payout destination details; never returns referred-user identities)\n- `GET /admin/payouts` (payout history)
 - `POST /admin/payouts/request`
 - `POST /admin/payouts/mark-paid`
@@ -26,7 +26,7 @@ Run `schema.sql` against the existing `fursati-referrals-db`. All statements are
 ## Important security boundary
 The app generates an independent random referral account ID and 256-bit secret, saves them in Android Keystore-backed secure storage before the first request, then calls `POST /api/accounts/register` with those credentials and an optional `referral_code`. Repeating the request with the same credentials is idempotent. The Worker stores only the SHA-256 secret hash. The referral service does not call Supabase and does not derive referral identity from a Supabase ID. On web preview, credentials are held only in memory; native Android is required for persistent secure storage. Admin operations require the Worker secret and must only be called by a protected admin console; do not ship the admin token in the app.
 
-A referred account is attributed once, at first registration. Later logins cannot overwrite attribution. Self-referrals are rejected. Commission creation is idempotent by referred account. The administrator manually verifies both a 200 YER payment and successful publication of either `job_publish` or `seeker_request_publish`. To preserve referred-user privacy, qualification accepts only the referrer code and internally selects the oldest unqualified registration for that code; the admin UI must process confirmed referrals in registration order. Each qualified referred account creates at most one 50 YER commission.
+A referred account is attributed once, at first registration. Later logins cannot overwrite attribution. Invalid and self-referrals are rejected. Each referred account receives a random private qualification code; the account owner can show this code to the administrator, who verifies the 200 YER payment and successful publication of either `job_publish` or `seeker_request_publish` using that code. The API never returns the referred account ID or identity. Commission creation is idempotent by referred account and creates at most one 50 YER commission.
 
 ## Known next integration work
 The current app's sign-in still uses Supabase for its existing core identity. This referral service does not call Supabase, but the app adapter still needs to be implemented and tested so each app account has a stable independent referral account credential. Until that adapter and the protected admin UI are integrated, do not advertise this Worker as a production-complete referral system.
