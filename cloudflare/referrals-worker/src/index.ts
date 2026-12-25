@@ -60,9 +60,13 @@ export default {
         const referralCode = path.slice(3).trim().toUpperCase();
         const row = await env.DB.prepare("SELECT code FROM ind_referral_links WHERE code = ? AND is_active = 1").bind(referralCode).first();
         if (!row) return json({ error: "Invalid referral code" }, 404);
-        const target = new URL(env.APP_URL);
-        target.searchParams.set("ref", referralCode);
-        return new Response(null, { status: 302, headers: { ...corsHeaders, location: target.toString(), "cache-control": "no-store" } });
+        if (env.APP_URL && !env.APP_URL.includes(".example")) {
+          const target = new URL(env.APP_URL);
+          target.searchParams.set("ref", referralCode);
+          return new Response(null, { status: 302, headers: { ...corsHeaders, location: target.toString(), "cache-control": "no-store" } });
+        }
+        const html = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>انضم إلى فرصتي للعمل</title><style>body{font-family:system-ui;background:#f4f8f5;color:#173b2a;margin:0;padding:24px}.card{max-width:480px;margin:8vh auto;background:white;border-radius:20px;padding:26px;box-shadow:0 12px 36px #173b2a12;text-align:center}h1{font-size:25px}p{line-height:1.9;color:#52665b}.code{direction:ltr;font-size:26px;font-weight:800;letter-spacing:3px;background:#eaf5ee;padding:16px;border-radius:12px;margin:20px 0;user-select:all}.hint{font-size:13px}</style><main class="card"><h1>انضم إلى فرصتي للعمل</h1><p>تمت دعوتك للتسجيل عبر رابط إحالة. احتفظ بكود الدعوة وأدخله عند إنشاء حساب جديد داخل التطبيق.</p><div class="code">${referralCode}</div><p class="hint">افتح تطبيق فرصتي، اختر «إنشاء حساب»، ثم أدخل كود الدعوة أعلاه. تُحتسب العمولة بعد اعتماد الدفع ونجاح النشر فقط.</p></main></html>`;
+        return new Response(html, { status:200, headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"} });
       }
 
       if (request.method === "POST" && path === "/api/accounts/register") {
