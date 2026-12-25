@@ -12,6 +12,7 @@ Run `schema.sql` against the existing `fursati-referrals-db`. All statements are
 
 ## Current API
 - `GET /health`
+- `GET /admin` (standalone Arabic admin console; the page is public, but all data/actions require the Worker `ADMIN_API_TOKEN`, entered by the authorized administrator and kept only in page memory)
 - `GET /r/:code`
 - `POST /api/accounts/register` (idempotent registration using app-generated `account_id` and 256-bit `account_secret`)
 - `POST /api/referral/link`
@@ -29,7 +30,7 @@ The app generates an independent random referral account ID and 256-bit secret, 
 A referred account is attributed once, at first registration. Later logins cannot overwrite attribution. Invalid and self-referrals are rejected. Each referred account receives a random private qualification code; the account owner can show this code to the administrator, who verifies the 200 YER payment and successful publication of either `job_publish` or `seeker_request_publish` using that code. The API never returns the referred account ID or identity. Commission creation is idempotent by referred account and creates at most one 50 YER commission.
 
 ## Integration status
-The account panel is wired into the signed-in account screen. It creates/loads the independent referral account, displays the personal link and aggregate statistics, and saves payout details. A referral code is captured from `?ref=CODE` or entered during signup. When no public app URL is configured, the referral link shows a landing page with the code and instructions to enter it during signup. The administrator console is not yet integrated into the mobile app; keep `ADMIN_API_TOKEN` server-side and use a separate protected admin interface. The Worker has not yet been deployed or tested against production D1.
+The account panel is wired into the signed-in account screen. It creates/loads the independent referral account, displays the personal link and aggregate statistics, and saves payout details. A referral code is captured from `?ref=CODE` or entered during signup. When no public app URL is configured, the referral link shows a landing page with the code and instructions to enter it during signup. The administrator console is provided at `/admin` on the Worker. Its HTML can be opened publicly, but the data APIs require the `ADMIN_API_TOKEN`; enter the token only on a trusted administrator device. The page does not save the token in browser storage. Never place the token in the mobile app or source control. The Worker changes and admin page are prepared in the feature branch but have not yet been deployed or tested against production D1. Apply `schema.sql` before deployment.
 
 ## Deployment
 Use the existing Cloudflare Worker and its D1 binding. Set `APP_URL` to the actual application URL and set `ADMIN_API_TOKEN` as a Worker secret, then deploy. Never paste the secret into source control.
