@@ -18,7 +18,7 @@ Run `schema.sql` against the existing `fursati-referrals-db`. All statements are
 - `POST /api/referral/stats`
 - `POST /api/payout-profile`
 - `POST /admin/qualification/verify`
-- `GET /admin/summary`
+- `GET /admin/summary` (aggregate counts and payout destination details; never returns referred-user identities)\n- `GET /admin/payouts` (payout history)
 - `POST /admin/payouts/request`
 - `POST /admin/payouts/mark-paid`
 
