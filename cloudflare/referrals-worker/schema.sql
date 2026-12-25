@@ -41,7 +41,6 @@ CREATE TABLE IF NOT EXISTS ind_referral_commissions (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   paid_at TEXT,
   payout_id TEXT,
-  payout_id TEXT,
   FOREIGN KEY (account_id) REFERENCES ind_referral_accounts(account_id),
   FOREIGN KEY (owner_id) REFERENCES ind_referral_links(owner_id)
 );
