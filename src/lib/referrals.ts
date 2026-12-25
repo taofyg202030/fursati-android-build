@@ -1,5 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { SecureStoragePlugin } from "capacitor-secure-storage-plugin";
+import { supabase } from "./supabase";
 
 export const REFERRALS_API = "https://fursati-referrals.taofygalmsajdyalmsajdy.workers.dev";
 
@@ -56,6 +57,13 @@ export async function loadReferralData(userId: string) {
   const pendingSignup = localStorage.getItem("fursati_referral_pending_signup") === "1";
   const referralCode = pendingSignup ? localStorage.getItem("fursati_referral_code") || undefined : undefined;
   const registration = await request<{ registered: boolean; referred: boolean; qualification_code?: string | null }>("/api/accounts/register", { ...credentials, ...(referralCode ? { referral_code: referralCode } : {}) });
+  if (supabase) {
+    const { data: profile } = await supabase.from("profiles").select("display_name").eq("id", userId).maybeSingle();
+    const displayName = profile?.display_name?.trim();
+    if (displayName) {
+      await request<{ saved: boolean }>("/api/profile/sync", { ...credentials, display_name: displayName });
+    }
+  }
   const [link, stats, payout] = await Promise.all([
     request<{ code: string; url: string }>("/api/referral/link", credentials),
     request<{ registered: number; qualified: number; pending_amount: number; available_amount: number; reserved_amount: number; paid_amount: number }>("/api/referral/stats", credentials),
