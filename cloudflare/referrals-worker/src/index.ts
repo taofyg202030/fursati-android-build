@@ -66,21 +66,26 @@ export default {
       }
 
       if (request.method === "POST" && path === "/api/accounts/register") {
-        const input = await body<{referral_code?:string}>(request);
-        const accountId = crypto.randomUUID();
-        const secretBytes = crypto.getRandomValues(new Uint8Array(32));
-        const accountSecret = Array.from(secretBytes, b => b.toString(16).padStart(2, "0")).join("");
-        const secretHash = await sha256(accountSecret);
+        const input = await body<{account_id:string;account_secret:string;referral_code?:string}>(request);
+        if (!/^[0-9a-f-]{36}$/i.test(input.account_id || "") || !/^[0-9a-f]{64}$/i.test(input.account_secret || "")) {
+          return json({error:"Valid client credentials are required"},400);
+        }
+        const secretHash = await sha256(input.account_secret);
+        const existing = await env.DB.prepare("SELECT account_secret_hash, referred_by_owner_id FROM ind_referral_accounts WHERE account_id = ?").bind(input.account_id).first<{account_secret_hash:string;referred_by_owner_id:string|null}>();
+        if (existing) {
+          if (existing.account_secret_hash !== secretHash) return json({error:"Account credentials conflict"},409);
+          return json({registered:true,referred:!!existing.referred_by_owner_id,account_id:input.account_id},200);
+        }
         let ownerId: string | null = null;
         let referralCode: string | null = null;
         if (input.referral_code) {
           const normalizedCode = input.referral_code.trim().toUpperCase();
           const link = await env.DB.prepare("SELECT owner_id FROM ind_referral_links WHERE code = ? AND is_active = 1").bind(normalizedCode).first<{owner_id:string}>();
-          if (link && link.owner_id !== accountId) { ownerId = link.owner_id; referralCode = normalizedCode; }
+          if (link && link.owner_id !== input.account_id) { ownerId = link.owner_id; referralCode = normalizedCode; }
         }
-        await env.DB.prepare("INSERT INTO ind_referral_accounts(account_id, account_secret_hash, referred_by_owner_id, referral_code) VALUES(?,?,?,?)").bind(accountId, secretHash, ownerId, referralCode).run();
-        // Return the secret once. The app must store it securely and never log it.
-        return json({ registered: true, referred: !!ownerId, account_id: accountId, account_secret: accountSecret },201);
+        await env.DB.prepare("INSERT INTO ind_referral_accounts(account_id, account_secret_hash, referred_by_owner_id, referral_code) VALUES(?,?,?,?)").bind(input.account_id, secretHash, ownerId, referralCode).run();
+        // Credentials are generated and persisted by the app before this request, making retries idempotent.
+        return json({registered:true,referred:!!ownerId,account_id:input.account_id},201);
       }
 
       if (request.method === "POST" && path === "/api/referral/link") {
