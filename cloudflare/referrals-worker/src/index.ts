@@ -111,14 +111,22 @@ export default {
 
       if (request.method === "POST" && path === "/admin/qualification/verify") {
         if (!admin(request, env)) return json({error:"Unauthorized"},401);
-        const input = await body<{account_id:string; payment_amount:number; publication_type:string; payment_verified:boolean; publication_verified:boolean; admin_id:string}>(request);
-        if (input.payment_amount !== 200 || !["job_publish","seeker_request_publish"].includes(input.publication_type) || input.payment_verified !== true || input.publication_verified !== true) return json({error:"Qualification requires verified 200 YER payment and successful publication"},400);
-        const account = await env.DB.prepare("SELECT account_id, referred_by_owner_id FROM ind_referral_accounts WHERE account_id = ?").bind(input.account_id).first<{account_id:string;referred_by_owner_id:string|null}>();
-        if (!account?.referred_by_owner_id) return json({error:"Referred account not found"},404);
+        const input = await body<{referral_code:string; payment_amount:number; publication_type:string; payment_verified:boolean; publication_verified:boolean; admin_id:string}>(request);
+        if (!input.referral_code?.trim() || input.payment_amount !== 200 || !["job_publish","seeker_request_publish"].includes(input.publication_type) || input.payment_verified !== true || input.publication_verified !== true) return json({error:"Qualification requires a referral code, verified 200 YER payment and successful publication"},400);
+        const account = await env.DB.prepare(`
+          SELECT a.account_id, a.referred_by_owner_id
+          FROM ind_referral_accounts a
+          JOIN ind_referral_links l ON l.owner_id = a.referred_by_owner_id
+          WHERE l.code = ?
+            AND NOT EXISTS (SELECT 1 FROM ind_referral_qualifications q WHERE q.account_id = a.account_id)
+          ORDER BY a.registered_at ASC
+          LIMIT 1
+        `).bind(input.referral_code.trim().toUpperCase()).first<{account_id:string;referred_by_owner_id:string}>();
+        if (!account) return json({error:"No unqualified referral accounts remain for this code"},404);
         const commissionId = id();
         await env.DB.batch([
-          env.DB.prepare(`INSERT INTO ind_referral_qualifications(account_id, owner_id, payment_verified, publication_verified, payment_amount, publication_type, verified_by, verified_at) VALUES(?,?,1,1,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(account_id) DO NOTHING`).bind(input.account_id, account.referred_by_owner_id, input.payment_amount, input.publication_type, input.admin_id || "admin"),
-          env.DB.prepare(`INSERT INTO ind_referral_commissions(id, account_id, owner_id, amount) VALUES(?,?,?,50) ON CONFLICT(account_id) DO NOTHING`).bind(commissionId, input.account_id, account.referred_by_owner_id),
+          env.DB.prepare(`INSERT INTO ind_referral_qualifications(account_id, owner_id, payment_verified, publication_verified, payment_amount, publication_type, verified_by, verified_at) VALUES(?,?,1,1,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(account_id) DO NOTHING`).bind(account.account_id, account.referred_by_owner_id, input.payment_amount, input.publication_type, input.admin_id || "admin"),
+          env.DB.prepare(`INSERT INTO ind_referral_commissions(id, account_id, owner_id, amount) VALUES(?,?,?,50) ON CONFLICT(account_id) DO NOTHING`).bind(commissionId, account.account_id, account.referred_by_owner_id),
           env.DB.prepare("INSERT INTO ind_referral_audit_log(id, actor, action, target_owner_id) VALUES(?,?,?,?)").bind(id(), input.admin_id || "admin", "qualification_verified", account.referred_by_owner_id)
         ]);
         return json({qualified:true, commission:50});
@@ -165,6 +173,20 @@ export default {
         ];
         await env.DB.batch(statements);
         return json({paid:true,amount:payout.amount});
+      }
+
+      if (request.method === "POST" && path === "/admin/payouts/reject") {
+        if (!admin(request, env)) return json({error:"Unauthorized"},401);
+        const input = await body<{payout_id:string;admin_id:string;reason?:string}>(request);
+        if (!input.payout_id) return json({error:"Payout ID is required"},400);
+        const payout = await env.DB.prepare("SELECT id,owner_id,status FROM ind_referral_payouts WHERE id=?").bind(input.payout_id).first<{id:string;owner_id:string;status:string}>();
+        if (!payout || payout.status !== "pending") return json({error:"Pending payout not found"},404);
+        await env.DB.batch([
+          env.DB.prepare("UPDATE ind_referral_payouts SET status='rejected',processed_at=CURRENT_TIMESTAMP,processed_by=?,transfer_reference=? WHERE id=? AND status='pending'").bind(input.admin_id || "admin", (input.reason || "Rejected").trim().slice(0,500), payout.id),
+          env.DB.prepare("UPDATE ind_referral_commissions SET payout_id=NULL WHERE payout_id=? AND status='pending'").bind(payout.id),
+          env.DB.prepare("INSERT INTO ind_referral_audit_log(id,actor,action,target_owner_id,details_json) VALUES(?,?,?,?,?)").bind(id(),input.admin_id || "admin","payout_rejected",payout.owner_id,JSON.stringify({reason:(input.reason || "").slice(0,500)}))
+        ]);
+        return json({rejected:true});
       }
 
       if (request.method === "GET" && path === "/admin/summary") {
