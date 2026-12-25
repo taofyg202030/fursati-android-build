@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS ind_referral_accounts (
   account_secret_hash TEXT NOT NULL,
   referred_by_owner_id TEXT,
   referral_code TEXT,
+  qualification_code TEXT UNIQUE,
   registered_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (referred_by_owner_id) REFERENCES ind_referral_links(owner_id)
 );
