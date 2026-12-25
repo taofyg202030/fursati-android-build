@@ -45,6 +45,7 @@ export default function App() {
   const [authMode, setAuthMode] = useState<"signup" | "login">("signup");
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [authIdentifier, setAuthIdentifier] = useState("");
+  const [referralCodeInput, setReferralCodeInput] = useState(() => new URLSearchParams(window.location.search).get("ref")?.trim().toUpperCase() || localStorage.getItem("fursati_referral_code") || "");
   const [displayName, setDisplayName] = useState("");
   const [otp, setOtp] = useState("");
   const [authPassword, setAuthPassword] = useState("");
@@ -62,6 +63,7 @@ export default function App() {
     const code = new URLSearchParams(window.location.search).get("ref")?.trim().toUpperCase();
     if (code && /^[A-HJ-NP-Z2-9]{6,16}$/.test(code)) {
       localStorage.setItem("fursati_referral_code", code);
+      setReferralCodeInput(code);
     }
   }, []);
 
@@ -297,6 +299,7 @@ export default function App() {
           {!recoveryMode && <label className="auth-field"><span>كلمة المرور {authMode === "signup" ? "(8 أحرف على الأقل)" : ""}</span><input type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder={authMode === "signup" ? "أنشئ كلمة مرور للحساب" : "أدخل كلمة المرور"} autoComplete={authMode === "signup" ? "new-password" : "current-password"} dir="ltr"/></label>}
           {!recoveryMode && authMode === "signup" && <label className="auth-field"><span>تأكيد كلمة المرور</span><input type="password" value={confirmAuthPassword} onChange={e => setConfirmAuthPassword(e.target.value)} placeholder="أعد كتابة كلمة المرور" autoComplete="new-password" dir="ltr"/></label>}
           <label className="auth-field"><span>البريد الإلكتروني أو الهاتف</span><input value={authIdentifier} onChange={e => {setAuthIdentifier(e.target.value);setOtpSent(false);}} placeholder="name@example.com أو +9677XXXXXXXX" autoComplete="username" dir="ltr"/></label>
+          {authMode === "signup" && <label className="auth-field"><span>كود الإحالة (اختياري)</span><input value={referralCodeInput} onChange={e => {const value = e.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, "").slice(0,16);setReferralCodeInput(value);if(value) localStorage.setItem("fursati_referral_code", value);else localStorage.removeItem("fursati_referral_code");}} placeholder="أدخل كود الدعوة إن وجد" dir="ltr" autoCapitalize="characters"/></label>}
           {!recoveryMode && otpSent && <label className="auth-field"><span>رمز التحقق</span><input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, "").slice(0,8))} placeholder="000000" inputMode="numeric" autoComplete="one-time-code" dir="ltr"/></label>}
           {authError && <p className="auth-error" role="alert">{authError}</p>}
           {authMessage && <p className="auth-success" role="status">{authMessage}</p>}
