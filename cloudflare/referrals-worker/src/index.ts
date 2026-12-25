@@ -85,8 +85,13 @@ export default {
         let qualificationCode: string | null = null;
         if (input.referral_code) {
           const normalizedCode = input.referral_code.trim().toUpperCase();
+          if (!/^[A-HJ-NP-Z2-9]{6,16}$/.test(normalizedCode)) return json({error:"Invalid referral code format"},400);
           const link = await env.DB.prepare("SELECT owner_id FROM ind_referral_links WHERE code = ? AND is_active = 1").bind(normalizedCode).first<{owner_id:string}>();
-          if (link && link.owner_id !== input.account_id) { ownerId = link.owner_id; referralCode = normalizedCode; qualificationCode = code(); }
+          if (!link) return json({error:"Referral code not found or inactive"},404);
+          if (link.owner_id === input.account_id) return json({error:"Self-referrals are not allowed"},400);
+          ownerId = link.owner_id;
+          referralCode = normalizedCode;
+          qualificationCode = code();
         }
         await env.DB.prepare("INSERT INTO ind_referral_accounts(account_id, account_secret_hash, referred_by_owner_id, referral_code, qualification_code) VALUES(?,?,?,?,?)").bind(input.account_id, secretHash, ownerId, referralCode, qualificationCode).run();
         // Credentials are generated and persisted by the app before this request, making retries idempotent.
