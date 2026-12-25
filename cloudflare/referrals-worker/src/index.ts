@@ -1,0 +1,223 @@
+export interface Env {
+  DB: D1Database;
+  APP_URL: string;
+  ADMIN_API_TOKEN: string;
+}
+
+const corsHeaders = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "authorization, content-type",
+  "access-control-max-age": "86400"
+};
+const json = (data: unknown, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { ...corsHeaders, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
+  });
+
+const id = () => crypto.randomUUID();
+const code = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(9));
+  return Array.from(bytes, b => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("");
+};
+async function sha256(value: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+}
+function admin(request: Request, env: Env) {
+  return Boolean(env.ADMIN_API_TOKEN) && request.headers.get("authorization") === `Bearer ${env.ADMIN_API_TOKEN}`;
+}
+async function body<T>(request: Request): Promise<T> {
+  return await request.json() as T;
+}
+async function ensureLink(ownerId: string, env: Env) {
+  let row = await env.DB.prepare("SELECT owner_id, code FROM ind_referral_links WHERE owner_id = ?").bind(ownerId).first<{owner_id:string;code:string}>();
+  if (!row) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const next = code();
+      try {
+        await env.DB.prepare("INSERT INTO ind_referral_links(owner_id, code) VALUES(?, ?)").bind(ownerId, next).run();
+        row = { owner_id: ownerId, code: next };
+        break;
+      } catch { /* retry a rare code collision */ }
+    }
+  }
+  return row;
+}
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
+    const url = new URL(request.url);
+    const path = url.pathname;
+    try {
+      if (request.method === "GET" && path === "/health") {
+        const result = await env.DB.prepare("SELECT 1 AS ok").first<{ok:number}>();
+        return json({ ok: result?.ok === 1, service: "fursati-referrals", database: "connected" });
+      }
+
+      if (request.method === "GET" && path.startsWith("/r/")) {
+        const referralCode = path.slice(3).trim().toUpperCase();
+        const row = await env.DB.prepare("SELECT code FROM ind_referral_links WHERE code = ? AND is_active = 1").bind(referralCode).first();
+        if (!row) return json({ error: "Invalid referral code" }, 404);
+        const target = new URL(env.APP_URL);
+        target.searchParams.set("ref", referralCode);
+        return new Response(null, { status: 302, headers: { ...corsHeaders, location: target.toString(), "cache-control": "no-store" } });
+      }
+
+      if (request.method === "POST" && path === "/api/accounts/register") {
+        const input = await body<{referral_code?:string}>(request);
+        const accountId = crypto.randomUUID();
+        const secretBytes = crypto.getRandomValues(new Uint8Array(32));
+        const accountSecret = Array.from(secretBytes, b => b.toString(16).padStart(2, "0")).join("");
+        const secretHash = await sha256(accountSecret);
+        let ownerId: string | null = null;
+        let referralCode: string | null = null;
+        if (input.referral_code) {
+          const normalizedCode = input.referral_code.trim().toUpperCase();
+          const link = await env.DB.prepare("SELECT owner_id FROM ind_referral_links WHERE code = ? AND is_active = 1").bind(normalizedCode).first<{owner_id:string}>();
+          if (link && link.owner_id !== accountId) { ownerId = link.owner_id; referralCode = normalizedCode; }
+        }
+        await env.DB.prepare("INSERT INTO ind_referral_accounts(account_id, account_secret_hash, referred_by_owner_id, referral_code) VALUES(?,?,?,?)").bind(accountId, secretHash, ownerId, referralCode).run();
+        // Return the secret once. The app must store it securely and never log it.
+        return json({ registered: true, referred: !!ownerId, account_id: accountId, account_secret: accountSecret },201);
+      }
+
+      if (request.method === "POST" && path === "/api/referral/link") {
+        const input = await body<{account_id:string; account_secret:string}>(request);
+        if (!input.account_id || !input.account_secret) return json({error:"Missing account credentials"},400);
+        const hash = await sha256(input.account_secret);
+        const account = await env.DB.prepare("SELECT account_id FROM ind_referral_accounts WHERE account_id = ? AND account_secret_hash = ?").bind(input.account_id, hash).first();
+        if (!account) return json({error:"Unauthorized"},401);
+        const link = await ensureLink(input.account_id, env);
+        if (!link) return json({error:"Could not create referral link"},500);
+        return json({ code: link.code, url: `${new URL(request.url).origin}/r/${link.code}` });
+      }
+
+      if (request.method === "POST" && path === "/api/referral/stats") {
+        const input = await body<{account_id:string; account_secret:string}>(request);
+        const hash = await sha256(input.account_secret || "");
+        const account = await env.DB.prepare("SELECT account_id FROM ind_referral_accounts WHERE account_id = ? AND account_secret_hash = ?").bind(input.account_id, hash).first();
+        if (!account) return json({error:"Unauthorized"},401);
+        const row = await env.DB.prepare(`
+          SELECT
+            (SELECT COUNT(*) FROM ind_referral_accounts WHERE referred_by_owner_id = ?) AS registered,
+            (SELECT COUNT(*) FROM ind_referral_commissions WHERE owner_id = ?) AS qualified,
+            (SELECT COALESCE(SUM(amount),0) FROM ind_referral_commissions WHERE owner_id = ? AND status = 'pending' AND payout_id IS NULL) AS pending_amount,
+            (SELECT COALESCE(SUM(amount),0) FROM ind_referral_commissions WHERE owner_id = ? AND status = 'paid') AS paid_amount
+        `).bind(input.account_id,input.account_id,input.account_id,input.account_id).first();
+        return json(row || {});
+      }
+
+      if (request.method === "POST" && path === "/admin/qualification/verify") {
+        if (!admin(request, env)) return json({error:"Unauthorized"},401);
+        const input = await body<{referral_code:string; payment_amount:number; publication_type:string; payment_verified:boolean; publication_verified:boolean; admin_id:string}>(request);
+        if (!input.referral_code?.trim() || input.payment_amount !== 200 || !["job_publish","seeker_request_publish"].includes(input.publication_type) || input.payment_verified !== true || input.publication_verified !== true) return json({error:"Qualification requires a referral code, verified 200 YER payment and successful publication"},400);
+        const account = await env.DB.prepare(`
+          SELECT a.account_id, a.referred_by_owner_id
+          FROM ind_referral_accounts a
+          JOIN ind_referral_links l ON l.owner_id = a.referred_by_owner_id
+          WHERE l.code = ?
+            AND NOT EXISTS (SELECT 1 FROM ind_referral_qualifications q WHERE q.account_id = a.account_id)
+          ORDER BY a.registered_at ASC
+          LIMIT 1
+        `).bind(input.referral_code.trim().toUpperCase()).first<{account_id:string;referred_by_owner_id:string}>();
+        if (!account) return json({error:"No unqualified referral accounts remain for this code"},404);
+        const commissionId = id();
+        await env.DB.batch([
+          env.DB.prepare(`INSERT INTO ind_referral_qualifications(account_id, owner_id, payment_verified, publication_verified, payment_amount, publication_type, verified_by, verified_at) VALUES(?,?,1,1,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(account_id) DO NOTHING`).bind(account.account_id, account.referred_by_owner_id, input.payment_amount, input.publication_type, input.admin_id || "admin"),
+          env.DB.prepare(`INSERT INTO ind_referral_commissions(id, account_id, owner_id, amount) VALUES(?,?,?,50) ON CONFLICT(account_id) DO NOTHING`).bind(commissionId, account.account_id, account.referred_by_owner_id),
+          env.DB.prepare("INSERT INTO ind_referral_audit_log(id, actor, action, target_owner_id) VALUES(?,?,?,?)").bind(id(), input.admin_id || "admin", "qualification_verified", account.referred_by_owner_id)
+        ]);
+        return json({qualified:true, commission:50});
+      }
+
+      if (request.method === "POST" && path === "/api/payout-profile") {
+        const input = await body<{account_id:string;account_secret:string;full_name:string;wallet_type:string;wallet_number:string;payout_frequency:string}>(request);
+        const hash = await sha256(input.account_secret || "");
+        const account = await env.DB.prepare("SELECT account_id FROM ind_referral_accounts WHERE account_id = ? AND account_secret_hash = ?").bind(input.account_id,hash).first();
+        if (!account) return json({error:"Unauthorized"},401);
+        if (!input.full_name?.trim() || !input.wallet_number?.trim() || !["jeeb","alkuraimi","other"].includes(input.wallet_type) || !["weekly","monthly"].includes(input.payout_frequency)) return json({error:"Invalid payout profile"},400);
+        await env.DB.prepare(`INSERT INTO ind_referral_payout_profiles(owner_id,full_name,wallet_type,wallet_number,payout_frequency) VALUES(?,?,?,?,?) ON CONFLICT(owner_id) DO UPDATE SET full_name=excluded.full_name,wallet_type=excluded.wallet_type,wallet_number=excluded.wallet_number,payout_frequency=excluded.payout_frequency,updated_at=CURRENT_TIMESTAMP`).bind(input.account_id,input.full_name.trim(),input.wallet_type,input.wallet_number.trim(),input.payout_frequency).run();
+        return json({saved:true});
+      }
+
+      if (request.method === "POST" && path === "/admin/payouts/request") {
+        if (!admin(request, env)) return json({error:"Unauthorized"},401);
+        const input = await body<{owner_id:string;amount:number;admin_id:string}>(request);
+        if (!input.owner_id || !Number.isInteger(input.amount) || input.amount <= 0 || input.amount % 50 !== 0) return json({error:"Payout must be a positive multiple of 50 YER"},400);
+        const balances = await env.DB.prepare("SELECT COALESCE(SUM(amount),0) AS balance FROM ind_referral_commissions WHERE owner_id=? AND status='pending' AND payout_id IS NULL").bind(input.owner_id).first<{balance:number}>();
+        if (!balances || input.amount > balances.balance) return json({error:"Insufficient available balance"},409);
+        const reserved = await env.DB.prepare("SELECT id FROM ind_referral_commissions WHERE owner_id=? AND status='pending' AND payout_id IS NULL ORDER BY created_at LIMIT ?").bind(input.owner_id, input.amount / 50).all<{id:string}>();
+        if ((reserved.results?.length || 0) !== input.amount / 50) return json({error:"Available balance changed; refresh and retry"},409);
+        const payoutId=id();
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO ind_referral_payouts(id,owner_id,amount) VALUES(?,?,?)").bind(payoutId,input.owner_id,input.amount),
+          ...reserved.results.map(c => env.DB.prepare("UPDATE ind_referral_commissions SET payout_id=? WHERE id=? AND status='pending' AND payout_id IS NULL").bind(payoutId,c.id))
+        ]);
+        return json({payout_id:payoutId,status:"pending"},201);
+      }
+
+      if (request.method === "POST" && path === "/admin/payouts/mark-paid") {
+        if (!admin(request, env)) return json({error:"Unauthorized"},401);
+        const input = await body<{payout_id:string;admin_id:string;transfer_reference:string}>(request);
+        if (!input.payout_id || !input.transfer_reference?.trim()) return json({error:"Payout and transfer reference are required"},400);
+        const payout = await env.DB.prepare("SELECT id,owner_id,amount,status FROM ind_referral_payouts WHERE id=?").bind(input.payout_id).first<{id:string;owner_id:string;amount:number;status:string}>();
+        if (!payout || payout.status !== "pending") return json({error:"Pending payout not found"},404);
+        const commissions = await env.DB.prepare("SELECT id FROM ind_referral_commissions WHERE owner_id=? AND status='pending' AND payout_id=? ORDER BY created_at").bind(payout.owner_id, payout.id).all<{id:string}>();
+        if ((commissions.results?.length || 0) * 50 !== payout.amount) return json({error:"Reserved commissions do not match payout amount"},409);
+        const statements = [
+          env.DB.prepare("UPDATE ind_referral_payouts SET status='paid',processed_at=CURRENT_TIMESTAMP,processed_by=?,transfer_reference=? WHERE id=? AND status='pending'").bind(input.admin_id || "admin",input.transfer_reference.trim(),payout.id),
+          ...commissions.results.map(c => env.DB.prepare("UPDATE ind_referral_commissions SET status='paid',paid_at=CURRENT_TIMESTAMP,payout_id=? WHERE id=? AND status='pending'").bind(payout.id,c.id)),
+          env.DB.prepare("INSERT INTO ind_referral_audit_log(id,actor,action,target_owner_id) VALUES(?,?,?,?)").bind(id(),input.admin_id || "admin","payout_marked_paid",payout.owner_id)
+        ];
+        await env.DB.batch(statements);
+        return json({paid:true,amount:payout.amount});
+      }
+
+      if (request.method === "POST" && path === "/admin/payouts/reject") {
+        if (!admin(request, env)) return json({error:"Unauthorized"},401);
+        const input = await body<{payout_id:string;admin_id:string;reason?:string}>(request);
+        if (!input.payout_id) return json({error:"Payout ID is required"},400);
+        const payout = await env.DB.prepare("SELECT id,owner_id,status FROM ind_referral_payouts WHERE id=?").bind(input.payout_id).first<{id:string;owner_id:string;status:string}>();
+        if (!payout || payout.status !== "pending") return json({error:"Pending payout not found"},404);
+        await env.DB.batch([
+          env.DB.prepare("UPDATE ind_referral_payouts SET status='rejected',processed_at=CURRENT_TIMESTAMP,processed_by=? WHERE id=? AND status='pending'").bind(input.admin_id || "admin", payout.id),
+          env.DB.prepare("UPDATE ind_referral_commissions SET payout_id=NULL WHERE payout_id=? AND status='pending'").bind(payout.id),
+          env.DB.prepare("INSERT INTO ind_referral_audit_log(id,actor,action,target_owner_id,details_json) VALUES(?,?,?,?,?)").bind(id(),input.admin_id || "admin","payout_rejected",payout.owner_id,JSON.stringify({reason:(input.reason || "").slice(0,500)}))
+        ]);
+        return json({rejected:true});
+      }
+
+      if (request.method === "GET" && path === "/admin/summary") {
+        if (!admin(request, env)) return json({error:"Unauthorized"},401);
+        const rows = await env.DB.prepare(`
+          SELECT l.owner_id, l.code,
+            (SELECT COUNT(*) FROM ind_referral_accounts a WHERE a.referred_by_owner_id=l.owner_id) AS registered,
+            (SELECT COUNT(*) FROM ind_referral_commissions c WHERE c.owner_id=l.owner_id) AS qualified,
+            (SELECT COALESCE(SUM(amount),0) FROM ind_referral_commissions c WHERE c.owner_id=l.owner_id AND status='pending') AS due,
+            (SELECT COALESCE(SUM(amount),0) FROM ind_referral_commissions c WHERE c.owner_id=l.owner_id AND status='paid') AS paid,
+            p.full_name AS payout_full_name, p.wallet_type, p.wallet_number, p.payout_frequency
+          FROM ind_referral_links l
+          LEFT JOIN ind_referral_payout_profiles p ON p.owner_id=l.owner_id
+          ORDER BY registered DESC
+        `).all();
+        return json({items:rows.results || []});
+      }
+
+      if (request.method === "GET" && path === "/admin/payouts") {
+        if (!admin(request, env)) return json({error:"Unauthorized"},401);
+        const rows = await env.DB.prepare(`
+          SELECT id, owner_id, amount, status, requested_at, processed_at, processed_by, transfer_reference
+          FROM ind_referral_payouts ORDER BY requested_at DESC LIMIT 500
+        `).all();
+        return json({items:rows.results || []});
+      }
+
+      return json({error:"Not found"},404);
+    } catch (error) {
+      console.error("fursati-referrals error", error);
+      return json({error:"Internal server error"},500);
+    }
+  }
+};
