@@ -136,7 +136,7 @@ export default function App() {
     const identifier = normalizePhoneIdentifier(authIdentifier);
     const isEmail = identifier.includes("@");
     if (!identifier || (isEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier)) || (!isEmail && !/^\+[1-9]\d{7,14}$/.test(identifier))) {
-      setAuthError("أدخل بريداً إلكترونياً صحيحاً أو رقم هاتف يمنياً مثل 077XXXXXXXX أو 9677XXXXXXXX أو +9677XXXXXXXX.");
+      setAuthError("أدخل بريداً إلكترونياً صحيحاً أو رقم هاتف يمنياً مثل 07XXXXXXXX أو 9677XXXXXXXX أو +9677XXXXXXXX.");
       return;
     }
     if (authMode === "signup" && displayName.trim().length < 2) {
@@ -310,7 +310,7 @@ export default function App() {
           {!recoveryMode && authMode === "signup" && <label className="auth-field"><span>الاسم الظاهر</span><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="اكتب اسمك" autoComplete="name"/></label>}
           {!recoveryMode && <label className="auth-field"><span>كلمة المرور {authMode === "signup" ? "(8 أحرف على الأقل)" : ""}</span><input type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder={authMode === "signup" ? "أنشئ كلمة مرور للحساب" : "أدخل كلمة المرور"} autoComplete={authMode === "signup" ? "new-password" : "current-password"} dir="ltr"/></label>}
           {!recoveryMode && authMode === "signup" && <label className="auth-field"><span>تأكيد كلمة المرور</span><input type="password" value={confirmAuthPassword} onChange={e => setConfirmAuthPassword(e.target.value)} placeholder="أعد كتابة كلمة المرور" autoComplete="new-password" dir="ltr"/></label>}
-          <label className="auth-field"><span>البريد الإلكتروني أو الهاتف</span><input value={authIdentifier} onChange={e => {setAuthIdentifier(e.target.value);setOtpSent(false);}} placeholder="name@example.com أو 077XXXXXXXX أو +9677XXXXXXXX" autoComplete="username" dir="ltr"/></label>
+          <label className="auth-field"><span>البريد الإلكتروني أو الهاتف</span><input value={authIdentifier} onChange={e => {setAuthIdentifier(e.target.value);setOtpSent(false);}} placeholder="name@example.com أو 07XXXXXXXX أو +9677XXXXXXXX" autoComplete="username" dir="ltr"/></label>
           {authMode === "signup" && <label className="auth-field"><span>كود الإحالة (اختياري)</span><input value={referralCodeInput} onChange={e => {const value = e.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, "").slice(0,16);setReferralCodeInput(value);if(value) localStorage.setItem("fursati_referral_code", value);else localStorage.removeItem("fursati_referral_code");}} placeholder="أدخل كود الدعوة إن وجد" dir="ltr" autoCapitalize="characters"/></label>}
           {!recoveryMode && otpSent && <label className="auth-field"><span>رمز التحقق</span><input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, "").slice(0,8))} placeholder="000000" inputMode="numeric" autoComplete="one-time-code" dir="ltr"/></label>}
           {authError && <p className="auth-error" role="alert">{authError}</p>}
