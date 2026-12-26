@@ -451,7 +451,7 @@ const [experienceFilter, setExperienceFilter] = useState("");
 
           skills: skillItems,
 
-          profession_fields: Object.fromEntries(Object.entries(fields).filter(([key]) => professionFields.some(field => field.key === key))),
+          profession_fields: Object.fromEntries(Object.entries(fields).filter(([key]) => ["work_capabilities", "education"].includes(key) || professionFields.some(field => field.key === key))),
 
           status: "draft"
 
@@ -799,11 +799,17 @@ const [experienceFilter, setExperienceFilter] = useState("");
 
       {professionFields.length > 0 && <div className="profile-form-section"><h4>حقول مهنية خاصة بـ {selectedProfession?.nameAr}</h4>
 
-        {professionFields.filter(field => field.key !== "experience_years").map(field => <label className="auth-field" key={field.key}><span>{field.label}</span>
+        {professionFields.filter(field => !["experience_years", "education", "qualification", "work_capabilities"].includes(field.key)).map(field => <label className="auth-field" key={field.key}><span>{field.label}</span>
 
           <input value={fields[field.key] ?? ""} minLength={3} maxLength={160} onChange={event => setFields(current => ({ ...current, [field.key]: event.target.value }))}/></label>)}
 
       </div>}
+
+      <div className="profile-form-section">
+        <h4>البيانات الأساسية للطلب</h4>
+        <label className="auth-field"><span>الأعمال التي تستطيع أداءها</span><input value={fields.work_capabilities ?? ""} maxLength={240} onChange={event => setFields(current => ({ ...current, work_capabilities: event.target.value }))} placeholder="اكتب الأعمال التي تستطيع القيام بها"/></label>
+        <label className="auth-field"><span>المؤهل الدراسي</span><input value={fields.education ?? ""} maxLength={160} onChange={event => setFields(current => ({ ...current, education: event.target.value }))} placeholder="مثلاً: ثانوية عامة، دبلوم، بكالوريوس"/></label>
+      </div>
 
       <div className="profile-two-columns">
 
