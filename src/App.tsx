@@ -27,11 +27,11 @@ type Tab = "home" | "search" | "companies" | "requests" | "messages" | "alerts" 
 const normalizePhoneIdentifier = (value: string) => {
   const trimmed = value.trim();
   if (trimmed.includes("@")) return trimmed;
-  const compact = trimmed.replace(/[\\s()-]/g, "");
-  if (/^\\+9677\\d{8}$/.test(compact)) return compact;
-  if (/^9677\\d{8}$/.test(compact)) return `+${compact}`;
-  if (/^07\\d{8}$/.test(compact)) return `+967${compact.slice(1)}`;
-  if (/^7\\d{8}$/.test(compact)) return `+967${compact}`;
+  const compact = trimmed.replace(/[\s()-]/g, "");
+  if (/^\+9677\d{8}$/.test(compact)) return compact;
+  if (/^9677\d{8}$/.test(compact)) return "+" + compact;
+  if (/^07\d{8}$/.test(compact)) return "+967" + compact.slice(1);
+  if (/^7\d{8}$/.test(compact)) return "+967" + compact;
   return compact;
 };
 
