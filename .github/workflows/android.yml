@@ -80,7 +80,7 @@ jobs:
           test -n "$KEY_ALIAS" || { echo "Missing FURSATI_RELEASE_KEY_ALIAS"; exit 1; }
           test -n "$KEY_PASSWORD" || { echo "Missing FURSATI_RELEASE_KEY_PASSWORD"; exit 1; }
           chmod +x gradlew
-          ./gradlew assembleRelease \
+          ./gradlew assembleRelease bundleRelease \
             -PFURSATI_RELEASE_STORE_FILE="$FURSATI_RELEASE_STORE_FILE" \
             -PFURSATI_RELEASE_STORE_PASSWORD="$STORE_PASSWORD" \
             -PFURSATI_RELEASE_KEY_ALIAS="$KEY_ALIAS" \
@@ -91,6 +91,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: fursati-android-release
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 30
