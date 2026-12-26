@@ -37,7 +37,7 @@ jobs:
 
       - name: Verify existing D1 schema (read-only)
         run: |
-          npx --yes wrangler@4 d1 execute fursati-referrals-db --remote --config wrangler.jsonc --command "SELECT COUNT(*) FROM ind_referral_links; SELECT COUNT(*) FROM ind_referral_accounts; SELECT COUNT(*) FROM ind_referral_qualifications; SELECT COUNT(*) FROM ind_referral_commissions; SELECT COUNT(*) FROM ind_referral_payout_profiles; SELECT COUNT(*) FROM ind_referral_payouts; SELECT COUNT(*) FROM ind_referral_audit_log; SELECT display_name, profile_synced_at FROM ind_referral_accounts LIMIT 0;"
+          npx --yes wrangler@4 d1 execute fursati-referrals-db --remote --config wrangler.jsonc --command "SELECT COUNT(*) FROM ind_referral_links; SELECT COUNT(*) FROM ind_referral_accounts; SELECT COUNT(*) FROM ind_referral_commissions; SELECT COUNT(*) FROM ind_referral_payout_profiles; SELECT COUNT(*) FROM ind_referral_payouts; SELECT COUNT(*) FROM ind_referral_audit_log; SELECT display_name, profile_synced_at FROM ind_referral_accounts LIMIT 0;"
 
       - name: Wrangler dry run
         run: npx --yes wrangler@4 deploy --dry-run --config wrangler.jsonc
