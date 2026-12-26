@@ -122,6 +122,38 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
     return () => { active = false; };
   }, [user.id]);
 
+  const copyResume = async () => {
+    const professionName = seeker.profession === "__other__" ? seeker.other_profession : seeker.profession;
+    const lines = [
+      "السيرة الذاتية",
+      "الاسم: " + (displayName.trim() || "غير متوفر"),
+      "المهنة: " + (professionName || "غير متوفر"),
+      "المدينة: " + (city.trim() || "غير متوفر"),
+      "العمر: " + (seeker.age || "غير متوفر"),
+      "المؤهل الدراسي: " + (seeker.profession_fields.education || "غير متوفر"),
+      "سنوات الخبرة: " + (seeker.experience_years || "غير متوفر"),
+      "الخبرة العملية: " + (seeker.profession_fields.experience_summary || seeker.previous_work || "غير متوفر"),
+      "الأعمال التي أستطيع أداءها: " + (seeker.profession_fields.work_capabilities || "غير متوفر"),
+      "المهارات: " + (seeker.skills || "غير متوفر"),
+      "فترة العمل: " + (seeker.work_shift.join("، ") || "غير متوفر"),
+      "نوع الدوام: " + (seeker.employment_type.join("، ") || "غير متوفر"),
+      "النبذة المهنية: " + (seeker.bio || "غير متوفر"),
+      ...Object.entries(seeker.profession_fields)
+        .filter(([key, value]) => !["education", "experience_summary", "work_capabilities"].includes(key) && value.trim())
+        .map(([key, value]) => {
+          const label = professionCategories.find(item => item.nameAr === professionName)?.fields.find(field => field.key === key)?.label ?? key;
+          return label + ": " + value;
+        })
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setMessage("تم نسخ السيرة الذاتية. الحقول غير المدخلة تظهر كغير متوفر.");
+      setError("");
+    } catch {
+      setError("تعذر النسخ تلقائياً. تحقق من إذن الحافظة في المتصفح.");
+    }
+  };
+
   const uploadAvatar = async (file?: File) => {
     if (!supabase || !file) return;
     if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) { setError("اختر صورة بصيغة JPG أو PNG أو WEBP أو GIF."); return; }
@@ -251,7 +283,7 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
         <h4>سيرتي الذاتية — المعلومات المهنية</h4>
         <label className="auth-field"><span>المهنة أو التخصص</span><select value={seeker.profession} onChange={e => setSeeker(s => ({...s, profession: e.target.value, other_profession: "", profession_fields: {}}))}><option value="">اختر مهنتك من التصنيفات</option>{Array.from(new Set(professionCategories.map(item => item.groupAr))).map(group => <optgroup key={group} label={group}>{professionCategories.filter(item => item.groupAr === group).map(item => <option key={item.slug} value={item.nameAr}>{item.nameAr}</option>)}</optgroup>)}<option value="__other__">مهنة أخرى — غير موجودة في القائمة</option></select></label>
         {seeker.profession === "__other__" && <label className="auth-field"><span>اكتب اسم مهنتك</span><input value={seeker.other_profession} maxLength={120} onChange={e => setSeeker(s => ({...s, other_profession: e.target.value}))} placeholder="اكتب المهنة التي تبحث عنها" /></label>}
-        {professionCategories.find(item => item.nameAr === seeker.profession)?.fields.filter(field => field.key !== "experience_years").map(field => <label className="auth-field" key={field.key}><span>{field.label}</span><input value={seeker.profession_fields[field.key] ?? ""} onChange={e => setSeeker(s => ({...s, profession_fields: {...s.profession_fields, [field.key]: e.target.value}}))} placeholder={field.label}/></label>)}
+        {professionCategories.find(item => item.nameAr === seeker.profession)?.fields.filter(field => !["experience_years", "education", "experience_summary", "work_capabilities"].includes(field.key)).map(field => <label className="auth-field" key={field.key}><span>{field.label}</span><input value={seeker.profession_fields[field.key] ?? ""} onChange={e => setSeeker(s => ({...s, profession_fields: {...s.profession_fields, [field.key]: e.target.value}}))} placeholder={field.label}/></label>)}
         <div className="profile-two-columns">
           <label className="auth-field"><span>العمر</span><input type="number" min="15" max="100" value={seeker.age} onChange={e => setSeeker(s => ({...s, age: e.target.value}))}/></label>
           <label className="auth-field"><span>سنوات الخبرة</span><input type="number" min="0" max="80" step="0.5" value={seeker.experience_years} onChange={e => setSeeker(s => ({...s, experience_years: e.target.value}))}/></label>
@@ -262,9 +294,12 @@ export default function ProfileEditor({ session, onSignOut }: { session: Session
         <label className="auth-field"><span>العمل أو الخبرة السابقة</span><textarea rows={3} value={seeker.previous_work} onChange={e => setSeeker(s => ({...s, previous_work: e.target.value}))}/></label>
         <label className="auth-field"><span>المهارات (افصل بينها بفاصلة)</span><input value={seeker.skills} onChange={e => setSeeker(s => ({...s, skills: e.target.value}))} placeholder="التواصل، الصيانة، استخدام الحاسوب"/></label>
         <label className="auth-field"><span>نبذة مهنية</span><textarea rows={4} value={seeker.bio} onChange={e => setSeeker(s => ({...s, bio: e.target.value}))} placeholder="اكتب نبذة مختصرة عن خبراتك وما تبحث عنه"/></label>
-        <button type="button" className="primary-button profile-save" onClick={save} disabled={saving}>
-          <Save size={17}/>{saving ? "جارٍ حفظ السيرة الذاتية..." : "حفظ السيرة الذاتية"}
-        </button>
+        <div className="profile-two-columns">
+          <button type="button" className="secondary-button" onClick={() => void copyResume()}>نسخ السيرة الذاتية</button>
+          <button type="button" className="primary-button profile-save" onClick={save} disabled={saving}>
+            <Save size={17}/>{saving ? "جارٍ حفظ السيرة الذاتية..." : "حفظ السيرة الذاتية"}
+          </button>
+        </div>
       </div>
       <div className="profile-form-section">
         <h4>تفضيلات العمل</h4>
