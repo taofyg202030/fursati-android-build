@@ -1,6 +1,6 @@
 export interface Env {
   DB: D1Database;
-  APP_URL: string;
+  APP_URL?: string;
   ADMIN_API_TOKEN: string;
 }
 
@@ -185,6 +185,9 @@ export default {
           ok: ready,
           service: "fursati-referrals",
           database: ready ? "ready" : "schema_incomplete",
+          admin_auth_configured: Boolean(env.ADMIN_API_TOKEN),
+          app_redirect_configured: Boolean(env.APP_URL && !env.APP_URL.includes(".example")),
+          referral_landing_mode: !env.APP_URL || env.APP_URL.includes(".example"),
           tables_ready: result?.tables_ok ?? 0,
           owner_profile_columns_ready: result?.owner_columns_ok ?? 0
         }, ready ? 200 : 503);
