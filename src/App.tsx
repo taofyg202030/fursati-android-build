@@ -35,6 +35,8 @@ const normalizePhoneIdentifier = (value: string) => {
   return compact;
 };
 
+const phoneAuthEmail = (phone: string) => `phone-${phone.replace(/\\D/g, "")}@phone.fursati.invalid`;
+
 const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
   { id: "home", label: "الرئيسية", icon: Home },
   { id: "search", label: "البحث", icon: Search },
@@ -156,7 +158,9 @@ export default function App() {
       authRequestLock.current = true;
       setAuthBusy(true);
       try {
-        const credentials = isEmail ? { email: identifier, password: authPassword } : { phone: identifier, password: authPassword };
+        const credentials = isEmail
+          ? { email: identifier, password: authPassword }
+          : { email: phoneAuthEmail(identifier), password: authPassword };
         const { error } = await supabase.auth.signInWithPassword(credentials);
         if (error) throw error;
         setAuthPassword("");
@@ -186,30 +190,41 @@ export default function App() {
         setOtpSent(true);
         setAuthMessage("أرسلنا رمز التحقق إلى بريدك. افحص الوارد والرسائل غير المرغوب فيها.");
       } else {
-        localStorage.setItem("fursati_referral_pending_signup", "1");
-        const result = await supabase.auth.signUp({
-          phone: identifier,
-          password: authPassword,
-          options: {
-            data: {
-              display_name: displayName.trim(),
-              account_type: role === "صاحب عمل" ? "employer" : "job_seeker"
-            }
+        const { data, error } = await supabase.functions.invoke("register-phone-account", {
+          body: {
+            phone: identifier,
+            password: authPassword,
+            display_name: displayName.trim(),
+            account_type: role === "صاحب عمل" ? "employer" : "job_seeker",
+            referral_code: referralCodeInput || localStorage.getItem("fursati_referral_code") || null
           }
         });
-        if (result.error) throw result.error;
-        if (!result.data.session) {
-          throw new Error("لم يتم تسجيل الدخول مباشرة. تحقق من تعطيل Confirm phone وتفعيل مزود الهاتف في Supabase.");
+        if (error) {
+          const response = (error as { context?: Response }).context;
+          const payload = response ? await response.clone().json().catch(() => null) : null;
+          throw new Error(payload?.error || error.message || "تعذر إنشاء الحساب.");
+        }
+        if (data?.error) throw new Error(data.error);
+        localStorage.setItem("fursati_referral_pending_signup", "1");
+        const { error: loginError } = await supabase.auth.signInWithPassword({
+          email: phoneAuthEmail(identifier),
+          password: authPassword
+        });
+        if (loginError) {
+          setAuthPassword("");
+          setConfirmAuthPassword("");
+          setAuthError("تم إنشاء الحساب بنجاح، لكن تعذر الدخول تلقائياً. اختر تسجيل الدخول واستخدم رقم الهاتف وكلمة المرور.");
+          return;
         }
         setOtpSent(false);
         setOtp("");
         setAuthPassword("");
         setConfirmAuthPassword("");
-        setAuthMessage("تم إنشاء حسابك برقم الهاتف وكلمة المرور. يمكنك استخدامهما لتسجيل الدخول لاحقاً.");
+        setAuthMessage("تم إنشاء حسابك والدخول مباشرة. استخدم رقم الهاتف وكلمة المرور عند دخولك لاحقاً، دون SMS.");
         setTab("account");
       }
     } catch (error) {
-      if (authMode === "signup" && !otpSent) localStorage.removeItem("fursati_referral_pending_signup");
+      if (authMode === "signup" && !otpSent && !(error instanceof Error && error.message.includes("تم إنشاء الحساب"))) localStorage.removeItem("fursati_referral_pending_signup");
       setAuthError(toArabicError(error, "تعذر إرسال رمز التحقق. تحقق من الإعدادات وحاول مجدداً."));
     } finally {
       authRequestLock.current = false;
