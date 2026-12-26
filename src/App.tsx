@@ -24,6 +24,17 @@ import { Bell, BriefcaseBusiness, Building2, ChevronLeft, CircleUserRound, Clipb
 import "./style.css";
 
 type Tab = "home" | "search" | "companies" | "requests" | "messages" | "alerts" | "account";
+const normalizePhoneIdentifier = (value: string) => {
+  const trimmed = value.trim();
+  if (trimmed.includes("@")) return trimmed;
+  const compact = trimmed.replace(/[\\s()-]/g, "");
+  if (/^\\+9677\\d{8}$/.test(compact)) return compact;
+  if (/^9677\\d{8}$/.test(compact)) return `+${compact}`;
+  if (/^07\\d{8}$/.test(compact)) return `+967${compact.slice(1)}`;
+  if (/^7\\d{8}$/.test(compact)) return `+967${compact}`;
+  return compact;
+};
+
 const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
   { id: "home", label: "الرئيسية", icon: Home },
   { id: "search", label: "البحث", icon: Search },
@@ -122,7 +133,7 @@ export default function App() {
       setAuthError("إعداد الاتصال غير مكتمل. يلزم إضافة رابط Supabase ومفتاح النشر إلى إعدادات بناء التطبيق.");
       return;
     }
-    const identifier = authIdentifier.trim();
+    const identifier = normalizePhoneIdentifier(authIdentifier);
     const isEmail = identifier.includes("@");
     if (!identifier || (isEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier)) || (!isEmail && !/^\+[1-9]\d{7,14}$/.test(identifier))) {
       setAuthError("أدخل بريداً إلكترونياً صحيحاً أو رقم هاتف بالصيغة الدولية، مثال: +9677XXXXXXXX.");
@@ -211,7 +222,7 @@ export default function App() {
     setAuthError("");
     setAuthMessage("");
     if (!supabase) return;
-    const identifier = authIdentifier.trim();
+    const identifier = normalizePhoneIdentifier(authIdentifier);
     const isEmail = identifier.includes("@");
     if (!/^\d{6,8}$/.test(otp.trim())) {
       setAuthError("أدخل رمز التحقق المكوّن من 6 إلى 8 أرقام.");
