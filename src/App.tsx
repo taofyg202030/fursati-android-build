@@ -35,7 +35,7 @@ const normalizePhoneIdentifier = (value: string) => {
   return compact;
 };
 
-const phoneAuthEmail = (phone: string) => `phone-${phone.replace(/\\D/g, "")}@phone.fursati.invalid`;
+const phoneAuthEmail = (phone: string) => `phone-${phone.replace(/\D/g, "")}@phone.fursati.invalid`;
 
 const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
   { id: "home", label: "الرئيسية", icon: Home },
