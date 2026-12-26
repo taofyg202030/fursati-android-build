@@ -9,8 +9,5 @@
       "database_name": "fursati-referrals-db",
       "database_id": "1ee9d741-9c4e-4ab8-96af-96ea438753e2"
     }
-  ],
-  "vars": {
-    "APP_URL": "https://fursati-alamal.example"
-  }
+  ]
 }
