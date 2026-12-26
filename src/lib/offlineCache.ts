@@ -12,7 +12,6 @@ const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const CACHEABLE_TABLES = new Set([
   "public_job_listings",
   "job_categories",
-  "job_seeker_requests"
 ]);
 
 type CacheEntry = {
@@ -52,8 +51,8 @@ function openDatabase(): Promise<IDBDatabase | null> {
   return databasePromise;
 }
 
-function userIdFromRequest(request: Request, init?: RequestInit): string {
-  const authorization = new Headers(init?.headers ?? request.headers).get("authorization") ?? "";
+function userIdFromRequest(request: Request): string {
+  const authorization = request.headers.get("authorization") ?? "";
   const token = authorization.replace(/^Bearer\s+/i, "");
   try {
     const payload = token.split(".")[1];
@@ -164,7 +163,7 @@ export async function offlineAwareFetch(input: RequestInfo | URL, init?: Request
   const url = new URL(request.url);
   if (!cacheable(request, url)) return fetch(input, init);
 
-  const userId = userIdFromRequest(request, init);
+  const userId = userIdFromRequest(request);
   const key = cacheKey(userId, url.toString());
   const cached = await readEntry(key);
 
