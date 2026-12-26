@@ -60,16 +60,37 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Build debug APK
-        working-directory: android
+      - name: Prepare release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.FURSATI_RELEASE_KEYSTORE_BASE64 }}
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          test -n "$KEYSTORE_BASE64" || { echo "Missing GitHub secret FURSATI_RELEASE_KEYSTORE_BASE64"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/fursati-release.jks"
+          test -s "$RUNNER_TEMP/fursati-release.jks"
+          echo "FURSATI_RELEASE_STORE_FILE=$RUNNER_TEMP/fursati-release.jks" >> "$GITHUB_ENV"
 
-      - name: Upload APK
+      - name: Build signed release APK
+        working-directory: android
+        env:
+          STORE_PASSWORD: ${{ secrets.FURSATI_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.FURSATI_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.FURSATI_RELEASE_KEY_PASSWORD }}
+        run: |
+          test -n "$STORE_PASSWORD" || { echo "Missing FURSATI_RELEASE_STORE_PASSWORD"; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "Missing FURSATI_RELEASE_KEY_ALIAS"; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "Missing FURSATI_RELEASE_KEY_PASSWORD"; exit 1; }
+          chmod +x gradlew
+          ./gradlew assembleRelease \
+            -PFURSATI_RELEASE_STORE_FILE="$FURSATI_RELEASE_STORE_FILE" \
+            -PFURSATI_RELEASE_STORE_PASSWORD="$STORE_PASSWORD" \
+            -PFURSATI_RELEASE_KEY_ALIAS="$KEY_ALIAS" \
+            -PFURSATI_RELEASE_KEY_PASSWORD="$KEY_PASSWORD"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
+
+      - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
-          name: fursati-android-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: fursati-android-release
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
