@@ -3,3 +3,7 @@
 # HMAC signature, so the platform JWT gate must be disabled for this function.
 [functions.esaalat-webhook]
 verify_jwt = false
+
+# Public signup endpoint: validates input and applies database-backed rate limits.
+[functions.register-phone-account]
+verify_jwt = false
