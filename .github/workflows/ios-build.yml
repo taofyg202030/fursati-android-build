@@ -1,0 +1,72 @@
+name: iOS Build Check
+
+on:
+  push:
+    branches:
+      - feature/ios-app
+  pull_request:
+    branches:
+      - feature/ios-app
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    name: Build iOS app (unsigned)
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      - name: Build web application
+        run: npm run build
+
+      - name: Sync Capacitor iOS project
+        run: npx cap sync ios
+
+      - name: Install CocoaPods dependencies
+        run: pod install --project-directory=ios/App
+
+      - name: Show Xcode environment
+        run: |
+          xcodebuild -version
+          pod --version
+
+      - name: Compile iOS application without signing
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath ios-build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Upload unsigned iOS app build
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fursati-ios-unsigned-app
+          path: ios-build/Build/Products/Release-iphoneos/App.app
+          if-no-files-found: error
+          retention-days: 7
