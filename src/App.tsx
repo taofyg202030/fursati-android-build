@@ -181,7 +181,8 @@ export default function App() {
           shouldCreateUser: true,
           data: {
             display_name: displayName.trim(),
-            account_type: role === "صاحب عمل" ? "employer" : "job_seeker"
+            account_type: role === "صاحب عمل" ? "employer" : "job_seeker",
+            referral_code: referralCodeInput || localStorage.getItem("fursati_referral_code") || null
           }
         };
         const result = await supabase.auth.signInWithOtp({ email: identifier, options });
