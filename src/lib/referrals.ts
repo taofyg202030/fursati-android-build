@@ -29,8 +29,12 @@ export async function loadReferralData() {
     throw new Error("تعذر تحميل بيانات الإحالة من الخادم. حاول تحديث البيانات.");
   }
 
-  const wallet = data as ReferralWallet | null;
-  const code = wallet?.referral_code?.trim().toUpperCase();
+  if (!data) {
+    throw new Error("لم يُرجع الخادم بيانات الإحالة لهذا الحساب. حاول مجدداً.");
+  }
+
+  const wallet = data as ReferralWallet;
+  const code = wallet.referral_code?.trim().toUpperCase();
   if (!code) {
     throw new Error("لم يتم العثور على رمز إحالة لهذا الحساب. حاول مجدداً.");
   }
