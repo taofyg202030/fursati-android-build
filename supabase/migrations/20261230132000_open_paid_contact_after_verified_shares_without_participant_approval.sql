@@ -54,7 +54,7 @@ DECLARE
   v_signature text;
   v_def text;
   v_old text := 'IF v_both_paid AND v_unlock.requester_approved AND v_unlock.target_approved THEN';
-  v_new text := 'IF v_both_paid AND v_unlock.admin_review_status <> ''rejected'' THEN';
+  v_new text := 'IF v_both_paid AND (v_unlock.admin_review_status <> ''rejected'' OR v_unlock.renewal_for_conversation_id IS NOT NULL) THEN';
   v_already text := 'IF v_unlock.requester_paid AND v_unlock.target_paid';
 BEGIN
   FOREACH v_signature IN ARRAY ARRAY[
