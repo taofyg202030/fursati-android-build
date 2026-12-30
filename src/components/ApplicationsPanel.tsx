@@ -133,7 +133,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
       if(!unlockId)throw new Error("لم يتم إنشاء طلب التواصل.");
       const {error:approvalError}=await supabase.rpc("approve_contact_unlock",{p_unlock_id:unlockId});
       if(approvalError)throw approvalError;
-      setNotice("تم إرسال طلب التواصل للطرف الآخر وإشعاره. وافق الطرف الآخر، ثم أكمل رسوم التواصل: 200 ريال لكل طرف أو 400 ريال عن الطرفين. لن تُكشف بيانات الاتصال قبل اكتمال الموافقة والدفع.");
+      setNotice("تم إرسال طلب التواصل للطرف الآخر وإشعاره. تُفتح المحادثة تلقائياً بعد تأكيد سداد 400 ريال: 200 ريال من كل طرف أو 400 ريال من طرف واحد.");
       await load();
     }catch(cause){setError(toArabicError(cause,"تعذر إرسال طلب التواصل. راجع حالة الطلب قبل إعادة المحاولة."));}
     finally{setBusy(false);}
@@ -175,18 +175,6 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
     finally{setBusy(false);}
   };
 
-  const approveContactRequest=async(unlockId:string)=>{
-    if(!supabase)return;
-    setBusy(true);setError("");setNotice("");
-    try{
-      const {error}=await supabase.rpc("approve_contact_unlock",{p_unlock_id:unlockId});
-      if(error)throw error;
-      setNotice("تم تسجيل موافقتك. تُستكمل الرسوم بدفع 200 ريال من كل طرف أو 400 ريال من طرف واحد، ولا يُفتح التواصل إلا بموافقة الطرفين.");
-      await load();
-    }catch(cause){setError(cause instanceof Error?cause.message:"تعذر تسجيل الموافقة.");}
-    finally{setBusy(false);}
-  };
-
   const submitReference=async()=>{
     if(!supabase||!checkout)return;
     if(!reference.trim()){setError("أدخل مرجع التحويل أولاً.");return;}
@@ -195,7 +183,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
       const {data,error}=await supabase.functions.invoke("esaalat-submit-reference",{body:{payment_id:checkout.id,reference:reference.trim()}});
       if(error)throw error;
       if(!data?.received)throw new Error(data?.error||"لم يتم إرسال المرجع.");
-      setNotice("تم إرسال المرجع للتحقق من إيصالات. لن يُفتح التواصل قبل تأكيد الدفع وموافقة الطرفين.");
+      setNotice("تم إرسال المرجع للتحقق من إيصالات. لن يُفتح التواصل قبل تأكيد سداد الحصتين.");
       await load();
     }catch(cause){setError(cause instanceof Error?cause.message:"تعذر إرسال مرجع التحويل.");}
     finally{setBusy(false);}
@@ -232,9 +220,9 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
         return <article className="application-card" key={u.id}>
           <div><strong>{u.job_title}</strong><span>{u.contact_mode==="directory_paid" ? (u.requester_id===session.user.id?"طلب تواصل من دليل المؤسسات أرسلته":"طلب تواصل من دليل المؤسسات وارد إليك") : u.related_seeker_request_id ? (u.requester_id===session.user.id?"طلب مقابلة أرسلته":"طلب مقابلة واردة إليك") : (u.requester_id===session.user.id?"طلب عمل أرسلته":"طلب عمل وارد إليك")}</span>
             <small>الدفع: {bothPaid?"اكتملت رسوم الطرفين (400 ريال)":minePaid&&!otherPaid?"تم تأكيد دفع حصتك 200 ريال؛ تبقى 200 ريال على الطرف الآخر، ويمكنك دفعها عنه.":otherPaid&&!minePaid?"تم تأكيد دفع 200 ريال من الطرف الآخر؛ تبقى حصتك 200 ريال.":"لم تُسدد الرسوم بعد؛ 200 ريال لكل طرف أو 400 ريال بدفعة واحدة عن الطرفين."}</small>
-            <small>الموافقة: {u.requester_approved&&u.target_approved?"موافقة الطرفين": "بانتظار موافقة الطرفين"}</small></div>
-          <span className={"application-status "+(u.status==="available"?"status-accepted":"")}>{u.status==="available"?"تم فتح البيانات والتواصل": "البيانات ورقم الهاتف مقفلة حتى اكتمال الشروط"}</span>
-          {u.status==="available"&&<div className="profile-form-section"><strong>بيانات التواصل التي فُتحت بعد الدفع والموافقة</strong>
+            </div>
+          <span className={"application-status "+(u.status==="available"?"status-accepted":"")}>{u.status==="available"?"تم فتح المحادثة": "المحادثة مقفلة حتى سداد 400 ريال واعتماد الدفع"}</span>
+          {u.status==="available"&&<div className="profile-form-section"><strong>بيانات التواصل المتاحة بعد تأكيد الدفع وفتح المحادثة</strong>
             {contactDetails[u.id]?.display_name&&<small>الاسم: {contactDetails[u.id].display_name}</small>}
             {contactDetails[u.id]?.phone_number&&<small>رقم الهاتف: <b dir="ltr">{contactDetails[u.id].phone_number}</b></small>}
             {contactDetails[u.id]?.email&&<small>البريد الإلكتروني: <b dir="ltr">{contactDetails[u.id].email}</b></small>}
@@ -244,7 +232,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
             {!minePaid&&<button className="text-button" disabled={busy} onClick={()=>setManualRequest({purpose:"contact_unlock",contactUnlockId:u.id})}>ادفع 200 ريال</button>}
             {!u.requester_paid&&!u.target_paid&&<button className="primary-button contact-pay-both" disabled={busy} aria-label="دفع 400 ريال عن الطرفين" onClick={()=>setManualRequest({purpose:"contact_unlock",contactUnlockId:u.id,payForBoth:true})}>ادفع 400 ريال عن الطرفين</button>}
             {minePaid&&!otherPaid&&<button className="primary-button contact-pay-both" disabled={busy} onClick={()=>{if(window.confirm("هل تريد دفع 200 ريال إضافية نيابة عن الطرف الآخر؟ لن تُسجل الحصة إلا بعد تأكيد الدفع."))setManualRequest({purpose:"contact_unlock",contactUnlockId:u.id,payForOther:true});}}>ادفع 200 ريال عن الطرف الآخر</button>}
-            {!(u.requester_id===session.user.id?u.requester_approved:u.target_approved)&&<button className="text-button" disabled={busy} onClick={()=>void approveContactRequest(u.id)}>أوافق على فتح التواصل</button>}
+            
           </div>}
         </article>;
       })}
@@ -265,7 +253,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
         <button className="primary-button" disabled={busy||!reference.trim()} onClick={()=>void submitReference()}>{busy?"جارٍ الإرسال...":"إرسال المرجع للتحقق"}</button>
         <small>سيتم تحديث الحالة تلقائياً بعد وصول تأكيد إيصالات. لا تُرسل المرجع إلا بعد تنفيذ التحويل.</small>
       </>}
-      {checkout.receipt_status==="verified"&&<small>تم تسجيل التأكيد في سجل المدفوعات. لا يُفتح التواصل إلا بعد استيفاء الدفع وموافقة الطرفين.</small>}
+      {checkout.receipt_status==="verified"&&<small>تم تسجيل التأكيد في سجل المدفوعات. لا يُفتح التواصل إلا بعد تأكيد سداد الحصتين.</small>}
     </div>}
       {manualRequest&&<ManualWalletPaymentDialog
         request={manualRequest}
@@ -282,7 +270,7 @@ export default function ApplicationsPanel({session}:{session:Session|null}) {
         }}
         onSubmitted={()=>{
           setManualRequest(null);
-          setNotice("تم تسجيل مرجع التحويل اليدوي. لن تُفتح بيانات التواصل إلا بعد مراجعة المسؤول وتأكيد الدفع وموافقة الطرفين.");
+          setNotice("تم تسجيل مرجع التحويل اليدوي. تُفتح المحادثة بعد اعتماد الدفع واكتمال سداد الحصتين.");
           void load();
         }}
       />}
