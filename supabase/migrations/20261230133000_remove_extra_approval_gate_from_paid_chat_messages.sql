@@ -27,3 +27,80 @@ BEGIN
   EXECUTE v_def;
 END;
 $migration$;
+
+-- Contact details must also require a live open conversation and both verified shares.
+-- Preserve participant authorization, name/email privacy, and never expose phone automatically.
+CREATE OR REPLACE FUNCTION public.get_unlocked_contact_details(p_unlock_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_unlock public.contact_unlocks%rowtype;
+  v_other_user_id uuid;
+  v_result jsonb;
+BEGIN
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'Authentication required';
+  END IF;
+
+  SELECT * INTO v_unlock
+  FROM public.contact_unlocks
+  WHERE id = p_unlock_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Contact request not found';
+  END IF;
+
+  IF v_user_id NOT IN (v_unlock.requester_id, v_unlock.target_user_id) THEN
+    RAISE EXCEPTION 'Only contact request participants may view contact details';
+  END IF;
+
+  IF v_unlock.status IS DISTINCT FROM 'available'
+     OR v_unlock.admin_review_status = 'rejected'
+     OR v_unlock.requester_paid IS DISTINCT FROM true
+     OR v_unlock.target_paid IS DISTINCT FROM true
+     OR NOT EXISTS (
+       SELECT 1
+       FROM public.conversations c
+       JOIN public.conversation_members cm
+         ON cm.conversation_id = c.id
+       WHERE c.contact_unlock_id = p_unlock_id
+         AND c.is_open = true
+         AND cm.user_id = v_user_id
+     ) THEN
+    RAISE EXCEPTION 'Contact details remain locked until both payments are confirmed and the conversation is open';
+  END IF;
+
+  v_other_user_id := CASE
+    WHEN v_user_id = v_unlock.requester_id THEN v_unlock.target_user_id
+    ELSE v_unlock.requester_id
+  END;
+
+  SELECT jsonb_build_object(
+    'display_name', CASE
+      WHEN COALESCE(ap.privacy_settings ->> 'share_name', 'false') = 'true'
+        THEN p.display_name
+      ELSE NULL
+    END,
+    'phone_number', NULL::text,
+    'email', CASE
+      WHEN COALESCE(ap.privacy_settings ->> 'share_email', 'false') = 'true'
+        THEN p.email
+      ELSE NULL
+    END
+  )
+  INTO v_result
+  FROM public.profiles AS p
+  LEFT JOIN public.account_preferences AS ap ON ap.user_id = p.id
+  WHERE p.id = v_other_user_id;
+
+  RETURN COALESCE(v_result, '{}'::jsonb);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.get_unlocked_contact_details(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_unlocked_contact_details(uuid) TO authenticated;
