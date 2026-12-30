@@ -104,3 +104,25 @@ $function$;
 
 REVOKE ALL ON FUNCTION public.get_unlocked_contact_details(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_unlocked_contact_details(uuid) TO authenticated;
+
+-- Remove the now-unused approval columns from the trigger's local read set.
+DO $migration$
+DECLARE
+  v_def text;
+  v_decl text := E'  v_requester_approved boolean;\n  v_target_approved boolean;\n';
+  v_select text := E'  SELECT contact_mode, status, requester_paid, target_paid,\n         requester_approved, target_approved\n  INTO v_contact_mode, v_status, v_requester_paid, v_target_paid,\n       v_requester_approved, v_target_approved';
+  v_select_new text := E'  SELECT contact_mode, status, requester_paid, target_paid\n  INTO v_contact_mode, v_status, v_requester_paid, v_target_paid';
+BEGIN
+  SELECT pg_get_functiondef('public.enforce_conversation_message_rules()'::regprocedure)
+  INTO v_def;
+
+  IF position(v_select IN v_def) > 0 THEN
+    v_def := replace(v_def, v_select, v_select_new);
+  ELSIF position('requester_approved, target_approved' IN v_def) > 0 THEN
+    RAISE EXCEPTION 'Unexpected message guard approval SELECT; migration aborted';
+  END IF;
+
+  v_def := replace(v_def, v_decl, '');
+  EXECUTE v_def;
+END;
+$migration$;
