@@ -89,7 +89,7 @@ export default function EmployerDirectory({
       );
       if (approvalError) throw approvalError;
 
-      setNotice("تم إرسال طلب التواصل إلى المؤسسة وتسجيل موافقتك. بعد موافقة المؤسسة، أكمل رسوم التواصل: 200 ريال لكل طرف أو 400 ريال عن الطرفين. لن تُفتح المحادثة قبل اكتمال الموافقة والدفع. راجع تبويب الطلبات لمتابعة الحالة.");
+      setNotice("تم إرسال طلب التواصل إلى المؤسسة. تُفتح المحادثة تلقائياً بعد تأكيد سداد 400 ريال: 200 ريال من كل طرف أو 400 ريال من طرف واحد. راجع تبويب الطلبات لمتابعة حالة الدفع.");
     } catch (cause) {
       setError(toArabicError(cause, "تعذر إرسال طلب التواصل المدفوع."));
     } finally {
@@ -102,7 +102,7 @@ export default function EmployerDirectory({
       <div><span className="section-kicker">تواصل مدفوع مع المؤسسات الموثقة</span><h2>دليل المؤسسات الموثقة</h2></div>
       <button className="text-button" onClick={() => void load()} disabled={loading || busy}><RefreshCw size={15}/> تحديث</button>
     </div>
-    <p className="profile-hint">أرسل طلب تواصل إلى المؤسسة الموثقة. بعد موافقة الطرفين تُستكمل الرسوم: 200 ريال لكل طرف أو 400 ريال يدفعها طرف واحد. لا تُعرض بيانات الهاتف أو البريد قبل اكتمال الشروط.</p>
+    <p className="profile-hint">أرسل طلب تواصل إلى المؤسسة الموثقة. تُفتح المحادثة تلقائياً بعد تأكيد سداد 400 ريال: 200 ريال لكل طرف أو 400 ريال يدفعها طرف واحد. لا تُعرض بيانات الهاتف أو البريد قبل اكتمال الدفع.</p>
     <label className="employer-directory-search"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث بنوع المؤسسة أو المدينة"/></label>
     {error && <p className="auth-error" role="alert">{error}</p>}
     {notice && <p className="auth-success" role="status">{notice}</p>}
