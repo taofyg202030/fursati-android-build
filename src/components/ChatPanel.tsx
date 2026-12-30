@@ -353,9 +353,10 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
 
   const active = conversations.find(item => item.id === selected);
   const isFreeDirect = active?.contact_unlock?.contact_mode === "free_direct";
-  const canSend = !!active?.is_open && (isFreeDirect || (!!active.contact_unlock?.requester_paid &&
-    !!active.contact_unlock?.target_paid && !!active.contact_unlock?.requester_approved &&
-    !!active.contact_unlock?.target_approved));
+  const canSend = !!active?.is_open && (isFreeDirect || (
+    !!active.contact_unlock?.requester_paid &&
+    !!active.contact_unlock?.target_paid
+  ));
 
   useEffect(() => {
     let cancelled = false;
@@ -395,7 +396,7 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
     <div className="jobs-board-heading"><div><span className="section-kicker">التواصل الآمن</span><h2>محادثاتي</h2></div>
       <button className="text-button" onClick={() => { void loadConversations(); void loadMessages(); }} disabled={busy}><RefreshCw size={15}/> تحديث</button></div>
     {error && <p className="auth-error" role="alert">{error}</p>}
-    {!conversations.length ? <div className="empty-state">{busy ? "جارٍ تحميل المحادثات..." : "لا توجد محادثات مفتوحة حتى الآن. تظهر المحادثة بعد اكتمال الدفع وموافقة الطرفين."}</div> :
+    {!conversations.length ? <div className="empty-state">{busy ? "جارٍ تحميل المحادثات..." : "لا توجد محادثات مفتوحة حتى الآن. تظهر المحادثة بعد تأكيد سداد 400 ريال واعتماد الدفع."}</div> :
       <div className="chat-layout">
         <div className="chat-list">{conversations.map(item => <button key={item.id}
           className={selected === item.id ? "chat-list-item selected" : "chat-list-item"} onClick={() => setSelected(item.id)}>
@@ -445,9 +446,9 @@ export default function ChatPanel({ session, initialConversationId = "" }: { ses
                 {renewalCheckout.receipt_status === "verified" && <p>تم تأكيد الدفع. حدّث المحادثة لتفعيل الرصيد الجديد.</p>}
               </div>}
             </div>
-          </div> : <div className="chat-locked"><LockKeyhole size={18}/> {isFreeDirect ? "انتهى رصيد المحادثة. يلزم تجديدها لمتابعة الرسائل." : "المحادثة مقفلة حتى تأكيد دفع الطرفين وموافقتهما."}</div>)}
+          </div> : <div className="chat-locked"><LockKeyhole size={18}/> {isFreeDirect ? "انتهى رصيد المحادثة. يلزم تجديدها لمتابعة الرسائل." : "المحادثة مقفلة حتى تأكيد سداد 400 ريال واعتماد الدفع."}</div>)}
           {canSend && !isFreeDirect && <section className="chat-seeker-details">
-            <div className="chat-seeker-details-heading"><strong>التفاصيل الإضافية للباحث</strong><small>تظهر داخل المحادثة بعد اكتمال الدفع وموافقة الطرفين فقط</small></div>
+            <div className="chat-seeker-details-heading"><strong>التفاصيل الإضافية للباحث</strong><small>تظهر داخل المحادثة بعد فتح المحادثة وتأكيد سداد الطرفين فقط</small></div>
             {seekerDetailsBusy ? <p className="profile-hint">جارٍ تحميل التفاصيل...</p> :
               seekerDetails?.available ? <>
                 {seekerDetails.display_name && <p><b>الاسم:</b> {seekerDetails.display_name}</p>}
