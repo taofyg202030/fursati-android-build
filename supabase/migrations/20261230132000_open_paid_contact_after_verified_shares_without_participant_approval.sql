@@ -19,7 +19,7 @@ BEGIN
     OR v_unlock.contact_mode NOT IN ('paid', 'directory_paid')
     OR v_unlock.renewal_for_conversation_id IS NOT NULL
     OR v_unlock.status IS DISTINCT FROM 'locked'
-    OR v_unlock.admin_review_status NOT IN ('pending', 'approved')
+    OR (v_unlock.admin_review_status IS DISTINCT FROM 'pending' AND v_unlock.admin_review_status IS DISTINCT FROM 'approved')
     OR v_unlock.requester_paid IS DISTINCT FROM true
     OR v_unlock.target_paid IS DISTINCT FROM true THEN
     RETURN false;
