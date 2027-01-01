@@ -277,7 +277,7 @@ export default function AdminDashboard() {
         };
         const spec=specs[key as Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact">];
         let query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:false}).limit(100);
-        if(key==="categories")query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:true}).limit(200);
+        if(key==="categories")query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:true}).limit(1000);
         const {data,error:e}=await query;if(e)throw e;
         const sourceRows=(data??[]) as unknown as DataRow[];
         const nameFields=key==="jobs"?["employer_id"]:
