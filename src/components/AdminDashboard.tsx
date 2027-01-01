@@ -276,11 +276,11 @@ export default function AdminDashboard() {
           categories:{table:"job_categories",select:"id, name_ar, slug, parent_id, is_active, sort_order, profession_fields",sort:"sort_order"},
         };
         const spec=specs[key as Exclude<SectionKey,"verification"|"requests"|"revenue"|"contact">];
-        let query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:false}).limit(key==="payments"?500:100);
+        let query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:false}).limit(100);
         if(key==="categories")query=supabase.from(spec.table).select(spec.select).order(spec.sort,{ascending:true}).limit(200);
         const {data,error:e}=await query;if(e)throw e;
         const sourceRows=(data??[]) as unknown as DataRow[];
-        const nameFields=key==="jobs"?["employer_id"]:key==="payments"?["payer_id"]:
+        const nameFields=key==="jobs"?["employer_id"]:
           key==="reports"?["reporter_id","target_user_id","reviewed_by"]:key==="audit"?["actor_id"]:[];
         const orderedRows=key==="categories"?[...sourceRows].sort((a,b)=>{
             const aChild=a.parent_id!==null&&a.parent_id!==undefined;
