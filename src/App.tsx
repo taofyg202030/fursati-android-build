@@ -20,7 +20,7 @@ import FeaturedJobsTicker from "./components/FeaturedJobsTicker";
 import FounderSupport from "./components/FounderSupport";
 import AdminSupportMessages from "./components/AdminSupportMessages";
 import AdminGuestSupport from "./components/AdminGuestSupport";
-import { Bell, BriefcaseBusiness, Building2, ChevronLeft, CircleUserRound, ClipboardList, Home, Search, Sparkles, MessageCircle } from "lucide-react";
+import { Bell, BriefcaseBusiness, Building2, ChevronLeft, CircleUserRound, ClipboardList, Home, Search, Sparkles, MessageCircle, UserRound, Settings, WalletCards, Gift, LogOut, ArrowRight } from "lucide-react";
 import "./style.css";
 
 type Tab = "home" | "search" | "companies" | "requests" | "messages" | "alerts" | "account";
@@ -49,6 +49,7 @@ const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("home");
+  const [accountSection, setAccountSection] = useState<"menu" | "profile" | "publishing" | "settings" | "referrals">("menu");
   const [sharedJobId] = useState(() => new URLSearchParams(window.location.search).get("job") ?? "");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedProfession, setSelectedProfession] = useState("");
@@ -317,25 +318,40 @@ export default function App() {
       {tab === "requests" && <ApplicationsPanel session={session}/>}
       {tab === "messages" && <>{isAdmin && session ? <><AdminSupportMessages isAdmin={true} userId={session.user.id}/><AdminGuestSupport/></> : <><FounderSupport session={session}/>{session&&<><AdminSupportMessages isAdmin={false} userId={session.user.id}/><ChatPanel session={session} initialConversationId={pendingConversationId}/></>}</>}</>}
       {tab === "alerts" && <NotificationsPanel session={session}/>}
-      {tab === "account" && <><div className="page-heading"><span className="section-kicker">ملفك الشخصي</span><h2>حسابي</h2><p>إنشاء الحساب بالبريد عبر رمز تأكيد، أو بالهاتف عبر كلمة مرور دون SMS. تسجيل الدخول بالبريد أو الهاتف وكلمة المرور.</p></div>
-      <div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> التواصل المجاني مع منشئ التطبيق <span>فتح</span></button></div>
-      {session ? <><ReferralPanel userId={session.user.id}/><div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> المحادثات والرسائل <span>فتح</span></button></div><PaymentCenter session={session}/><ProfileEditor session={session} onSignOut={signOut}/><AccountSecuritySettings onSignOut={signOut}/><PreferencesSettings session={session}/></> : <>
-        <div className="auth-card">
-          <div className="auth-mode"><button className={authMode === "signup" ? "selected" : ""} onClick={() => {setAuthMode("signup");setOtpSent(false);setAuthError("");}}>إنشاء حساب</button><button className={authMode === "login" ? "selected" : ""} onClick={() => {localStorage.removeItem("fursati_referral_pending_signup");setAuthMode("login");setOtpSent(false);setAuthError("");}}>تسجيل الدخول</button></div>
-          {!recoveryMode && authMode === "signup" && <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>}
-          {!recoveryMode && authMode === "signup" && <label className="auth-field"><span>الاسم الظاهر</span><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="اكتب اسمك" autoComplete="name"/></label>}
-          {!recoveryMode && <label className="auth-field"><span>كلمة المرور {authMode === "signup" ? "(8 أحرف على الأقل)" : ""}</span><input type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder={authMode === "signup" ? "أنشئ كلمة مرور للحساب" : "أدخل كلمة المرور"} autoComplete={authMode === "signup" ? "new-password" : "current-password"} dir="ltr"/></label>}
-          {!recoveryMode && authMode === "signup" && <label className="auth-field"><span>تأكيد كلمة المرور</span><input type="password" value={confirmAuthPassword} onChange={e => setConfirmAuthPassword(e.target.value)} placeholder="أعد كتابة كلمة المرور" autoComplete="new-password" dir="ltr"/></label>}
-          <label className="auth-field"><span>البريد الإلكتروني أو الهاتف</span><input value={authIdentifier} onChange={e => {setAuthIdentifier(e.target.value);setOtpSent(false);}} placeholder="name@example.com أو 07XXXXXXXX أو +9677XXXXXXXX" autoComplete="username" dir="ltr"/></label>
-          {authMode === "signup" && <label className="auth-field"><span>كود الإحالة (اختياري)</span><input value={referralCodeInput} onChange={e => {const value = e.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, "").slice(0,16);setReferralCodeInput(value);if(value) localStorage.setItem("fursati_referral_code", value);else localStorage.removeItem("fursati_referral_code");}} placeholder="أدخل كود الدعوة إن وجد" dir="ltr" autoCapitalize="characters"/></label>}
-          {!recoveryMode && otpSent && <label className="auth-field"><span>رمز التحقق</span><input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, "").slice(0,8))} placeholder="000000" inputMode="numeric" autoComplete="one-time-code" dir="ltr"/></label>}
-          {authError && <p className="auth-error" role="alert">{authError}</p>}
-          {authMessage && <p className="auth-success" role="status">{authMessage}</p>}
-          {recoveryMode ? <><button className="primary-button auth-submit" disabled={authBusy} onClick={sendPasswordRecovery}>{authBusy ? "جارٍ الإرسال..." : "إرسال رابط الاستعادة"}</button><button className="text-button" onClick={() => { setRecoveryMode(false); setAuthError(""); setAuthMessage(""); }}>العودة إلى تسجيل الدخول</button></> : !otpSent ? <button className="primary-button auth-submit" disabled={authBusy} onClick={sendOtp}>{authBusy ? (authMode === "login" ? "جارٍ تسجيل الدخول..." : (authIdentifier.includes("@") ? "جارٍ إرسال رمز التأكيد..." : "جارٍ إنشاء الحساب...")) : (authMode === "login" ? "تسجيل الدخول" : (authIdentifier.includes("@") ? "إنشاء الحساب وإرسال رمز التأكيد" : "إنشاء الحساب والدخول مباشرة"))}</button> : <div className="auth-actions"><button className="primary-button" disabled={authBusy} onClick={verifyOtp}>{authBusy ? "جارٍ التحقق..." : "تأكيد الرمز"}</button><button className="text-button" disabled={authBusy} onClick={sendOtp}>إعادة إرسال الرمز</button></div>}
-          {!recoveryMode && authMode === "login" && <button className="text-button" onClick={() => { setRecoveryMode(true); setOtpSent(false); setAuthError(""); setAuthMessage(""); }}>نسيت كلمة المرور؟</button>}
-          {!recoveryMode && <p className="auth-footnote">{authMode === "signup" ? (authIdentifier.includes("@") ? "سيُرسل رمز تأكيد إلى بريدك الإلكتروني. احفظ كلمة المرور لتسجيل الدخول لاحقاً." : "أنشئ كلمة مرور وأكدها. سيتم إنشاء حسابك برقم الهاتف والدخول مباشرة دون رمز SMS. احفظ كلمة المرور لتسجيل الدخول لاحقاً.") : "تسجيل الدخول يتم بالبريد أو الهاتف وكلمة المرور دون إرسال رمز تحقق."}</p>}
-        </div>
-      </>}
+      {tab === "account" && <section className="account-hub">
+        <div className="page-heading"><span className="section-kicker">إدارة ملفك وخدماتك</span><h2>حسابي</h2><p>اختر القسم الذي تريد فتحه. ستظهر تفاصيله وحدها لتسهيل الوصول.</p></div>
+        <div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> التواصل مع الدعم <span>فتح</span></button></div>
+        {session ? <>
+          {accountSection === "menu" ? <div className="account-hub-grid">
+            <button className="account-hub-card" onClick={() => setAccountSection("profile")}><UserRound size={23}/><strong>الملف الشخصي</strong><span>بياناتك ومعلومات الحساب</span><b>فتح القسم ←</b></button>
+            <button className="account-hub-card" onClick={() => setAccountSection("publishing")}><WalletCards size={23}/><strong>طلبات النشر والمدفوعات</strong><span>متابعة خدمات النشر وعمليات الدفع</span><b>فتح القسم ←</b></button>
+            <button className="account-hub-card" onClick={() => setAccountSection("settings")}><Settings size={23}/><strong>إعدادات الحساب</strong><span>الأمان والتفضيلات وتسجيل الخروج</span><b>فتح القسم ←</b></button>
+            <button className="account-hub-card" onClick={() => setAccountSection("referrals")}><Gift size={23}/><strong>الإحالات والعمولات</strong><span>رابط الدعوة ومتابعة العمولات</span><b>فتح القسم ←</b></button>
+          </div> : <div className="account-hub-section">
+            <button className="text-button account-back-button" onClick={() => setAccountSection("menu")}><ArrowRight size={17}/> العودة إلى أقسام حسابي</button>
+            {accountSection === "profile" && <><h3>الملف الشخصي</h3><ProfileEditor session={session} onSignOut={signOut}/></>}
+            {accountSection === "publishing" && <><h3>طلبات النشر والمدفوعات</h3><PaymentCenter session={session}/></>}
+            {accountSection === "settings" && <><h3>إعدادات الحساب</h3><AccountSecuritySettings onSignOut={signOut}/><PreferencesSettings session={session}/><button className="secondary-button account-signout-button" onClick={() => void signOut()}><LogOut size={17}/> تسجيل الخروج</button></>}
+            {accountSection === "referrals" && <><h3>الإحالات والعمولات</h3><ReferralPanel userId={session.user.id}/></>}
+          </div>}
+        </> : <>
+          <div className="auth-card">
+            <div className="auth-mode"><button className={authMode === "signup" ? "selected" : ""} onClick={() => {setAuthMode("signup");setOtpSent(false);setAuthError("");}}>إنشاء حساب</button><button className={authMode === "login" ? "selected" : ""} onClick={() => {localStorage.removeItem("fursati_referral_pending_signup");setAuthMode("login");setOtpSent(false);setAuthError("");}}>تسجيل الدخول</button></div>
+            {!recoveryMode && authMode === "signup" && <div className="role-switch"><button className={role === "باحث عن عمل" ? "selected" : ""} onClick={() => setRole("باحث عن عمل")}>باحث عن عمل</button><button className={role === "صاحب عمل" ? "selected" : ""} onClick={() => setRole("صاحب عمل")}>صاحب عمل</button></div>}
+            {!recoveryMode && authMode === "signup" && <label className="auth-field"><span>الاسم الظاهر</span><input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="اكتب اسمك" autoComplete="name"/></label>}
+            {!recoveryMode && <label className="auth-field"><span>كلمة المرور {authMode === "signup" ? "(8 أحرف على الأقل)" : ""}</span><input type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder={authMode === "signup" ? "أنشئ كلمة مرور للحساب" : "أدخل كلمة المرور"} autoComplete={authMode === "signup" ? "new-password" : "current-password"} dir="ltr"/></label>}
+            {!recoveryMode && authMode === "signup" && <label className="auth-field"><span>تأكيد كلمة المرور</span><input type="password" value={confirmAuthPassword} onChange={e => setConfirmAuthPassword(e.target.value)} placeholder="أعد كتابة كلمة المرور" autoComplete="new-password" dir="ltr"/></label>}
+            <label className="auth-field"><span>البريد الإلكتروني أو الهاتف</span><input value={authIdentifier} onChange={e => {setAuthIdentifier(e.target.value);setOtpSent(false);}} placeholder="name@example.com أو 07XXXXXXXX أو +9677XXXXXXXX" autoComplete="username" dir="ltr"/></label>
+            {authMode === "signup" && <label className="auth-field"><span>كود الإحالة (اختياري)</span><input value={referralCodeInput} onChange={e => {const value = e.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, "").slice(0,16);setReferralCodeInput(value);if(value) localStorage.setItem("fursati_referral_code", value);else localStorage.removeItem("fursati_referral_code");}} placeholder="أدخل كود الدعوة إن وجد" dir="ltr" autoCapitalize="characters"/></label>}
+            {!recoveryMode && otpSent && <label className="auth-field"><span>رمز التحقق</span><input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, "").slice(0,8))} placeholder="000000" inputMode="numeric" autoComplete="one-time-code" dir="ltr"/></label>}
+            {authError && <p className="auth-error" role="alert">{authError}</p>}
+            {authMessage && <p className="auth-success" role="status">{authMessage}</p>}
+            {recoveryMode ? <><button className="primary-button auth-submit" disabled={authBusy} onClick={sendPasswordRecovery}>{authBusy ? "جارٍ الإرسال..." : "إرسال رابط الاستعادة"}</button><button className="text-button" onClick={() => { setRecoveryMode(false); setAuthError(""); setAuthMessage(""); }}>العودة إلى تسجيل الدخول</button></> : !otpSent ? <button className="primary-button auth-submit" disabled={authBusy} onClick={sendOtp}>{authBusy ? (authMode === "login" ? "جارٍ تسجيل الدخول..." : (authIdentifier.includes("@") ? "جارٍ إرسال رمز التأكيد..." : "جارٍ إنشاء الحساب...")) : (authMode === "login" ? "تسجيل الدخول" : (authIdentifier.includes("@") ? "إنشاء الحساب وإرسال رمز التأكيد" : "إنشاء الحساب والدخول مباشرة"))}</button> : <div className="auth-actions"><button className="primary-button" disabled={authBusy} onClick={verifyOtp}>{authBusy ? "جارٍ التحقق..." : "تأكيد الرمز"}</button><button className="text-button" disabled={authBusy} onClick={sendOtp}>إعادة إرسال الرمز</button></div>}
+            {!recoveryMode && authMode === "login" && <button className="text-button" onClick={() => { setRecoveryMode(true); setOtpSent(false); setAuthError(""); setAuthMessage(""); }}>نسيت كلمة المرور؟</button>}
+            {!recoveryMode && <p className="auth-footnote">{authMode === "signup" ? (authIdentifier.includes("@") ? "سيُرسل رمز تأكيد إلى بريدك الإلكتروني. احفظ كلمة المرور لتسجيل الدخول لاحقاً." : "أنشئ كلمة مرور وأكدها. سيتم إنشاء حسابك برقم الهاتف والدخول مباشرة دون رمز SMS. احفظ كلمة المرور لتسجيل الدخول لاحقاً.") : "تسجيل الدخول يتم بالبريد أو الهاتف وكلمة المرور دون إرسال رمز تحقق."}</p>}
+          </div>
+        </>}
+      </section>}}
       </>}
       </>
     </main>
