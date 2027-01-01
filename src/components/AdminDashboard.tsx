@@ -125,6 +125,9 @@ export default function AdminDashboard() {
   const [rows,setRows]=useState<DataRow[]>([]),[verification,setVerification]=useState<RequestRow[]>([]);
   const [publicationReviews,setPublicationReviews]=useState<DataRow[]>([]);
   const [showUnpaidPayments,setShowUnpaidPayments]=useState(false);
+  const [paymentPage,setPaymentPage]=useState(0),[paymentTotal,setPaymentTotal]=useState(0);
+  const [paymentSearch,setPaymentSearch]=useState(""),[paymentStatus,setPaymentStatus]=useState("all");
+  const [paymentFrom,setPaymentFrom]=useState(""),[paymentTo,setPaymentTo]=useState("");
   const [contactMessages,setContactMessages]=useState<DataRow[]>([]),[revenueTotal,setRevenueTotal]=useState(0);
   const [categoryDrafts,setCategoryDrafts]=useState<Record<string,string>>({});
   const [summary,setSummary]=useState({users:0,pending:0,jobs:0,contacts:0,revenue:0});
@@ -200,6 +203,28 @@ export default function AdminDashboard() {
           ...seekerRequestRows.map(row=>({...row,title:String(row.profession_name ?? ""),record_type:"طلب باحث عن عمل"}))
         ].sort((a,b)=>Date.parse(String((b as DataRow).created_at ?? ""))-Date.parse(String((a as DataRow).created_at ?? ""))).slice(0,150) as DataRow[];
         setRows(await addProfileNames(requestRows,["applicant_id","user_id"]));
+      }else if(key==="payments"){
+        const pageSize=50;
+        let query=supabase.from("payment_transactions")
+          .select("id,payer_id,purpose,amount_yer,provider,provider_reference,wallet_name,wallet_account_number,wallet_beneficiary_name,receipt_number,review_note,status,verified_at,created_at",{count:"exact"})
+          .order("created_at",{ascending:false})
+          .range(paymentPage*pageSize,(paymentPage+1)*pageSize-1);
+        if(paymentStatus!=="all")query=query.eq("status",paymentStatus);
+        if(paymentFrom)query=query.gte("created_at",new Date(paymentFrom+"T00:00:00").toISOString());
+        if(paymentTo){const end=new Date(paymentTo+"T00:00:00");end.setDate(end.getDate()+1);query=query.lt("created_at",end.toISOString());}
+        const term=paymentSearch.trim().replace(/[,%()]/g," ");
+        if(term){
+          const {data:matchedProfiles,error:profileSearchError}=await supabase.from("profiles").select("id").ilike("display_name",`%${term}%`).limit(100);
+          if(profileSearchError)throw profileSearchError;
+          const clauses=[`purpose.ilike.%${term}%`,`provider_reference.ilike.%${term}%`,`wallet_name.ilike.%${term}%`,`wallet_account_number.ilike.%${term}%`,`wallet_beneficiary_name.ilike.%${term}%`];
+          const matchedIds=(matchedProfiles??[]).map(profile=>profile.id);
+          if(matchedIds.length)clauses.push(`payer_id.in.(${matchedIds.join(",")})`);
+          query=query.or(clauses.join(","));
+        }
+        const {data,error:e,count}=await query;
+        if(e)throw e;
+        setPaymentTotal(count??0);
+        setRows(await addProfileNames((data??[]) as unknown as DataRow[],["payer_id"]));
       }else if(key==="revenue"){
         const {data,error:e}=await supabase.from("payment_transactions")
           .select("id,payer_id,purpose,amount_yer,provider,provider_reference,wallet_name,wallet_account_number,wallet_beneficiary_name,receipt_number,status,verified_at,created_at")
@@ -281,6 +306,7 @@ export default function AdminDashboard() {
       return !unpaid.includes(status)&&!(status==="pending"&&provider!=="manual");
     })
     :rows;
+  const paymentPageCount=Math.max(1,Math.ceil(paymentTotal/50));
 
   const openDocument=async(path:string|null,label:string)=>{
     if(!supabase||!path)return;
@@ -432,7 +458,16 @@ export default function AdminDashboard() {
           </article>)}
         </section>}
         {active==="revenue"&&<div className="admin-v2-revenue-total"><strong>{revenueTotal.toLocaleString("ar-YE")} ريال</strong><span>إجمالي الإيرادات المؤكدة</span></div>}
-        <div className="admin-count">عدد السجلات المعروضة: <strong>{visibleRows.length}</strong>{active==="payments"?" — الحد الأقصى 500 عملية":rows.length===100?" — تم عرض أحدث 100 سجل":""}</div>
+        {active==="payments"&&<section className="admin-payment-tools">
+          <div className="admin-payment-filters">
+            <label className="auth-field"><span>بحث بالاسم أو المرجع أو المحفظة</span><input value={paymentSearch} onChange={event=>{setPaymentSearch(event.target.value);setPaymentPage(0);}} placeholder="اسم صاحب الدفع أو مرجع التحويل"/></label>
+            <label className="auth-field"><span>حالة الدفع</span><select value={paymentStatus} onChange={event=>{setPaymentStatus(event.target.value);setPaymentPage(0);}}><option value="all">كل الحالات</option><option value="verified">مؤكد</option><option value="pending">قيد الانتظار</option><option value="under_review">قيد المراجعة</option><option value="failed">فشل</option><option value="refunded">مسترد</option></select></label>
+            <label className="auth-field"><span>من تاريخ</span><input type="date" value={paymentFrom} onChange={event=>{setPaymentFrom(event.target.value);setPaymentPage(0);}}/></label>
+            <label className="auth-field"><span>إلى تاريخ</span><input type="date" value={paymentTo} onChange={event=>{setPaymentTo(event.target.value);setPaymentPage(0);}}/></label>
+          </div>
+          <div className="admin-actions"><button className="secondary-button" disabled={busy} onClick={()=>{setPaymentSearch("");setPaymentStatus("all");setPaymentFrom("");setPaymentTo("");setPaymentPage(0);}}>مسح عوامل التصفية</button><button className="primary-button" disabled={busy} onClick={()=>void loadSection("payments")}>تطبيق البحث والتصفية</button></div>
+        </section>}
+        <div className="admin-count">عدد السجلات المعروضة: <strong>{visibleRows.length}</strong>{active==="payments"?` — إجمالي النتائج المطابقة: ${paymentTotal.toLocaleString("ar-YE")} عملية`:rows.length===100?" — تم عرض أحدث 100 سجل":""}</div>
         {visibleRows.length===0?<div className="empty-state">لا توجد بيانات في هذا القسم حالياً.</div>:<div className="admin-v2-records">{visibleRows.map((row,index)=><article className="admin-v2-record" key={String(row.id??index)}><div className="admin-v2-record-title"><strong>{String(row.title??row.organization_name??row.display_name??row.profession_name??row.name_ar??(row.action?formatValue("action",row.action):undefined)??row.reason??(active==="payments"?"عملية دفع":active==="jobs"?"وظيفة": "سجل"))}</strong><span>{formatValue(row.status!==undefined?"status":row.verification_status!==undefined?"verification_status":row.role!==undefined?"role":"",row.status??row.verification_status??row.role??"")}</span></div>{active==="categories"&&<div className="admin-category-kind"><span>{row.parent_id===null||row.parent_id===undefined?"تصنيف رئيسي":"مهنة فرعية"}</span>{row.parent_id!==null&&row.parent_id!==undefined&&<span>التصنيف الرئيسي: {String(rows.find(parent=>String(parent.id)===String(row.parent_id))?.name_ar??"غير موجود")}</span>}</div>}<dl>{Object.entries(row).filter(([key])=>!["id","title","organization_name","display_name","name_ar","action","reason","slug","parent_id","sort_order","metadata"].includes(key)&&!key.endsWith("_id")).slice(0,16).map(([key,value])=><div key={key}><dt>{labels[key]??key.replace(/_/g," ")}</dt><dd>{formatValue(key,value)}</dd></div>)}</dl>
           {active==="payments"&&row.provider==="manual"&&(row.status==="pending"||row.status==="under_review")&&<div className="admin-payment-review">
             <label className="auth-field"><span>سبب الرفض (عند الرفض)</span><textarea rows={2} value={note} onChange={event=>setNote(event.target.value)} placeholder="اختياري عند القبول، مطلوب عند الرفض"/></label>
@@ -446,6 +481,12 @@ export default function AdminDashboard() {
           {active==="categories"&&row.profession_fields!=null&&formatProfessionFields(row.profession_fields)!=="—"&&<p><strong>البيانات المطلوبة:</strong> {formatProfessionFields(row.profession_fields)}</p>}
           {active==="categories"&&<div className="admin-category-actions"><input className="admin-category-name-input" aria-label="اسم التصنيف" value={categoryDrafts[String(row.id)]??String(row.name_ar??"")} onChange={event=>setCategoryDrafts(old=>({...old,[String(row.id)]:event.target.value}))}/><div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void updateCategoryName(String(row.id),String(row.name_ar??""))}>حفظ الاسم</button><button className="text-button" disabled={busy} onClick={()=>void toggleCategory(String(row.id),Boolean(row.is_active))}>{row.is_active?"إيقاف التصنيف":"تفعيل التصنيف"}</button></div></div>}
         </article>)}</div>}
+        {active==="payments"&&<div className="admin-payment-pagination">
+          <button className="secondary-button" disabled={busy||paymentPage===0} onClick={()=>setPaymentPage(value=>Math.max(0,value-1))}>السابق</button>
+          <span>صفحة {(paymentPage+1).toLocaleString("ar-YE")} من {paymentPageCount.toLocaleString("ar-YE")}</span>
+          <button className="secondary-button" disabled={busy||(paymentPage+1)>=paymentPageCount} onClick={()=>setPaymentPage(value=>Math.min(paymentPageCount-1,value+1))}>التالي</button>
+          <button className="text-button" disabled={busy} onClick={()=>void loadSection("payments")}>تحميل الصفحة</button>
+        </div>}
         {active==="payments"&&<div className="admin-actions" style={{marginTop:16}}><button className="secondary-button" disabled={busy} onClick={()=>setShowUnpaidPayments(value=>!value)}>{showUnpaidPayments?"إخفاء العمليات غير المدفوعة":"إظهار العمليات غير المدفوعة"}</button></div>}
         {active==="contact"&&contactMessages.length>0&&<section className="admin-v2-contact-messages"><h4>أحدث رسائل المحادثات</h4>{contactMessages.map(message=><article key={String(message.id)}><strong>المرسل: {String(message.sender_id_name??message.sender_id)}</strong><p>{String(message.body??(message.message_type==="image"?"مرفق صورة":"مرفق صوتي"))}</p><small>{formatValue("created_at",message.created_at)}</small></article>)}</section>}
       </>}
