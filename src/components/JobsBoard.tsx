@@ -76,6 +76,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
   const [role, setRole] = useState("");
   const [verification, setVerification] = useState("not_submitted");
   const [query, setQuery] = useState(initialQuery);
+  const [showAllHomeJobs, setShowAllHomeJobs] = useState(false);
   const [cityFilter, setCityFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [employmentFilter, setEmploymentFilter] = useState("");
@@ -499,7 +500,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
     {error && <p className="auth-error" role="alert">{error}</p>}
     {notice && <p className="auth-success" role="status">{notice}</p>}
     {busy && jobs.length === 0 ? <div className="empty-state">جارٍ تحميل الوظائف...</div> :
-      filtered.slice(0, view === "home" ? 4 : 100).map(job => <article className="job-card job-card-compact" key={job.id} onClick={() => setSelected(job)}>
+      filtered.slice(0, view === "home" && !showAllHomeJobs ? 2 : 100).map(job => <article className="job-card job-card-compact" key={job.id} onClick={() => setSelected(job)}>
         <div className="job-compact-heading"><h3>{job.title}</h3><span className="job-status-label">مفتوحة</span></div>
         <p className="company job-compact-company">{job.organization_name || "مؤسسة موثقة"} · {job.city}{job.district ? " - " + job.district : ""}</p>
         {job.category_name && <p className="job-compact-category">{job.category_group ? job.category_group + " · " : ""}{job.category_name}</p>}
@@ -510,6 +511,7 @@ export default function JobsBoard({ session, view, initialQuery = "", initialJob
         </div>
         <div className="job-compact-footer"><span>{job.published_at ? new Date(job.published_at).toLocaleDateString("ar-YE") : "تاريخ النشر غير محدد"}</span><button type="button" className="text-button" onClick={event => { event.stopPropagation(); setSelected(job); }}>عرض التفاصيل ←</button></div>
       </article>)}
+    {view === "home" && !busy && filtered.length > 2 && <button type="button" className="text-button occupation-show-more" onClick={() => setShowAllHomeJobs(value => !value)} aria-expanded={showAllHomeJobs}>{showAllHomeJobs ? "عرض وظائف أقل ↑" : "إظهار المزيد من الوظائف ↓"}</button>}
     {!busy && filtered.length === 0 && <div className="empty-state">{jobs.length === 0 ? "لا توجد منشورات للشركات حالياً. ستظهر طلبات الموظفين هنا بعد نشرها من المؤسسات الموثقة." : "لا توجد نتائج مطابقة للبحث."}</div>}
 
     {showCandidates && candidateJob && <div className="job-detail-overlay"><section className="job-detail-panel"><div className="job-form-heading"><h3>المرشحون للوظيفة — {candidateJob.title}</h3><button className="icon-button" onClick={() => setShowCandidates(false)} aria-label="إغلاق"><X size={18}/></button></div><p className="profile-hint">تُعرض حالة الطلب دون كشف رقم الهاتف أو بيانات التواصل. فتح البيانات يخضع لنظام الدفع وموافقة الطرفين.</p><strong>إجمالي المتقدمين: {candidateRows.length}</strong>{candidateRows.length === 0 ? <div className="empty-state">لا يوجد متقدمون لهذه الوظيفة حتى الآن.</div> : candidateRows.map((candidate,index)=><article className="application-card" key={candidate.id}><strong>المرشح {candidateRows.length-index}</strong><span>{({submitted:"تم استلام الطلب",reviewing:"قيد المراجعة",shortlisted:"ضمن القائمة المختصرة",accepted:"مقبول مبدئياً",rejected:"غير مقبول",withdrawn:"سحب الطلب"} as Record<string,string>)[candidate.status] ?? candidate.status}</span><small>{new Date(candidate.created_at).toLocaleDateString("ar-YE")}</small>{candidate.status === "accepted" && <div className="application-actions"><button className="text-button" disabled={busy} onClick={() => void requestCandidateContact(candidate.id, false)}>أدفع حصتي لفتح المحادثة — 200 ريال</button><button className="text-button" disabled={busy} onClick={() => void requestCandidateContact(candidate.id, true)}>أدفع عن الطرفين — 400 ريال</button></div>}{!["accepted","rejected","withdrawn"].includes(candidate.status) && <div className="application-actions">{candidate.status==="submitted"&&<button className="text-button" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"reviewing")}>بدء المراجعة</button>}{(candidate.status==="submitted"||candidate.status==="reviewing")&&<button className="text-button" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"shortlisted")}>ترشيح</button>}<button className="text-button" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"accepted")}>قبول مبدئي</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateCandidateStatus(candidate.id,"rejected")}>رفض</button></div>}</article>)}</section></div>}
