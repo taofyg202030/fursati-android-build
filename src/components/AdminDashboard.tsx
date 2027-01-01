@@ -130,6 +130,11 @@ export default function AdminDashboard() {
   const [paymentFrom,setPaymentFrom]=useState(""),[paymentTo,setPaymentTo]=useState("");
   const [contactMessages,setContactMessages]=useState<DataRow[]>([]),[revenueTotal,setRevenueTotal]=useState(0);
   const [categoryDrafts,setCategoryDrafts]=useState<Record<string,string>>({});
+  const [categoryParentDrafts,setCategoryParentDrafts]=useState<Record<string,string>>({});
+  const [categorySearch,setCategorySearch]=useState("");
+  const [categoryParentFilter,setCategoryParentFilter]=useState("all");
+  const [categoryStatusFilter,setCategoryStatusFilter]=useState("all");
+  const [categoryPage,setCategoryPage]=useState(0);
   const [summary,setSummary]=useState({users:0,pending:0,jobs:0,contacts:0,revenue:0});
   const [selected,setSelected]=useState<RequestRow|null>(null),[note,setNote]=useState("");
   const [links,setLinks]=useState<Record<string,string>>({});
@@ -299,14 +304,34 @@ export default function AdminDashboard() {
   },[checkAdmin,loadSummary]);
   useEffect(()=>{void loadHome();},[loadHome]);
   useEffect(()=>{if(active==="payments")void loadSection("payments");},[active,paymentPage]);
-  const visibleRows=active==="payments"&&!showUnpaidPayments
-    ?rows.filter(row=>{
-      const status=String(row.status??"").toLowerCase();
-      const provider=String(row.provider??"").toLowerCase();
-      const unpaid=["awaiting_payment","pending_payment","not_paid","unpaid","not_submitted"];
-      return !unpaid.includes(status)&&!(status==="pending"&&provider!=="manual");
-    })
-    :rows;
+  const categoryParents=rows.filter(row=>row.parent_id===null||row.parent_id===undefined);
+  const categoryMatches=active==="categories"?rows.filter(row=>{
+    const name=String(row.name_ar??"").toLocaleLowerCase("ar");
+    const parentId=row.parent_id===null||row.parent_id===undefined?"root":String(row.parent_id);
+    const parentName=String(rows.find(parent=>String(parent.id)===String(row.parent_id))?.name_ar??"");
+    const term=categorySearch.trim().toLocaleLowerCase("ar");
+    const searchMatch=!term||name.includes(term)||parentName.toLocaleLowerCase("ar").includes(term);
+    const parentMatch=categoryParentFilter==="all"||(categoryParentFilter==="root"?parentId==="root":parentId===categoryParentFilter);
+    const statusMatch=categoryStatusFilter==="all"||(categoryStatusFilter==="active"?row.is_active===true:row.is_active===false);
+    return searchMatch&&parentMatch&&statusMatch;
+  }):[];
+  const categoryPageSize=20;
+  const categoryPageCount=Math.max(1,Math.ceil(categoryMatches.length/categoryPageSize));
+  const categoryNameCounts=rows.reduce<Record<string,number>>((counts,row)=>{
+    const key=String(row.name_ar??"").trim().toLocaleLowerCase("ar");
+    if(key)counts[key]=(counts[key]??0)+1;
+    return counts;
+  },{});
+  const visibleRows=active==="categories"
+    ?categoryMatches.slice(categoryPage*categoryPageSize,(categoryPage+1)*categoryPageSize)
+    :active==="payments"&&!showUnpaidPayments
+      ?rows.filter(row=>{
+        const status=String(row.status??"").toLowerCase();
+        const provider=String(row.provider??"").toLowerCase();
+        const unpaid=["awaiting_payment","pending_payment","not_paid","unpaid","not_submitted"];
+        return !unpaid.includes(status)&&!(status==="pending"&&provider!=="manual");
+      })
+      :rows;
   const paymentPageCount=Math.max(1,Math.ceil(paymentTotal/50));
 
   const openDocument=async(path:string|null,label:string)=>{
@@ -404,6 +429,17 @@ export default function AdminDashboard() {
     else{setNotice("تم حفظ اسم التصنيف.");setCategoryDrafts(old=>({...old,[id]:nextName}));await loadSection("categories");}
     setBusy(false);
   };
+  const updateCategoryParent=async(id:string,currentParentId:string)=>{
+    if(!supabase)return;
+    const nextParentId=categoryParentDrafts[id];
+    if(!nextParentId||nextParentId===currentParentId){setNotice("لم يتغير التصنيف الرئيسي.");return;}
+    if(nextParentId===id){setError("لا يمكن جعل المهنة تصنيفاً رئيسياً لنفسها.");return;}
+    setBusy(true);setError("");setNotice("");
+    const {error:e}=await supabase.from("job_categories").update({parent_id:nextParentId}).eq("id",id);
+    if(e)setError(toArabicError(e,"تعذر نقل المهنة إلى التصنيف الرئيسي الجديد."));
+    else{setNotice("تم تحديث التصنيف الرئيسي مع الاحتفاظ بالمهنة وبياناتها.");setCategoryParentDrafts(old=>({...old,[id]:nextParentId}));await loadSection("categories");}
+    setBusy(false);
+  };
   const toggleCategory=async(id:string,isActive:boolean)=>{
     if(!supabase)return;setBusy(true);setError("");setNotice("");
     const {error:e}=await supabase.from("job_categories").update({is_active:!isActive}).eq("id",id);
@@ -468,8 +504,16 @@ export default function AdminDashboard() {
           </div>
           <div className="admin-actions"><button className="secondary-button" disabled={busy} onClick={()=>{setPaymentSearch("");setPaymentStatus("all");setPaymentFrom("");setPaymentTo("");setPaymentPage(0);}}>مسح عوامل التصفية</button><button className="primary-button" disabled={busy} onClick={()=>void loadSection("payments")}>تطبيق البحث والتصفية</button></div>
         </section>}
-        <div className="admin-count">عدد السجلات المعروضة: <strong>{visibleRows.length}</strong>{active==="payments"?` — إجمالي النتائج المطابقة: ${paymentTotal.toLocaleString("ar-YE")} عملية`:rows.length===100?" — تم عرض أحدث 100 سجل":""}</div>
-        {visibleRows.length===0?<div className="empty-state">لا توجد بيانات في هذا القسم حالياً.</div>:<div className="admin-v2-records">{visibleRows.map((row,index)=><article className="admin-v2-record" key={String(row.id??index)}><div className="admin-v2-record-title"><strong>{String(row.title??row.organization_name??row.display_name??row.profession_name??row.name_ar??(row.action?formatValue("action",row.action):undefined)??row.reason??(active==="payments"?"عملية دفع":active==="jobs"?"وظيفة": "سجل"))}</strong><span>{formatValue(row.status!==undefined?"status":row.verification_status!==undefined?"verification_status":row.role!==undefined?"role":"",row.status??row.verification_status??row.role??"")}</span></div>{active==="categories"&&<div className="admin-category-kind"><span>{row.parent_id===null||row.parent_id===undefined?"تصنيف رئيسي":"مهنة فرعية"}</span>{row.parent_id!==null&&row.parent_id!==undefined&&<span>التصنيف الرئيسي: {String(rows.find(parent=>String(parent.id)===String(row.parent_id))?.name_ar??"غير موجود")}</span>}</div>}<dl>{Object.entries(row).filter(([key])=>!["id","title","organization_name","display_name","name_ar","action","reason","slug","parent_id","sort_order","metadata"].includes(key)&&!key.endsWith("_id")).slice(0,16).map(([key,value])=><div key={key}><dt>{labels[key]??key.replace(/_/g," ")}</dt><dd>{formatValue(key,value)}</dd></div>)}</dl>
+        {active==="categories"&&<section className="admin-payment-tools admin-category-tools">
+          <div className="admin-payment-filters">
+            <label className="auth-field"><span>بحث باسم المهنة أو التصنيف</span><input value={categorySearch} onChange={event=>{setCategorySearch(event.target.value);setCategoryPage(0);}} placeholder="اكتب اسم المهنة أو التصنيف"/></label>
+            <label className="auth-field"><span>التصنيف الرئيسي</span><select value={categoryParentFilter} onChange={event=>{setCategoryParentFilter(event.target.value);setCategoryPage(0);}}><option value="all">كل التصنيفات</option><option value="root">التصنيفات الرئيسية فقط</option>{categoryParents.map(parent=><option key={String(parent.id)} value={String(parent.id)}>{String(parent.name_ar??"")}</option>)}</select></label>
+            <label className="auth-field"><span>حالة النشاط</span><select value={categoryStatusFilter} onChange={event=>{setCategoryStatusFilter(event.target.value);setCategoryPage(0);}}><option value="all">كل الحالات</option><option value="active">نشط</option><option value="inactive">متوقف</option></select></label>
+          </div>
+          <div className="admin-actions"><button className="secondary-button" disabled={busy} onClick={()=>{setCategorySearch("");setCategoryParentFilter("all");setCategoryStatusFilter("all");setCategoryPage(0);}}>مسح البحث والتصفية</button><span className="admin-count">إجمالي المهن والتصنيفات: {rows.length.toLocaleString("ar-YE")} — نتائج مطابقة: {categoryMatches.length.toLocaleString("ar-YE")}</span></div>
+        </section>}
+        <div className="admin-count">عدد السجلات المعروضة: <strong>{visibleRows.length}</strong>{active==="categories"?` — إجمالي النتائج المطابقة: ${categoryMatches.length.toLocaleString("ar-YE")}`:active==="payments"?` — إجمالي النتائج المطابقة: ${paymentTotal.toLocaleString("ar-YE")} عملية`:rows.length===100?" — تم عرض أحدث 100 سجل":""}</div>
+        {visibleRows.length===0?<div className="empty-state">لا توجد بيانات في هذا القسم حالياً.</div>:<div className="admin-v2-records">{visibleRows.map((row,index)=><article className="admin-v2-record" key={String(row.id??index)}><div className="admin-v2-record-title"><strong>{String(row.title??row.organization_name??row.display_name??row.profession_name??row.name_ar??(row.action?formatValue("action",row.action):undefined)??row.reason??(active==="payments"?"عملية دفع":active==="jobs"?"وظيفة": "سجل"))}</strong><span>{formatValue(row.status!==undefined?"status":row.verification_status!==undefined?"verification_status":row.role!==undefined?"role":"",row.status??row.verification_status??row.role??"")}</span></div>{active==="categories"&&<div className="admin-category-kind"><span>{row.parent_id===null||row.parent_id===undefined?"تصنيف رئيسي":"مهنة فرعية"}</span>{categoryNameCounts[String(row.name_ar??"").trim().toLocaleLowerCase("ar")]>1&&<span>اسم مكرر — يُراجع قبل الدمج</span>}{row.parent_id!==null&&row.parent_id!==undefined&&<span>التصنيف الرئيسي: {String(rows.find(parent=>String(parent.id)===String(row.parent_id))?.name_ar??"غير موجود")}</span>}</div>}<dl>{Object.entries(row).filter(([key])=>!["id","title","organization_name","display_name","name_ar","action","reason","slug","parent_id","sort_order","metadata","profession_fields"].includes(key)&&!key.endsWith("_id")).slice(0,16).map(([key,value])=><div key={key}><dt>{labels[key]??key.replace(/_/g," ")}</dt><dd>{formatValue(key,value)}</dd></div>)}</dl>
           {active==="payments"&&row.provider==="manual"&&(row.status==="pending"||row.status==="under_review")&&<div className="admin-payment-review">
             <label className="auth-field"><span>سبب الرفض (عند الرفض)</span><textarea rows={2} value={note} onChange={event=>setNote(event.target.value)} placeholder="اختياري عند القبول، مطلوب عند الرفض"/></label>
             <div className="admin-actions"><button className="primary-button" disabled={busy} onClick={()=>void reviewManualPayment(String(row.id),true)}><CheckCircle2 size={16}/> قبول الدفع وتفعيل الخدمة</button><button className="secondary-button" disabled={busy} onClick={()=>void reviewManualPayment(String(row.id),false)}><XCircle size={16}/> رفض الطلب</button></div>
@@ -480,8 +524,14 @@ export default function AdminDashboard() {
           {active==="requests"&&row.record_type==="طلب تقديم على وظيفة"&&row.status!=="rejected"&&row.status!=="withdrawn"&&row.status!=="accepted"&&<div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"reviewing")}>قيد المراجعة</button><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"shortlisted")}>ترشيح</button><button className="text-button" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"accepted")}>قبول</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateApplicationStatus(String(row.id),"rejected")}>رفض</button></div>}
           {active==="reports"&&row.status!=="resolved"&&row.status!=="dismissed"&&<div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void updateReportStatus(String(row.id),"reviewing")}>بدء المراجعة</button><button className="text-button" disabled={busy} onClick={()=>void updateReportStatus(String(row.id),"resolved")}>حل البلاغ</button><button className="text-button danger-text" disabled={busy} onClick={()=>void updateReportStatus(String(row.id),"dismissed")}>إغلاق دون إجراء</button></div>}
           {active==="categories"&&row.profession_fields!=null&&formatProfessionFields(row.profession_fields)!=="—"&&<p><strong>البيانات المطلوبة:</strong> {formatProfessionFields(row.profession_fields)}</p>}
+          {active==="categories"&&row.parent_id!==null&&row.parent_id!==undefined&&<div className="admin-category-actions"><label className="auth-field"><span>نقل المهنة إلى تصنيف رئيسي</span><select value={categoryParentDrafts[String(row.id)]??String(row.parent_id)} onChange={event=>setCategoryParentDrafts(old=>({...old,[String(row.id)]:event.target.value}))}><option value="">اختر التصنيف الرئيسي</option>{categoryParents.map(parent=><option key={String(parent.id)} value={String(parent.id)}>{String(parent.name_ar??"")}</option>)}</select></label><button className="text-button" disabled={busy} onClick={()=>void updateCategoryParent(String(row.id),String(row.parent_id))}>حفظ التصنيف الرئيسي</button></div>}
           {active==="categories"&&<div className="admin-category-actions"><input className="admin-category-name-input" aria-label="اسم التصنيف" value={categoryDrafts[String(row.id)]??String(row.name_ar??"")} onChange={event=>setCategoryDrafts(old=>({...old,[String(row.id)]:event.target.value}))}/><div className="admin-actions"><button className="text-button" disabled={busy} onClick={()=>void updateCategoryName(String(row.id),String(row.name_ar??""))}>حفظ الاسم</button><button className="text-button" disabled={busy} onClick={()=>void toggleCategory(String(row.id),Boolean(row.is_active))}>{row.is_active?"إيقاف التصنيف":"تفعيل التصنيف"}</button></div></div>}
         </article>)}</div>}
+        {active==="categories"&&categoryMatches.length>0&&<div className="admin-payment-pagination">
+          <button className="secondary-button" disabled={busy||categoryPage===0} onClick={()=>setCategoryPage(value=>Math.max(0,value-1))}>السابق</button>
+          <span>صفحة {(categoryPage+1).toLocaleString("ar-YE")} من {categoryPageCount.toLocaleString("ar-YE")}</span>
+          <button className="secondary-button" disabled={busy||categoryPage+1>=categoryPageCount} onClick={()=>setCategoryPage(value=>Math.min(categoryPageCount-1,value+1))}>التالي</button>
+        </div>}
         {active==="payments"&&<div className="admin-payment-pagination">
           <button className="secondary-button" disabled={busy||paymentPage===0} onClick={()=>setPaymentPage(value=>Math.max(0,value-1))}>السابق</button>
           <span>صفحة {(paymentPage+1).toLocaleString("ar-YE")} من {paymentPageCount.toLocaleString("ar-YE")}</span>
