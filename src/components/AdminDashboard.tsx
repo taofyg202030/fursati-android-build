@@ -290,7 +290,7 @@ export default function AdminDashboard() {
       setActive(key);
     }catch(cause){setError(toArabicError(cause,"تعذر تحميل بيانات هذا القسم."));}
     finally{setBusy(false);}
-  },[checkAdmin,addProfileNames]);
+  },[checkAdmin,addProfileNames,paymentPage,paymentSearch,paymentStatus,paymentFrom,paymentTo]);
   const loadHome=useCallback(async()=>{
     setBusy(true);setError("");
     try{const ok=await checkAdmin();if(!ok)return;await loadSummary();setActive(null);}
@@ -298,6 +298,7 @@ export default function AdminDashboard() {
     finally{setBusy(false);}
   },[checkAdmin,loadSummary]);
   useEffect(()=>{void loadHome();},[loadHome]);
+  useEffect(()=>{if(active==="payments")void loadSection("payments");},[active,paymentPage]);
   const visibleRows=active==="payments"&&!showUnpaidPayments
     ?rows.filter(row=>{
       const status=String(row.status??"").toLowerCase();
