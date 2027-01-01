@@ -301,7 +301,7 @@ export default function App() {
   };
 
   return <div className="app-shell">
-    <header className="topbar"><div><div className="brand-kicker">{isAdmin ? "إدارة المنصة" : "منصة الفرص الموثوقة"}</div><h1>{isAdmin ? "لوحة الإدارة" : <>💼 فرصتي <span>للعمل</span></>}</h1></div><div className="topbar-actions"><button className="profile-chip" aria-label="الإشعارات" onClick={() => setTab("alerts")}><Bell size={20}/>{unreadNotifications > 0 && <i className="topbar-unread-dot"/>}</button><button className="profile-chip" aria-label="حسابي" onClick={() => setTab("account")}><CircleUserRound size={21}/></button></div></header>
+    <header className="topbar"><div><div className="brand-kicker">{isAdmin ? "إدارة المنصة" : "منصة الفرص الموثوقة"}</div><h1>{isAdmin ? "لوحة الإدارة" : <>💼 فرصتي <span>للعمل</span></>}</h1></div><div className="topbar-actions"><button className="profile-chip" aria-label="الإشعارات" onClick={() => setTab("alerts")}><Bell size={20}/>{unreadNotifications > 0 && <i className="topbar-unread-dot"/>}</button><button className="profile-chip" aria-label="حسابي" onClick={() => { setAccountSection("menu"); setTab("account"); }}><CircleUserRound size={21}/></button></div></header>
     {!isAdmin && <FeaturedJobsTicker onSelect={title => { setSearchTerm(title); setSelectedProfession(""); setTab("search"); }}/>}
     <main>
       <>
@@ -322,12 +322,12 @@ export default function App() {
         <div className="page-heading"><span className="section-kicker">إدارة ملفك وخدماتك</span><h2>حسابي</h2><p>اختر القسم الذي تريد فتحه. ستظهر تفاصيله وحدها لتسهيل الوصول.</p></div>
         <div className="account-quick-links"><button className="account-quick-link" onClick={() => setTab("messages")}><MessageCircle size={18}/> التواصل مع الدعم <span>فتح</span></button></div>
         {session ? <>
-          {accountSection === "menu" ? <div className="account-hub-grid">
+          {accountSection === "menu" ? <><div className="account-hub-grid">
             <button className="account-hub-card" onClick={() => setAccountSection("profile")}><UserRound size={23}/><strong>الملف الشخصي</strong><span>بياناتك ومعلومات الحساب</span><b>فتح القسم ←</b></button>
             <button className="account-hub-card" onClick={() => setAccountSection("publishing")}><WalletCards size={23}/><strong>طلبات النشر والمدفوعات</strong><span>متابعة خدمات النشر وعمليات الدفع</span><b>فتح القسم ←</b></button>
             <button className="account-hub-card" onClick={() => setAccountSection("settings")}><Settings size={23}/><strong>إعدادات الحساب</strong><span>الأمان والتفضيلات وتسجيل الخروج</span><b>فتح القسم ←</b></button>
             <button className="account-hub-card" onClick={() => setAccountSection("referrals")}><Gift size={23}/><strong>الإحالات والعمولات</strong><span>رابط الدعوة ومتابعة العمولات</span><b>فتح القسم ←</b></button>
-          </div> : <div className="account-hub-section">
+          </div><button className="secondary-button account-signout-button" onClick={() => void signOut()}><LogOut size={17}/> تسجيل الخروج</button></> : <div className="account-hub-section">
             <button className="text-button account-back-button" onClick={() => setAccountSection("menu")}><ArrowRight size={17}/> العودة إلى أقسام حسابي</button>
             {accountSection === "profile" && <><h3>الملف الشخصي</h3><ProfileEditor session={session} onSignOut={signOut}/></>}
             {accountSection === "publishing" && <><h3>طلبات النشر والمدفوعات</h3><PaymentCenter session={session}/></>}
@@ -354,6 +354,6 @@ export default function App() {
       </section>}
       </>
     </main>
-    <nav className="bottom-nav">{tabs.map(t => { const Icon = t.icon; return <button key={t.id} className={tab === t.id ? "nav-item active" : "nav-item"} onClick={() => setTab(t.id)}><Icon size={20}/><span>{t.label}</span>{t.id === "alerts" && unreadNotifications > 0 && <span className="nav-unread-count" aria-label={`${unreadNotifications} إشعارات غير مقروءة`}>{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>}</button>; })}</nav>
+    <nav className="bottom-nav">{tabs.map(t => { const Icon = t.icon; return <button key={t.id} className={tab === t.id ? "nav-item active" : "nav-item"} onClick={() => { if (t.id === "account") setAccountSection("menu"); setTab(t.id); }}><Icon size={20}/><span>{t.label}</span>{t.id === "alerts" && unreadNotifications > 0 && <span className="nav-unread-count" aria-label={`${unreadNotifications} إشعارات غير مقروءة`}>{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>}</button>; })}</nav>
   </div>;
 }
