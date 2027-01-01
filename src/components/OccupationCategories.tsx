@@ -51,7 +51,7 @@ function matchesCategory(job: JobCategoryRow, category: CategoryCard) {
   );
 }
 
-export default function OccupationCategories({ onExplore }: { onExplore: (term: string, title: string) => void }) {
+export default function OccupationCategories({ onExplore, isAdmin = false }: { onExplore: (term: string, title: string) => void; isAdmin?: boolean }) {
   const [jobs, setJobs] = useState<JobCategoryRow[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -83,7 +83,7 @@ export default function OccupationCategories({ onExplore }: { onExplore: (term: 
     jobs.filter(job => matchesCategory(job, category)).length
   ), [jobs]);
   const featuredTitles = ["الأطباء", "المهندسون", "حراس الأمن", "المعلمون", "عمال البناء", "مندوبو التوصيل وعمال توصيل الطلبات", "الأعمال الإدارية والمحاسبة", "مهن أخرى"];
-  const visibleCategories = showAll
+  const visibleCategories = isAdmin || showAll
     ? categoryCards
     : categoryCards.filter(category => featuredTitles.includes(category.title));
 
@@ -106,7 +106,7 @@ export default function OccupationCategories({ onExplore }: { onExplore: (term: 
         </button>;
       })}
     </div>
-    {categoryCards.length > featuredTitles.length && <button
+    {!isAdmin && categoryCards.length > featuredTitles.length && <button
       type="button"
       className="text-button occupation-show-more"
       onClick={() => setShowAll(value => !value)}
