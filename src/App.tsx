@@ -352,7 +352,6 @@ export default function App() {
           </div>
         </>}
       </section>}
-      </>}
       </>
     </main>
     <nav className="bottom-nav">{tabs.map(t => { const Icon = t.icon; return <button key={t.id} className={tab === t.id ? "nav-item active" : "nav-item"} onClick={() => setTab(t.id)}><Icon size={20}/><span>{t.label}</span>{t.id === "alerts" && unreadNotifications > 0 && <span className="nav-unread-count" aria-label={`${unreadNotifications} إشعارات غير مقروءة`}>{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>}</button>; })}</nav>
