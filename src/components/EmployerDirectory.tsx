@@ -6,8 +6,11 @@ import { toArabicError } from "../lib/errorMessages";
 
 type Employer = {
   employer_id: string;
+  organization_name: string;
   organization_type: string | null;
+  description: string | null;
   city: string | null;
+  avatar_url: string | null;
 };
 
 export default function EmployerDirectory({
@@ -33,7 +36,7 @@ export default function EmployerDirectory({
     if (!supabase) { setError("الاتصال بقاعدة البيانات غير مهيأ."); setLoading(false); return; }
     setLoading(true); setError("");
     try {
-      const { data, error: directoryError } = await supabase.rpc("get_verified_employer_directory");
+      const { data, error: directoryError } = await supabase.rpc("get_verified_employer_directory_with_avatar");
       if (directoryError) throw directoryError;
       setEmployers((data ?? []) as Employer[]);
       if (session) {
@@ -59,7 +62,7 @@ export default function EmployerDirectory({
   }, [initialEmployerId, employers]);
 
   const filtered = useMemo(() => employers.filter(item =>
-    [item.organization_type, item.city]
+    [item.organization_name, item.organization_type, item.city, item.description]
       .join(" ").toLocaleLowerCase("ar").includes(query.trim().toLocaleLowerCase("ar"))
   ), [employers, query]);
 
@@ -110,9 +113,15 @@ export default function EmployerDirectory({
       filtered.length ? <div className="employer-directory-grid">{filtered.map(employer =>
         <article className="employer-directory-card" key={employer.employer_id}>
           <button type="button" className="employer-directory-main" onClick={() => setSelected(employer)}>
-            <span className="employer-directory-avatar"><Building2 size={24}/></span>
+            <span className="employer-directory-avatar">
+              {employer.avatar_url ? (
+                <img src={employer.avatar_url} alt={employer.organization_name} loading="lazy"/>
+              ) : (
+                <Building2 size={24}/>
+              )}
+            </span>
             <span className="employer-directory-copy">
-              <strong>مؤسسة موثقة</strong>
+              <strong>{employer.organization_name}</strong>
               <small><ShieldCheck size={13}/> مؤسسة موثقة</small>
               {employer.organization_type && <span>{employer.organization_type}</span>}
               {employer.city && <span><MapPin size={13}/> {employer.city}</span>}
@@ -124,10 +133,11 @@ export default function EmployerDirectory({
       )}</div> : <div className="empty-state">لا توجد مؤسسات موثقة مطابقة حالياً.</div>}
     {selected && <div className="job-detail-overlay">
       <section className="job-detail-panel employer-profile-panel">
-        <div className="job-form-heading"><h3>مؤسسة موثقة</h3><button className="icon-button" onClick={() => setSelected(null)} aria-label="إغلاق"><X size={18}/></button></div>
-        <p className="employer-verified-line"><ShieldCheck size={16}/> مؤسسة موثقة من إدارة المنصة</p>
+        <div className="job-form-heading"><h3>{selected.organization_name}</h3><button className="icon-button" onClick={() => setSelected(null)} aria-label="إغلاق"><X size={18}/></button></div>
+        <p className="employer-verified-line"><ShieldCheck size={16}/> مؤسسة موثقة</p>
         {selected.organization_type && <p><strong>نوع المؤسسة:</strong> {selected.organization_type}</p>}
         {selected.city && <p><MapPin size={15}/> {selected.city}</p>}
+        {selected.description && <p className="employer-description">{selected.description}</p>}
         <button className="primary-button" disabled={busy} onClick={() => void contact(selected)}><MessageCircle size={17}/> طلب تواصل مدفوع</button>
       </section>
     </div>}
