@@ -82,7 +82,7 @@ export default function OccupationCategories({ onExplore }: { onExplore: (term: 
   const counts = useMemo(() => categoryCards.map(category =>
     jobs.filter(job => matchesCategory(job, category)).length
   ), [jobs]);
-  const featuredTitles = ["الأطباء", "المهندسون", "حراس الأمن", "المعلمون", "عمال البناء", "مندوبو التوصيل وعمال توصيل الطلبات"];
+  const featuredTitles = ["الأطباء", "المهندسون", "حراس الأمن", "المعلمون", "عمال البناء", "مندوبو التوصيل وعمال توصيل الطلبات", "الأعمال الإدارية والمحاسبة", "مهن أخرى"];
   const visibleCategories = showAll
     ? categoryCards
     : categoryCards.filter(category => featuredTitles.includes(category.title));
