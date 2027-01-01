@@ -54,6 +54,7 @@ function matchesCategory(job: JobCategoryRow, category: CategoryCard) {
 export default function OccupationCategories({ onExplore }: { onExplore: (term: string, title: string) => void }) {
   const [jobs, setJobs] = useState<JobCategoryRow[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     if (!supabase) { setLoaded(true); return; }
@@ -81,13 +82,18 @@ export default function OccupationCategories({ onExplore }: { onExplore: (term: 
   const counts = useMemo(() => categoryCards.map(category =>
     jobs.filter(job => matchesCategory(job, category)).length
   ), [jobs]);
+  const featuredTitles = ["الأطباء", "المهندسون", "حراس الأمن", "المعلمون", "عمال البناء", "مندوبو التوصيل وعمال توصيل الطلبات"];
+  const visibleCategories = showAll
+    ? categoryCards
+    : categoryCards.filter(category => featuredTitles.includes(category.title));
 
   return <section className="occupation-section">
     <div className="section-heading">
       <div><span className="section-kicker">اختر المجال أولاً</span><h2>استكشف فرص العمل حسب المهنة</h2></div>
     </div>
     <div className="occupation-card-grid">
-      {categoryCards.map((category, index) => {
+      {visibleCategories.map(category => {
+        const index = categoryCards.indexOf(category);
         const count = counts[index] ?? 0;
         return <button type="button" className="occupation-card occupation-category-tile" key={category.title}
           onClick={() => onExplore(category.searchTerm, category.title)} aria-label={`استكشف ${category.title}`}>
@@ -100,5 +106,13 @@ export default function OccupationCategories({ onExplore }: { onExplore: (term: 
         </button>;
       })}
     </div>
+    {categoryCards.length > featuredTitles.length && <button
+      type="button"
+      className="text-button occupation-show-more"
+      onClick={() => setShowAll(value => !value)}
+      aria-expanded={showAll}
+    >
+      {showAll ? "عرض مجالات أقل ↑" : "عرض المزيد من المجالات ↓"}
+    </button>}
   </section>;
 }
