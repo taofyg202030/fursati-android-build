@@ -85,9 +85,10 @@ type Checkout = {
 
 
 
-export default function SeekerRequestsBoard({ session, initialQuery = "", initialProfessionName = "", onRequireAuth }: { session: Session | null; initialQuery?: string; initialProfessionName?: string; onRequireAuth?: () => void }) {
+export default function SeekerRequestsBoard({ session, initialQuery = "", initialProfessionName = "", view = "home", onRequireAuth }: { session: Session | null; initialQuery?: string; initialProfessionName?: string; view?: "home" | "search"; onRequireAuth?: () => void }) {
 
   const [rows, setRows] = useState<WorkRequest[]>([]);
+  const [showAllHomeSeekers, setShowAllHomeSeekers] = useState(false);
 
   const [drafts, setDrafts] = useState<DraftWorkRequest[]>([]);
 
@@ -1004,7 +1005,7 @@ const [experienceFilter, setExperienceFilter] = useState("");
 
     {busy && rows.length === 0 ? <div className="empty-state">جارٍ تحميل الطلبات...</div> : filtered.length === 0 ? <div className="empty-state">لا توجد طلبات منشورة مطابقة حالياً.</div> :
 
-      filtered.map(row => <button type="button" className="seeker-directory-card seeker-directory-card-compact" key={row.id} onClick={() => setSelectedRequest(row)} aria-label="عرض المعاينة المهنية للمرشح">
+      filtered.slice(0, view === "home" && !showAllHomeSeekers ? 3 : filtered.length).map(row => <button type="button" className="seeker-directory-card seeker-directory-card-compact" key={row.id} onClick={() => setSelectedRequest(row)} aria-label="عرض المعاينة المهنية للمرشح">
 
         <span className="seeker-avatar">ب</span>
 
@@ -1022,6 +1023,8 @@ const [experienceFilter, setExperienceFilter] = useState("");
         </span>
 
       </button>)}
+
+    {view === "home" && !busy && filtered.length > 3 && <button type="button" className="text-button occupation-show-more" onClick={() => setShowAllHomeSeekers(value => !value)} aria-expanded={showAllHomeSeekers}>{showAllHomeSeekers ? "عرض مرشحين أقل ↑" : "إظهار المزيد من الباحثين عن عمل ↓"}</button>}
 
     {selectedRequest && <div className="job-detail-overlay"><section className="job-detail-panel seeker-detail-panel">
 
